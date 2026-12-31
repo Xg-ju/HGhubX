@@ -512,20 +512,21 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
         <span className="flex-1" />
         <Button aria-label={tr("iptv.addPlaylist")} aria-pressed={showImport} onClick={() => setShowImport((v) => !v)} className="ios-filter-pill shrink-0"><IPlus size={15} /> {tr("iptv.subscription")}</Button>
       </div>
-      <div className="ios-page-body flex-1 min-h-0 flex flex-col pt-2">
+      <div className="ios-page-body flex-1 min-h-0 flex flex-col pt-2"
+        style={{ paddingLeft: "calc(var(--ios-page-inset) + var(--sal, 0px))", paddingRight: "calc(var(--ios-page-inset) + var(--sar, 0px))" }}>
         {current && (
           <div className="mb-3 shrink-0">
             <div className="relative">
               <video ref={videoRef} controls playsInline autoPlay className="w-full rounded-(--r-md) bg-black" style={{ aspectRatio: "16 / 9", maxHeight: "42vh", objectFit: "contain" }} />
               <Button aria-label={tr("iptv.closePlayer")} onClick={() => { setCurrentKey(""); setPlayState("idle"); }}
-                className="ios-icon-button absolute right-2 top-2" style={{ background: "rgba(0,0,0,.55)", color: "#fff" }}><IClose size={16} /></Button>
+                className="ios-icon-button absolute left-3 top-3 z-20" style={{ background: "rgba(0,0,0,.55)", color: "#fff" }}><IClose size={16} /></Button>
               {playState === "loading" && (
                 <div className="absolute inset-0 flex items-center justify-center text-[13px] text-mut pointer-events-none">{tr("iptv.loading")}</div>
               )}
               {playState === "error" && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70 rounded-(--r-md)">
+                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-5 bg-black/70 rounded-(--r-md) px-6 py-8">
                   <span className="text-[13.5px] text-on">{tr("iptv.playFailed")}</span>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap justify-center gap-3">
                     <Button onClick={() => { setLineIndex(0); setAttempt((n) => n + 1); }} className="ios-filter-pill">{tr("iptv.retry")}</Button>
                     <Button onClick={() => stepChannel(1)} className="ios-filter-pill">{tr("iptv.nextChannel")}</Button>
                   </div>
@@ -640,7 +641,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
         <div ref={bodyRef} className={`flex-1 min-h-0 scroll-y ${wide ? "pb-8" : "pb-24"}`}>
         {channels.length > 0 && (
           <>
-            <div className="mt-4 grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))" }} data-iptv-grid="">
+            <div className="mt-4 grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }} data-iptv-grid="">
               {visible.slice(0, renderLimit).map((c) => {
                 const key = channelKey(c);
                 const fav = favorites.includes(key);
@@ -656,7 +657,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
                           {key in checks && <span data-iptv-health={checks[key] ? "ok" : "fail"} className="w-2 h-2 rounded-full shrink-0" style={{ background: checks[key] ? "rgb(127,212,156)" : "rgb(255,134,128)" }} />}
                           <span className="truncate text-[14px] font-medium text-on">{c.name}</span>
                         </span>
-                        <span className="block truncate text-[12.5px] text-mut mt-0.5">
+                        <span className="block text-[12.5px] text-mut mt-0.5" style={{ overflowWrap: "anywhere" }}>
                           {(c.tvgId && epgNowByChannel.get(normalizeChannelName(c.tvgId))) || epgNowByChannel.get(normalizeChannelName(c.name)) || c.group || tr("iptv.ungrouped")}{c.lines.length > 1 ? ` · ${tr("iptv.lines", c.lines.length)}` : ""}
                         </span>
                       </span>

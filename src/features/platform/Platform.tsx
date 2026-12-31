@@ -3,6 +3,7 @@ import { tr } from "../../shared/i18n";
 import { Button } from "../../shared/ui/ios/controls";
 import { IRefresh } from "../../shared/ui/icons";
 import VideoTitleMenu from "../category/VideoTitleMenu";
+import DouyinFeedPage from "./DouyinFeed";
 
 /* 平台内嵌网页：官方无平台页，标题小菜单入口进抖音/哔哩哔哩网页刷视频。
    iframe 域名在 CSP frame-src 白名单内（仅此两平台）。 */
@@ -14,6 +15,11 @@ const SITES = {
 export type PlatformSite = keyof typeof SITES;
 
 export default function PlatformPage({ site }: { site: PlatformSite }) {
+  if (site === "douyin") return <DouyinFeedPage />;
+  return <PlatformWebPage site={site} />;
+}
+
+function PlatformWebPage({ site }: { site: PlatformSite }) {
   const [reloadKey, setReloadKey] = useState(0);
   const title = tr(site === "douyin" ? "platform.douyin" : "platform.bilibili");
   return (
