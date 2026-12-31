@@ -197,6 +197,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
     ...(capabilities.home ? [["home", tr("nav.home")] as const] : []),
     ...(capabilities.search ? [["search", tr("common.search")] as const] : []),
     ...(canCategory ? [["category", tr("nav.categories")] as const] : []),
+    ["manga", tr("nav.manga")] as const,
     ["profile", tr("nav.profile")] as const,
   ]);
   const [about, setAbout] = useState(false);

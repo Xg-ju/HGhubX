@@ -11,6 +11,7 @@ mod fetch_trace;
 pub(crate) mod file_import;
 pub(crate) mod icon;
 pub(crate) mod lan;
+pub(crate) mod manga;
 pub(crate) mod manifest;
 pub(crate) mod peer_store;
 pub(crate) mod runtime;
@@ -38,6 +39,7 @@ pub(crate) fn peer_store_arc() -> Arc<PeerStore> {
 
 pub fn bind(app_data_dir: &Path) {
     STORE.bind(app_data_dir);
+    manga::bind(app_data_dir);
     PEER_STORE.bind(app_data_dir);
     clearance::bind(app_data_dir);
     icon::bind(app_data_dir);
@@ -50,11 +52,15 @@ pub fn flush_kv() {
 }
 
 pub(crate) fn source_media_policy_cached(source_id: &str) -> Option<Arc<store::SourceMediaPolicy>> {
-    store_arc().media_policy_cached(source_id)
+    store_arc()
+        .media_policy_cached(source_id)
+        .or_else(|| manga::media_policy(source_id))
 }
 
 pub(crate) fn source_media_policy(source_id: &str) -> Option<Arc<store::SourceMediaPolicy>> {
-    store_arc().media_policy_for(source_id)
+    store_arc()
+        .media_policy_for(source_id)
+        .or_else(|| manga::media_policy(source_id))
 }
 
 #[allow(unused_imports)]

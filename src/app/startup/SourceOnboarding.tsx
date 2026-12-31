@@ -11,7 +11,7 @@ import { useSourceOrganization } from "../../shared/model/useSourceOrganization"
 import { Button, Surface, TextArea } from "../../shared/ui/ios/controls";
 import ProjectFeedbackButton from "../../shared/ui/ProjectFeedbackButton";
 import AppUpdateDot from "../../shared/ui/AppUpdateDot";
-import { IClipboard, IFileText, ILink, IScan, ISettings, Logo } from "../../shared/ui/icons";
+import { IBook, IClipboard, IFileText, ILink, IScan, ISettings, Logo } from "../../shared/ui/icons";
 import { LanInterconnectIcon } from "../../features/settings/lan/lanIcons";
 import { formatI18nList, formatNamedError, N_, tr } from "../../shared/i18n";
 import { pasteText } from "../../shared/lib/clipboard";
@@ -29,10 +29,12 @@ export default function SourceOnboarding({
   state,
   onChanged,
   onOpenSettings,
+  onEnterManga,
 }: {
   state: SourceStateSnapshot;
   onChanged: () => void;
   onOpenSettings: () => void;
+  onEnterManga?: () => void;
 }) {
   const toast = useToast();
   const sourceOrganization = useSourceOrganization();
@@ -338,6 +340,22 @@ export default function SourceOnboarding({
               {tr("source.tryDemo")}
             </Button>
           </Surface>
+
+          {onEnterManga && (
+            <Surface className="rounded-(--r-lg) bg-s2 border border-[var(--ios-edge)] p-3.5 flex items-center justify-between gap-3">
+              <div className="min-w-0 flex items-center gap-2.5">
+                <IBook size={19} />
+                <div className="text-[13.5px] font-semibold text-on">{tr("nav.manga")}</div>
+              </div>
+              <Button
+                disabled={busy}
+                onClick={onEnterManga}
+                className={isMobile ? "shrink-0 min-h-11 px-3.5 py-2 rounded-(--r-ctl) bg-s3 text-[12.5px] font-medium text-on pressable disabled:opacity-50" : "shrink-0 h-8 min-h-0 px-3.5 rounded-(--r-ctl) bg-s3 text-[12px] font-medium text-on pressable disabled:opacity-50"}
+              >
+                {tr("manga.enterManga")}
+              </Button>
+            </Surface>
+          )}
 
           <Surface className="rounded-(--r-lg) bg-s2 p-2 space-y-2">
             <ProjectFeedbackButton channel="issues" />
