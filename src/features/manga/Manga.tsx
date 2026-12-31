@@ -1,7 +1,7 @@
 /* 漫画：版式与源体系对照视频侧——发现页套分类页（标题行+源胶囊、Hero
    轮播、频道 chips、分区横滑），源切换/管理套视频源 sheet，源包与视频源
    同一格式（kind="manga"）。不内置任何源，源由用户导入。 */
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, cover, isMobile } from "../../shared/api/api";
 import type { VideoCard } from "../../shared/api/types";
 import { useNavigationActions, useToast } from "../../shared/model/store";
@@ -33,6 +33,7 @@ import {
   writeMangaFavorites, writeMangaPrefs,
   type MangaFavorite, type MangaPrefs, type MangaProgress,
 } from "./storage";
+const SiteCookieManagerModal = lazy(() => import("../settings/SiteCookieManagerModal"));
 import "./manga.css";
 import "../settings/source-manager.css";
 
@@ -877,6 +878,7 @@ function MangaManageSheet({
   const [importGroupId, setImportGroupId] = useState("");
   const [checks, setChecks] = useState<Record<string, { state: "running" | "passed" | "failed"; ms?: number; count?: number; error?: string }>>({});
   const [checkingAll, setCheckingAll] = useState(false);
+  const [cookieManagerOpen, setCookieManagerOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [cacheBytes, setCacheBytes] = useState<number | null>(null);
   const [clearCacheOpen, setClearCacheOpen] = useState(false);
@@ -1112,11 +1114,6 @@ function MangaManageSheet({
           {tr("i18n.installed")}{sources.length > 0 ? ` (${sources.length})` : ""}
         </div>
         <div className="flex items-center gap-2">
-          {sources.length > 0 && !managing && !showImportCard && prefs.lastImportUrl && (
-            <Button variant="secondary" disabled={importing} onClick={() => void updateSubscription()} className={MANGA_SOURCE_ACTION}>
-              {tr("manga.updateSubscription")}
-            </Button>
-          )}
           {sources.length > 0 && !managing && !showImportCard && (
             <Button variant="primary" onClick={() => setImportExpanded(true)} className={MANGA_SOURCE_ACTION}>
               {tr("manga.importSources")}
@@ -1134,15 +1131,66 @@ function MangaManageSheet({
         </div>
       </div>
 
-      {sources.length > 0 && !managing && (
-        <div className={`src-installed-tools ${isMobile ? "is-mobile" : ""}`} data-count={1}>
+      {/* 动态显示照视频源 SourceManager showFilterSelect：有分组（或搜索中/
+          已选筛选）才显示「全部」下拉行；没分组时管理分组进工具行，
+          与一键检测两半（漫画无站点 Cookie，不放假按钮）。 */}
+      {sources.length > 0 && !managing && (() => {
+        const showFilterSelect = prefs.groups.length > 0 || Boolean(query.trim()) || groupFilter !== "all";
+        const showGroupsTool = !showFilterSelect;
+        const showUpdateTool = Boolean(prefs.lastImportUrl) && !showImportCard;
+        return (
+          <div className={`src-installed-tools ${isMobile ? "is-mobile" : ""}`} data-count={(showGroupsTool ? 1 : 0) + (showUpdateTool ? 1 : 0) + 2}>
+            <Button
+              variant="secondary"
+              className={`${MANGA_SOURCE_ACTION} src-installed-tool-btn inline-flex items-center justify-center`}
+              onClick={() => setCookieManagerOpen(true)}
+            >
+              {tr("source.cookieManagerButton")}
+            </Button>
+            {showGroupsTool && (
+              <Button
+                variant="secondary"
+                className={`${MANGA_SOURCE_ACTION} src-installed-tool-btn inline-flex items-center justify-center`}
+                onClick={() => setGroupsOpen(true)}
+              >
+                {tr("source.manageGroups")}
+              </Button>
+            )}
+            {showUpdateTool && (
+              <Button
+                variant="secondary"
+                disabled={importing}
+                className={`${MANGA_SOURCE_ACTION} src-installed-tool-btn inline-flex items-center justify-center`}
+                onClick={() => void updateSubscription()}
+              >
+                {tr("manga.updateSubscription")}
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              disabled={checkingAll}
+              className={`${MANGA_SOURCE_ACTION} src-installed-tool-btn inline-flex items-center justify-center`}
+              onClick={() => void checkAll()}
+            >
+              {checkingAll ? tr("network.testing") : tr("source.checkAllSources")}
+            </Button>
+          </div>
+        );
+      })()}
+
+      {!managing && !checkingAll && sources.length >= 2 && sources.some((src) => checks[src.id]?.state === "failed") && (
+        <div className="flex flex-wrap items-center gap-2">
           <Button
-            variant="secondary"
-            disabled={checkingAll}
-            className={`${MANGA_SOURCE_ACTION} src-installed-tool-btn manga-tool-half inline-flex items-center justify-center`}
-            onClick={() => void checkAll()}
+            variant="danger"
+            onClick={() => {
+              const failed = sources.filter((src) => checks[src.id]?.state === "failed");
+              setQuery(""); setGroupFilter("all");
+              setSelectedIds(new Set(failed.map((src) => src.id)));
+              setConfirmBatch(false); setManaging(true);
+            }}
+            className={`${MANGA_SOURCE_ACTION} px-3`}
           >
-            {checkingAll ? tr("network.testing") : tr("source.checkAllSources")}
+            {tr("source.cleanUpFailed", sources.filter((src) => checks[src.id]?.state === "failed").length)}
           </Button>
         </div>
       )}
@@ -1157,7 +1205,7 @@ function MangaManageSheet({
         />
       )}
 
-      {sources.length > 0 && (
+      {sources.length > 0 && (prefs.groups.length > 0 || Boolean(query.trim()) || groupFilter !== "all") && (
         <div className="flex items-center flex-wrap gap-2">
           <SourceSelect
             label={tr("manga.filterSources")}
@@ -1451,6 +1499,12 @@ function MangaManageSheet({
     />
   );
 
+  const cookieSheet = cookieManagerOpen ? (
+    <Suspense fallback={null}>
+      <SiteCookieManagerModal open={cookieManagerOpen} onClose={() => setCookieManagerOpen(false)} />
+    </Suspense>
+  ) : null;
+
   const groupsSheet = (
     <Sheet open={groupsOpen} onClose={() => setGroupsOpen(false)} label={tr("source.manageGroups")}>
       <DialogHeader title={tr("source.manageGroups")} onClose={() => setGroupsOpen(false)} />
@@ -1527,6 +1581,7 @@ function MangaManageSheet({
         {confirm}
         {clearCacheConfirm}
         {groupsSheet}
+        {cookieSheet}
       </>
     );
   }
@@ -1541,6 +1596,7 @@ function MangaManageSheet({
       {confirm}
       {clearCacheConfirm}
       {groupsSheet}
+      {cookieSheet}
     </div>
   );
   return isMobile ? (
