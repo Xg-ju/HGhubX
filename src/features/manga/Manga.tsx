@@ -7,7 +7,7 @@ import type { VideoCard } from "../../shared/api/types";
 import { useNavigationActions, useToast } from "../../shared/model/store";
 import { Button, SegmentedControl, Surface, TextArea } from "../../shared/ui/ios/controls";
 import { Loader } from "../../shared/ui/ios/effects";
-import { ConfirmDialog, DialogHeader, Empty, Img, Modal, Sheet, ShelfSkeleton, Toggle } from "../../shared/ui/ui";
+import { ConfirmDialog, DialogHeader, Empty, Img, Modal, Sheet, ShelfSkeleton } from "../../shared/ui/ui";
 import { MediaCard } from "../../shared/ui/cards";
 import { CollectionLink, CollectionLinks } from "../../shared/ui/CollectionLink";
 import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
@@ -69,7 +69,7 @@ function usePrefs(): [MangaPrefs, (next: MangaPrefs) => void] {
 }
 
 function visibleSources(sources: MangaSourceInfo[], prefs: MangaPrefs): MangaSourceInfo[] {
-  return prefs.showAdult ? sources : sources.filter((s) => !s.adult);
+  return sources;
 }
 
 /* ================= 漫画根页（对照视频分类页） ================= */
@@ -395,14 +395,6 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
             action={tr("manga.importSources")}
             onAction={() => setManageOpen(true)}
           />
-        ) : shown.length === 0 ? (
-          <Empty
-            icon={<IBook size={26} />}
-            title={tr("manga.adultHidden")}
-            sub={tr("manga.adultHiddenHint")}
-            action={tr("manga.manageSources")}
-            onAction={() => setManageOpen(true)}
-          />
         ) : loading && !browsing ? (
           <div className="manga-center"><Loader label={tr("common.loading")} /></div>
         ) : err ? (
@@ -574,6 +566,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
         sources={shown}
         activeId={activeId}
         recentIds={prefs.recentPluginIds}
+        userGroups={prefs.groups}
         onSelect={(source) => {
           selectSource(source);
           setSwitchOpen(false);
@@ -623,14 +616,15 @@ const MangaCard = memo(function MangaCard({
 
 /* ================= 切换漫画源（对照切换视频源 sheet） ================= */
 
-function MangaSourceSwitcher({
-  open, onClose, sources, activeId, recentIds, onSelect, onManage,
+export function MangaSourceSwitcher({
+  open, onClose, sources, activeId, recentIds, userGroups = [], onSelect, onManage,
 }: {
   open: boolean;
   onClose: () => void;
   sources: MangaSourceInfo[];
   activeId: string;
   recentIds: string[];
+  userGroups?: { id: string; name: string; sourceIds: string[] }[];
   onSelect: (source: MangaSourceInfo) => void;
   onManage: () => void;
 }) {
@@ -643,20 +637,12 @@ function MangaSourceSwitcher({
     }
   }, [open]);
 
-  const groups = useMemo(() => {
-    const seen: string[] = [];
-    for (const source of sources) {
-      for (const tag of source.tags) {
-        if (!seen.includes(tag)) seen.push(tag);
-      }
-    }
-    return seen;
-  }, [sources]);
+  const groups = userGroups;
   const showDiscovery = sources.length > 6 || groups.length > 0;
   const filtered = sources.filter((source) => {
     if (groupFilter !== "all") {
-      const inGroup = source.tags.includes(groupFilter);
-      if (!inGroup) return false;
+      const group = groups.find((g) => g.id === groupFilter);
+      if (!group?.sourceIds.includes(source.id)) return false;
     }
     const q = query.trim().toLowerCase();
     return !q || source.name.toLowerCase().includes(q);
@@ -715,7 +701,7 @@ function MangaSourceSwitcher({
                       aria-label={tr("settings.filterByGroup")}
                       className={isMobile ? "flex items-center gap-2 overflow-x-auto pb-0.5" : "flex flex-wrap items-center gap-1.5 max-h-28 overflow-y-auto"}
                     >
-                      {["all", ...groups].map((group) => (
+                      {["all", ...groups.map((g) => g.id)].map((group) => (
                         <Button
                           key={group}
                           type="button"
@@ -727,7 +713,7 @@ function MangaSourceSwitcher({
                               : "ios-filter-pill !min-h-8 !px-3 !py-1 !text-[12px] shrink-0 whitespace-nowrap"
                           }
                         >
-                          {group === "all" ? tr("common.all") : group}
+                          {group === "all" ? tr("common.all") : groups.find((g) => g.id === group)?.name ?? group}
                         </Button>
                       ))}
                     </div>
@@ -750,7 +736,7 @@ function MangaSourceSwitcher({
             >
               {filtered.map((source) => {
                 const isActive = source.id === activeId;
-                const labels = [...source.tags, ...(source.adult ? [tr("manga.adult")] : [])];
+                const labels = source.tags;
                 return (
                   <Button
                     key={source.id}
@@ -973,20 +959,11 @@ function MangaManageSheet({
     }
   }, [importing, onChanged, prefs.lastImportUrl, toast]);
 
-  const tagGroups = useMemo(() => {
-    const seen: string[] = [];
-    for (const source of sources) {
-      for (const tag of source.tags) if (!seen.includes(tag)) seen.push(tag);
-    }
-    return seen;
-  }, [sources]);
 
   const filtered = sources.filter((source) => {
     if (groupFilter.startsWith("group-")) {
       const group = prefs.groups.find((g) => g.id === groupFilter);
       if (!group?.sourceIds.includes(source.id)) return false;
-    } else if (groupFilter.startsWith("tag-")) {
-      if (!source.tags.includes(groupFilter.slice(4))) return false;
     }
     const q = query.trim().toLowerCase();
     return !q || source.name.toLowerCase().includes(q);
@@ -1014,19 +991,8 @@ function MangaManageSheet({
 
   const body = (
     <div className="manga-manage space-y-2.5">
-      {sources.some((s) => s.adult) && (
-        <Surface className="ios-surface rounded-(--r-md) bg-s2 px-3.5 py-3 flex items-center gap-3">
-          <span className="ios-setting-icon" aria-hidden="true"><IBook size={16} /></span>
-          <div className="min-w-0 flex-1">
-            <div className="text-[13px] font-medium text-on">{tr("manga.showAdult")}</div>
-            <div className="text-[11.5px] text-mut">{tr("manga.showAdultHint")}</div>
-          </div>
-          <Toggle desktop label={tr("manga.showAdult")} on={prefs.showAdult}
-            onChange={(on) => onPrefs({ ...prefs, showAdult: on })} />
-        </Surface>
-      )}
       {showImportCard && (
-        <Surface className="ios-surface rounded-(--r-md) bg-s2 p-3.5 space-y-2.5">
+        <Surface className={embedded ? "rounded-(--r-md) bg-s2 border border-[var(--ios-edge)] p-4 space-y-3" : "ios-surface rounded-(--r-md) bg-s2 p-3.5 space-y-2.5"}>
           <div className={`src-import-header ${isMobile ? "is-mobile" : ""}`}>
             <span className="text-[13px] font-semibold text-on">{tr("manga.importSources")}</span>
             <div className={`src-import-actions ${isMobile ? "is-mobile" : ""}`} data-count={2}>
@@ -1126,11 +1092,17 @@ function MangaManageSheet({
       </div>
 
       {sources.length > 0 && !managing && (
-        <div className={`src-installed-tools ${isMobile ? "is-mobile" : ""}`} data-count={1}>
+        <div className={`src-installed-tools ${isMobile ? "is-mobile" : ""}`} data-count={prefs.groups.length === 0 ? 2 : 1}>
+          {prefs.groups.length === 0 && (
+            <Button variant="secondary" onClick={() => setGroupsOpen(true)}
+              className={`${MANGA_SOURCE_ACTION} src-installed-tool-btn manga-tool-half inline-flex items-center justify-center`}>
+              {tr("source.manageGroups")}
+            </Button>
+          )}
           <Button
             variant="secondary"
             disabled={checkingAll}
-            className={`${MANGA_SOURCE_ACTION} src-installed-tool-btn inline-flex items-center justify-center`}
+            className={`${MANGA_SOURCE_ACTION} src-installed-tool-btn manga-tool-half inline-flex items-center justify-center`}
             onClick={() => void checkAll()}
           >
             {checkingAll ? tr("network.testing") : tr("source.checkAllSources")}
@@ -1148,7 +1120,7 @@ function MangaManageSheet({
         />
       )}
 
-      {(prefs.groups.length > 0 || tagGroups.length > 0) && (
+      {prefs.groups.length > 0 && (
         <div className="flex items-center flex-wrap gap-2">
           <SourceSelect
             label={tr("manga.filterSources")}
@@ -1162,10 +1134,6 @@ function MangaManageSheet({
               ...(prefs.groups.length ? [{
                 label: tr("source.customGroups"),
                 options: prefs.groups.map((g) => ({ value: g.id, label: g.name })),
-              }] : []),
-              ...(tagGroups.length ? [{
-                label: tr("manga.sourceTags"),
-                options: tagGroups.map((tag) => ({ value: `tag-${tag}`, label: tag })),
               }] : []),
             ]}
           />
@@ -1300,9 +1268,8 @@ function MangaManageSheet({
                         </span>
                       )}
                       {source.tags.map((tag) => (
-                        <span key={tag} className="src-badge">{tag}</span>
+                        <span key={tag} className="src-badge src-badge-group">{tag}</span>
                       ))}
-                      {source.adult && <span className="src-badge">{tr("manga.adult")}</span>}
                       {groupNames.map((g) => (
                         <span key={g.id} className="src-badge src-badge-group max-w-full">
                           <span className="truncate">{g.name}</span>
@@ -1493,7 +1460,8 @@ function MangaManageSheet({
   if (embedded) {
     return (
       <>
-        {body}
+        {/* 照视频源 SourceManager embedded 容器 px-5 py-4，内容不贴卡边 */}
+        <div className="px-5 py-4">{body}</div>
         {confirm}
         {groupsSheet}
       </>
@@ -1506,7 +1474,7 @@ function MangaManageSheet({
         leading={<span className="ios-setting-icon"><ILink size={18} /></span>}
         onClose={onClose}
       />
-      <div className="scroll-y overflow-y-auto px-4 pb-4">{body}</div>
+      <div className="scroll-y overflow-y-auto p-4">{body}</div>
       {confirm}
       {groupsSheet}
     </div>

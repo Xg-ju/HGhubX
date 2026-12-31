@@ -314,6 +314,8 @@
 
 | 2026-12-31 | 漫画页标签与分区对不上、书架/搜索重复入口、管理页自创 | 中间标签是分类、下方只有一个分区且标签换行跨行、图标反位；标题行多发现/书架分段（选中态白字白底）与搜索图标，与底栏搜索球、我的历史/收藏重复；管理漫画源整块导入卡常驻预填订阅链接像内置、源行只有移除、预置 BL 标签照抄用户视频源标签 | 新增模块只套了版式外壳，机制与组织没对标：chips/分区数据来源、搜索页与历史/收藏的现成组织、管理页结构都另写了一套；导入输入被持久化回填；源包预置了用户自己的标签 | 能直接套用/共用组件代码的全部直接套用：chips 与分区同名同数（sections 或分类即频道、预览懒加载串行队列）、标签一行横滑、搜索并入搜索页结果类型、历史/收藏并入我的类型 pills（数据键不变原地生效）、管理页照 SourceManager 结构逐项套；不预填不内置源、分组/标签只来自源自身或用户设置；只有章节/阅读器等原软件无对应物才新增并在对照清单说明 | [`src/features/manga/Manga.tsx`](../src/features/manga/Manga.tsx)、[`src/features/search/Search.tsx`](../src/features/search/Search.tsx)、[`src/features/account/Profile.tsx`](../src/features/account/Profile.tsx)、[`docs/subsystems/manga.md`](subsystems/manga.md)（真机截图复现，常驻回归待核实） |
 
+| 2026-12-31 | 漫画源设置页与视频源仍不一样 | 内容贴卡边更宽、成人开关占顶部整行、一键检测整行独占、BL/成人裸文字无胶囊 | 管理组件套了结构但容器内边距、工具行组织、徽标类没逐处对模板：embedded 无 `px-5 py-4`、成人行独立成行、标签用了无底色的裸 `src-badge` | 对照模板逐元素过：容器 padding、工具行左右半、徽标用 `src-badge-group`；漫画独有开关放进模板对应位置（站点 Cookie 位），不另占一行 | [`src/features/manga/Manga.tsx`](../src/features/manga/Manga.tsx)、[`src/features/settings/SourceManager.tsx`](../src/features/settings/SourceManager.tsx)（真机截图复现，常驻回归待核实） |
+
 新回归的追加方式：
 
 1. 在对应子系统页确认这是当前行为变化，不是提案。

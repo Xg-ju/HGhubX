@@ -48,12 +48,14 @@ import {
 import { CrossSourceResults } from "./CrossSourceResults";
 import { useRankings, type RankKind } from "./useRankings";
 import { listMangaSources, mangaErrorText, mangaSearch, type MangaItem, type MangaSourceInfo } from "../manga/api";
-import { readMangaPrefs } from "../manga/storage";
+import { readMangaPrefs, writeMangaPrefs } from "../manga/storage";
+import { MangaSourceManageSheet, MangaSourceSwitcher } from "../manga/Manga";
+import { SourceIconBadge } from "../../shared/ui/SourceIconBadge";
 import { SearchTags } from "./SearchTags";
 import { SearchAuthors } from "../authors/SearchAuthors";
 import { SearchHistory } from "./SearchHistory";
 import { useTabSwipe } from "../../shared/ui/hooks/useTabSwipe";
-import { IBack, ICheck, IChevR, IClose, IFilter, IFireF, ILayers, IPin, IPlayF, IRefresh, ISearch, ITag, ITrophy } from "../../shared/ui/icons";
+import { IBack, ICheck, IChevR, IClose, IFilter, IFireF, IChevronDown, ILayers, IPin, IPlayF, IRefresh, ISearch, ITag, ITrophy } from "../../shared/ui/icons";
 import { tr, N_ } from "../../shared/i18n";
 
 const SEARCH_COUNT_SENTINEL = "\x1e__HG_COUNT__\x1e";
@@ -180,11 +182,15 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
       .then((list) => {
         if (!alive) return;
         const prefs = readMangaPrefs();
-        setMangaSources(prefs.showAdult ? list : list.filter((src) => !src.adult));
+        setMangaSources(list);
       })
       .catch(() => { if (alive) setMangaSources([]); });
     return () => { alive = false; };
   }, [active]);
+  const [mangaPrefs, setMangaPrefs] = useState(() => readMangaPrefs());
+  const [mangaSwitchOpen, setMangaSwitchOpen] = useState(false);
+  const [mangaManageOpen, setMangaManageOpen] = useState(false);
+  const activeMangaSource = mangaSources.find((src) => src.id === mangaPrefs.activePluginId) ?? mangaSources[0] ?? null;
   const [mangaSearchState, setMangaSearchState] = useState<{
     keyword: string;
     loading: boolean;
@@ -681,6 +687,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
   ), [handleOpenCrossPostKey]);
 
   const searchPlaceholder = useMemo(() => {
+    if (tab === "manga") return tr("search.searchWithValue", tr("nav.manga"));
     if (isCrossMode && activeScopeOption) {
       if (activeScopeOption.kind === "all") {
         return tr("search.placeholderAllSources", activeScopeOption.count ?? searchableNonArchived.length);
@@ -697,7 +704,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
       : capabilities.posts
         ? tr("search.searchVideosPostsTags")
         : tr("search.searchVideosTags");
-  }, [isCrossMode, activeScopeOption, searchableNonArchived.length, postsOnlySource, capabilities.posts]);
+  }, [tab, isCrossMode, activeScopeOption, searchableNonArchived.length, postsOnlySource, capabilities.posts]);
 
   const activeSourceLabel = activeSource ? sourceDisplayName(activeSource, organization) : "";
   const dockHandlersRef = useRef({
@@ -755,13 +762,23 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
             <h1 className="ios-page-title">{tr("common.search")}</h1>
             {isMobile && (
               <div className="flex items-center gap-2 shrink-0">
-                {dockHosted && capabilities.catalog.rankings && (
+                {dockHosted && tab !== "manga" && capabilities.catalog.rankings && (
                   <Button onClick={() => push({ kind: "ranks" })} aria-label={tr("app.rankings")}
                     className="ios-icon-button ios-search-shortcut is-header-action">
                     <ITrophy size={18} />
                   </Button>
                 )}
-                <ActiveSourcePill />
+                {tab === "manga" && activeMangaSource ? (
+                  <Button type="button" data-active-source-pill="header"
+                    aria-label={tr("manga.switchSourceCurrent", activeMangaSource.name)} title={activeMangaSource.name}
+                    onClick={() => setMangaSwitchOpen(true)} className="ios-source-pill pressable">
+                    <SourceIconBadge source={{ id: activeMangaSource.id, origins: activeMangaSource.origins }}
+                      displayName={activeMangaSource.name} size="xs"
+                      fallbackIcon={<ILayers size={14} strokeWidth={1.9} className="shrink-0 text-mut" />} />
+                    <span className="truncate">{activeMangaSource.name}</span>
+                    <IChevronDown size={13} className="shrink-0 text-mut" />
+                  </Button>
+                ) : <ActiveSourcePill />}
               </div>
             )}
           </div>
@@ -782,7 +799,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                 className={`flex-1 min-w-0 bg-transparent ${isMobile ? "text-[16px]" : "text-[16px] sm:text-[14px]"} text-on placeholder-dim outline-none`} />
               {(q || submitted) && <Button aria-label={tr("common.clearSearch")} type="button" onClick={() => resetSearch()} className="ios-icon-button ios-search-clear"><IClose size={16} /></Button>}
             </Form>
-            {isMobile && capabilities.catalog.rankings && (
+            {isMobile && tab !== "manga" && capabilities.catalog.rankings && (
               <Button onClick={() => push({ kind: "ranks" })} aria-label={tr("app.rankings")}
                 className="ios-icon-button ios-search-shortcut">
                 <ITrophy size={19} />
@@ -865,11 +882,11 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                   ...(((isCrossMode ? hasAnyCrossPostSource : capabilities.posts && !postsOnlySource)) ? [["post", tr("common.posts")]] as const : []),
                   ...(mangaSources.length > 0 ? [["manga", tr("nav.manga")]] as const : []),
                 ] as const).map(([k, label]) => (
-                  <Button aria-pressed={tab === k} key={k} onClick={() => changeTab(k)}>{label}</Button>
+                  <Button aria-pressed={tab === k} key={k} className="text-on" onClick={() => changeTab(k)}>{label}</Button>
                 ))}
               </SegmentedControl>
             )}
-            {capabilities.catalog.rankings && (
+            {tab !== "manga" && capabilities.catalog.rankings && (
               <Surface role="region" aria-label={tr("search.trendingSearches")} className="mt-1 rounded-(--r-md) bg-s2 p-3.5 a-rise">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -924,9 +941,9 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
               </Surface>
             )}
 
-            {capabilities.catalog.tags && <SearchTags key={JSON.stringify([lineEpoch, accountScope])} active={discoveryActive} />}
+            {tab !== "manga" && capabilities.catalog.tags && <SearchTags key={JSON.stringify([lineEpoch, accountScope])} active={discoveryActive} />}
 
-            {capabilities.catalog.authors && <SearchAuthors key={JSON.stringify([lineEpoch, accountScope])} active={discoveryActive} />}
+            {tab !== "manga" && capabilities.catalog.authors && <SearchAuthors key={JSON.stringify([lineEpoch, accountScope])} active={discoveryActive} />}
           </>
         ) : (
           <>
@@ -937,7 +954,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                   ...(((isCrossMode ? hasAnyCrossPostSource : capabilities.posts && !postsOnlySource)) ? [["post", tr("common.posts")]] as const : []),
                   ...(mangaSources.length > 0 ? [["manga", tr("nav.manga")]] as const : []),
                 ] as const).map(([k, label]) => (
-                  <Button aria-pressed={tab === k} key={k} onClick={() => changeTab(k)}>{label}</Button>
+                  <Button aria-pressed={tab === k} key={k} className="text-on" onClick={() => changeTab(k)}>{label}</Button>
                 ))}
               </SegmentedControl>
             )}
@@ -1071,6 +1088,23 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
         )}
       </div>
       <ScrollEdgeButtons target={scrollRef} inset="tab" active={active && querying && (isCrossMode ? crossCount : count) > 0} />
+      <MangaSourceSwitcher
+        open={mangaSwitchOpen}
+        onClose={() => setMangaSwitchOpen(false)}
+        sources={mangaSources}
+        activeId={activeMangaSource?.id ?? ""}
+        recentIds={mangaPrefs.recentPluginIds}
+        userGroups={mangaPrefs.groups}
+        onSelect={(source) => {
+          const next = { ...mangaPrefs, activePluginId: source.id,
+            recentPluginIds: [source.id, ...mangaPrefs.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8) };
+          setMangaPrefs(next); writeMangaPrefs(next); setMangaSwitchOpen(false);
+        }}
+        onManage={() => { setMangaSwitchOpen(false); setMangaManageOpen(true); }}
+      />
+      {mangaManageOpen && (
+        <MangaSourceManageSheet open={mangaManageOpen} onClose={() => setMangaManageOpen(false)} />
+      )}
       {groupSheetOpen && (
         <Sheet open={groupSheetOpen} onClose={() => setGroupSheetOpen(false)} label={tr("search.searchScope")}>
           <DialogHeader title={tr("search.chooseGroupScope")} onClose={() => setGroupSheetOpen(false)} />

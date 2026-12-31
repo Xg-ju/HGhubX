@@ -9,8 +9,6 @@ const PROGRESS_KEY = "hghubx_manga_progress_v1";
 export type MangaReaderMode = "scroll" | "page";
 
 export type MangaPrefs = {
-  /** 成人源显隐。用户自己的订阅默认显示，可在漫画源管理里隐藏。 */
-  showAdult: boolean;
   readerMode: MangaReaderMode;
   activePluginId: string;
   /** 最近使用的漫画源（切换 sheet「最近使用」，与视频源对照）。 */
@@ -75,7 +73,6 @@ export function markEnteredManga() {
 export function readMangaPrefs(): MangaPrefs {
   const raw = readJson<Partial<MangaPrefs>>(PREFS_KEY, {});
   return {
-    showAdult: raw.showAdult !== false,
     readerMode: raw.readerMode === "page" ? "page" : "scroll",
     activePluginId: typeof raw.activePluginId === "string" ? raw.activePluginId : "",
     recentPluginIds: Array.isArray(raw.recentPluginIds)
