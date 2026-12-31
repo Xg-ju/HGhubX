@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { tr } from "../../shared/i18n";
 import { Button } from "../../shared/ui/ios/controls";
-import { IHistory, INext, IPlayF, IPlus, IPrev, IRefresh, IClose, IStar, IStarF, ITv } from "../../shared/ui/icons";
+import { IChevronDown, IChevronUp, IHistory, INext, IPlayF, IPlus, IPrev, IRefresh, IClose, IStar, IStarF, ITv } from "../../shared/ui/icons";
 import { connectNativeMedia, playbackSource } from "../playback/mediaTransport";
 import VideoTitleMenu from "../category/VideoTitleMenu";
 import { ConfirmDialog, Empty } from "../../shared/ui/ui";
@@ -231,6 +231,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
     } catch { return { order: [], hidden: [] }; }
   });
   const [playState, setPlayState] = useState<"idle" | "loading" | "playing" | "error">("idle");
+  const [playerCollapsed, setPlayerCollapsed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [renderLimit, setRenderLimit] = useState(120);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -464,6 +465,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
   const playChannel = (channel: Channel, line = 0) => {
     const key = channelKey(channel);
     setCurrentKey(key);
+    setPlayerCollapsed(false);
     setLineIndex(line);
     setPlayState("loading");
     setAttempt((n) => n + 1);
@@ -516,10 +518,8 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
         style={{ paddingLeft: "calc(var(--ios-page-inset) + var(--sal, 0px))", paddingRight: "calc(var(--ios-page-inset) + var(--sar, 0px))" }}>
         {current && (
           <div className="mb-3 shrink-0">
-            <div className="relative">
+            <div className="relative" style={{ display: playerCollapsed ? "none" : undefined }}>
               <video ref={videoRef} controls playsInline autoPlay className="w-full rounded-(--r-md) bg-black" style={{ aspectRatio: "16 / 9", maxHeight: "42vh", objectFit: "contain" }} />
-              <Button aria-label={tr("iptv.closePlayer")} onClick={() => { setCurrentKey(""); setPlayState("idle"); }}
-                className="ios-icon-button absolute left-3 top-3 z-20" style={{ background: "rgba(0,0,0,.55)", color: "#fff" }}><IClose size={16} /></Button>
               {playState === "loading" && (
                 <div className="absolute inset-0 flex items-center justify-center text-[13px] text-mut pointer-events-none">{tr("iptv.loading")}</div>
               )}
@@ -544,6 +544,10 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
               <Button aria-label={tr("iptv.favorite")} onClick={() => toggleFavorite(current)} className="ios-icon-button shrink-0">
                 {favorites.includes(currentKey) ? <IStarF size={17} className="hg-gold" /> : <IStar size={17} />}
               </Button>
+              <Button aria-label={playerCollapsed ? tr("iptv.expandPlayer") : tr("iptv.collapsePlayer")} aria-expanded={!playerCollapsed}
+                onClick={() => setPlayerCollapsed((v) => !v)} className="ios-icon-button shrink-0" data-iptv-collapse="">
+                {playerCollapsed ? <IChevronDown size={17} /> : <IChevronUp size={17} />}
+              </Button>
             </div>
             {current.lines.length > 1 && (
               <div className="mt-2 flex gap-2 overflow-x-auto pb-1" style={{ flexWrap: "nowrap" }}>
@@ -560,12 +564,14 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
         {channels.length > 0 && (
             <div className="mb-3 flex shrink-0 items-center gap-2">
               <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("iptv.searchChannels")}
-                className="min-w-[140px] flex-1 h-11 rounded-full bg-s2 px-4 text-[14px] text-on outline-none" />
-              <div className="flex min-w-0 shrink gap-2 overflow-x-auto pb-1" style={{ flexWrap: "nowrap" }}>
-              <Button aria-pressed={group === ""} onClick={() => setGroup("")}
-                className={`ios-filter-pill shrink-0 ${group === "" ? "is-active" : ""}`} style={{ height: 36, whiteSpace: "nowrap" }}>
-                {tr("iptv.allGroups")}
-              </Button>
+                className="min-w-[140px] flex-1 rounded-full bg-s2 px-4 text-[14px] leading-none text-on outline-none" style={{ height: 36 }} />
+              <div className="flex min-w-0 shrink items-center gap-2 overflow-x-auto" style={{ flexWrap: "nowrap" }}>
+              {groups.map((g) => (
+                <Button key={g} aria-pressed={group === g} onClick={() => setGroup(g)} onContextMenu={(e) => { e.preventDefault(); setShowImport(true); }}
+                  className={`ios-filter-pill shrink-0 ${group === g ? "is-active" : ""}`} style={{ height: 36, whiteSpace: "nowrap" }}>
+                  {g}
+                </Button>
+              ))}
               {true && (
                 <Button aria-pressed={group === FAV_GROUP} onClick={() => setGroup(FAV_GROUP)}
                   className={`ios-filter-pill shrink-0 ${group === FAV_GROUP ? "is-active" : ""}`} style={{ height: 36, whiteSpace: "nowrap" }}>
@@ -578,12 +584,10 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
                   <IHistory size={13} /> {tr("iptv.recent")}
                 </Button>
               )}
-              {groups.map((g) => (
-                <Button key={g} aria-pressed={group === g} onClick={() => setGroup(g)} onContextMenu={(e) => { e.preventDefault(); setShowImport(true); }}
-                  className={`ios-filter-pill shrink-0 ${group === g ? "is-active" : ""}`} style={{ height: 36, whiteSpace: "nowrap" }}>
-                  {g}
-                </Button>
-              ))}
+              <Button aria-pressed={group === ""} onClick={() => setGroup("")}
+                className={`ios-filter-pill shrink-0 ${group === "" ? "is-active" : ""}`} style={{ height: 36, whiteSpace: "nowrap" }}>
+                {tr("iptv.allGroups")}
+              </Button>
               </div>
               <Button aria-pressed={!!checking} onClick={() => void checkVisible()} className="ios-filter-pill shrink-0" style={{ height: 36, whiteSpace: "nowrap" }}>
                 {checking ? tr("iptv.checking", checking) : tr("iptv.checkChannels")}
