@@ -8,7 +8,7 @@ import VideoTitleMenu from "../category/VideoTitleMenu";
 
 /* 抖音全屏视频流（照 MyDouyin/官方抖音布局）：上下滑 snap 全屏播放，
    右侧点赞/评论/收藏，左下作者+关注+文案。数据走原生 douyin_request
-   （仅 douyin.com 固定路径）；登录 Cookie 用户粘贴后只存本机。
+   （仅 douyin.com 固定路径）；网页登录后自动从 WebView cookie 库读取保存（也可粘贴），只存本机。
    接口被签名/风控拦截时显示原因并可切网页版，不塞假数据。 */
 
 type Aweme = {
@@ -63,6 +63,7 @@ export default function DouyinFeedPage() {
   const [commentsFor, setCommentsFor] = useState<Aweme | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [webFallback, setWebFallback] = useState(false);
+  const [webLogin, setWebLogin] = useState(false);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const cookieRef = useRef(localStorage.getItem(COOKIE_KEY) ?? "");
 
@@ -106,7 +107,7 @@ export default function DouyinFeedPage() {
     setItems((prev) => prev.map((a) => (a.id === id ? fn(a) : a)));
 
   const act = async (a: Aweme, kind: "like" | "collect" | "follow") => {
-    if (!cookieRef.current) { setShowCookie(true); toast(tr("platform.douyinNeedLogin"), "info"); return; }
+    if (!cookieRef.current) { setWebLogin(true); toast(tr("platform.douyinNeedLogin"), "info"); return; }
     try {
       if (kind === "like") {
         await request("POST", "/aweme/v1/web/commit/item/digg/", "", `aweme_id=${a.id}&type=${a.liked ? 0 : 1}`);
@@ -143,6 +144,33 @@ export default function DouyinFeedPage() {
     void loadFeed();
   };
 
+  const finishWebLogin = async () => {
+    try {
+      const cookie = await invoke<string>("douyin_web_cookies");
+      if (!/sessionid(_ss)?=/.test(cookie)) { toast(tr("platform.douyinLoginNotYet"), "info"); return; }
+      cookieRef.current = cookie;
+      localStorage.setItem(COOKIE_KEY, cookie);
+      setWebLogin(false); setShowCookie(false); setItems([]); setActive(0);
+      void loadFeed();
+    } catch { toast(tr("platform.douyinLoginNotYet"), "info"); }
+  };
+
+  if (webLogin) {
+    return (
+      <div className="ios-page absolute inset-0 bg-bg flex flex-col">
+        <div className="ios-page-heading shrink-0 flex items-center gap-3">
+          <VideoTitleMenu current="douyin" title={tr("platform.douyin")} />
+          <span className="flex-1" />
+          <Button onClick={() => setWebLogin(false)} className="ios-filter-pill shrink-0">{tr("common.cancel")}</Button>
+          <Button onClick={() => void finishWebLogin()} data-douyin-login-done="" className="ios-filter-pill is-active shrink-0">{tr("platform.douyinLoginDone")}</Button>
+        </div>
+        <iframe title={tr("platform.douyin")} src="https://www.douyin.com/"
+          className="flex-1 w-full border-0 bg-black"
+          allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen />
+      </div>
+    );
+  }
+
   if (webFallback) {
     return (
       <div className="ios-page absolute inset-0 bg-bg flex flex-col">
@@ -166,7 +194,7 @@ export default function DouyinFeedPage() {
         <span className="flex-1" />
         <Button aria-label={tr("common.refresh")} onClick={() => { setItems([]); setActive(0); void loadFeed(); }}
           className="ios-icon-button shrink-0" style={{ background: "rgba(0,0,0,.45)", color: "#fff" }}><IRefresh size={17} /></Button>
-        <Button onClick={() => setShowCookie((v) => !v)} className="ios-filter-pill shrink-0"
+        <Button onClick={() => setWebLogin(true)} data-douyin-web-login="" className="ios-filter-pill shrink-0"
           style={{ background: "rgba(0,0,0,.45)", color: "#fff" }}>{tr("platform.douyinLogin")}</Button>
       </div>
 
@@ -177,7 +205,8 @@ export default function DouyinFeedPage() {
             placeholder="Cookie" data-douyin-cookie=""
             className="mt-3 w-full rounded-2xl bg-white/10 px-3 py-2 text-[13px] text-white outline-none" />
           <div className="mt-3 flex gap-2">
-            <Button onClick={saveCookie} className="ios-filter-pill is-active">{tr("common.save")}</Button>
+            <Button onClick={() => { setShowCookie(false); setWebLogin(true); }} className="ios-filter-pill is-active">{tr("platform.douyinWebLogin")}</Button>
+            <Button onClick={saveCookie} className="ios-filter-pill">{tr("common.save")}</Button>
             <Button onClick={() => setShowCookie(false)} className="ios-filter-pill">{tr("common.cancel")}</Button>
           </div>
         </div>
@@ -189,7 +218,7 @@ export default function DouyinFeedPage() {
           {!loading && (
             <div className="flex gap-2">
               <Button onClick={() => void loadFeed()} className="ios-filter-pill">{tr("iptv.retry")}</Button>
-              <Button onClick={() => setShowCookie(true)} className="ios-filter-pill">{tr("platform.douyinLogin")}</Button>
+              <Button onClick={() => setWebLogin(true)} className="ios-filter-pill">{tr("platform.douyinLogin")}</Button>
               <Button onClick={() => setWebFallback(true)} className="ios-filter-pill">{tr("platform.douyinWeb")}</Button>
             </div>
           )}

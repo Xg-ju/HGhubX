@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { tr } from "../../shared/i18n";
 import { Button } from "../../shared/ui/ios/controls";
-import { IChevronDown, IChevronUp, IHistory, INext, IPlayF, IPlus, IPrev, IRefresh, IClose, IStar, IStarF, ITv } from "../../shared/ui/icons";
+import { IChevronDown, IChevronUp, IExpand, IHistory, INext, IPip, IPlayF, IPlus, IPrev, IRefresh, IClose, IStar, IStarF, ITv } from "../../shared/ui/icons";
 import { connectNativeMedia, playbackSource } from "../playback/mediaTransport";
 import VideoTitleMenu from "../category/VideoTitleMenu";
 import { ConfirmDialog, Empty } from "../../shared/ui/ui";
@@ -416,18 +416,39 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
     let cancelled = false;
     let settled = false;
     setPlayState("loading");
+    // 并发探测备线：当前线慢/死时直接跳已探活的线，不再逐条串行等超时
+    // （此前每条死线等满 15 秒，多线频道要等几十秒才报错/换线）。
+    const probedOk = new Set<number>();
+    if (current.lines.length > 1) {
+      current.lines.forEach((url, i) => {
+        if (i === lineIndex || !/\.m3u8(\?|$)/i.test(url)) return;
+        void Promise.race([
+          fetchText(url).then((t) => t.includes("#EXTM3U")).catch(() => false),
+          new Promise<boolean>((r) => window.setTimeout(() => r(false), 5000)),
+        ]).then((good) => { if (good && !cancelled) probedOk.add(i); });
+      });
+    }
     const fail = () => {
       if (cancelled || settled) return;
       settled = true;
-      if (lineIndex + 1 < current.lines.length) {
+      const probed = [...probedOk].filter((i) => i !== lineIndex).sort((a, b) => a - b)[0];
+      const next = probed ?? (lineIndex + 1 < current.lines.length ? lineIndex + 1 : -1);
+      if (next >= 0) {
         toast(tr("iptv.playFailedLine", lineIndex + 1), "info");
-        setLineIndex(lineIndex + 1);
+        setLineIndex(next);
       } else {
         setPlayState("error");
       }
     };
     const ok = () => { if (!cancelled) { settled = true; setPlayState("playing"); } };
-    const timer = window.setTimeout(() => { if (video.readyState < 3) fail(); }, 15000);
+    // 分阶段超时：7 秒没拿到清单/就绪就换线；5 秒没画面且有探活备线提前换；
+    // 拿到清单后给 8 秒出画面，总上限 12 秒（此前一刀切 15 秒）。
+    let manifestSeen = false;
+    const timer = window.setTimeout(() => { if (video.readyState < 3) fail(); }, 12000);
+    const manifestTimer = window.setTimeout(() => { if (!manifestSeen && video.readyState < 3) fail(); }, 7000);
+    const earlyTimer = window.setTimeout(() => {
+      if (video.readyState < 3 && [...probedOk].some((i) => i !== lineIndex)) fail();
+    }, 5000);
     video.addEventListener("canplay", ok);
     video.addEventListener("error", fail);
     // iOS AVFoundation 拉不了 hg:// 自定义 scheme（主播放器同理走 hls.js/MMS，
@@ -438,16 +459,21 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
       if (cancelled) return;
       const source = playbackSource(currentUrl, Hls.isSupported());
       if (source.engine === "hls.js") {
-        const instance = new Hls({ enableWorker: false, liveSyncDurationCount: 3 });
+        const instance = new Hls({
+          enableWorker: false, liveSyncDurationCount: 2, maxBufferLength: 12,
+          startFragPrefetch: true, capLevelToPlayerSize: true,
+          manifestLoadingTimeOut: 7000, manifestLoadingMaxRetry: 0,
+          fragLoadingTimeOut: 10000, fragLoadingMaxRetry: 1, fragLoadingRetryDelay: 300,
+        });
         hls = instance;
         instance.on(Hls.Events.ERROR, (_e, data) => { if (data.fatal) fail(); });
-        instance.on(Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
+        instance.on(Hls.Events.MANIFEST_PARSED, () => { manifestSeen = true; video.play().catch(() => {}); });
         instance.loadSource(source.url);
         instance.attachMedia(video);
       } else {
         detachNative = connectNativeMedia(video, source, {
           isCurrent: () => !cancelled,
-          onReady: () => { video.play().catch(() => {}); },
+          onReady: () => { manifestSeen = true; video.play().catch(() => {}); },
           onError: () => fail(),
         });
       }
@@ -456,13 +482,15 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
       const source = playbackSource(currentUrl, false);
       detachNative = connectNativeMedia(video, source, {
         isCurrent: () => !cancelled,
-        onReady: () => { video.play().catch(() => {}); },
+        onReady: () => { manifestSeen = true; video.play().catch(() => {}); },
         onError: () => fail(),
       });
     });
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      window.clearTimeout(manifestTimer);
+      window.clearTimeout(earlyTimer);
       video.removeEventListener("canplay", ok);
       video.removeEventListener("error", fail);
       hls?.destroy();
@@ -530,12 +558,13 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
         {current && (
           <div className="mb-3 shrink-0">
             <div className="relative" style={{ display: playerCollapsed ? "none" : undefined }}>
-              <video ref={videoRef} controls playsInline autoPlay className="w-full rounded-(--r-md) bg-black" style={{ aspectRatio: "16 / 9", maxHeight: "42vh", objectFit: "contain" }} />
+              <video ref={videoRef} playsInline autoPlay                onClick={() => { const v = videoRef.current; if (v) { if (v.paused) void v.play().catch(() => {}); else v.pause(); } }}
+                className="w-full rounded-(--r-sm) bg-black" style={{ aspectRatio: "16 / 9", maxHeight: "42vh", objectFit: "contain" }} />
               {playState === "loading" && (
                 <div className="absolute inset-0 flex items-center justify-center text-[13px] text-mut pointer-events-none">{tr("iptv.loading")}</div>
               )}
               {playState === "error" && (
-                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-5 bg-black/70 rounded-(--r-md) px-6 py-8">
+                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-5 bg-black/70 rounded-(--r-sm) px-6 py-8">
                   <span className="text-[13.5px] text-on">{tr("iptv.playFailed")}</span>
                   <div className="flex flex-wrap justify-center gap-3">
                     <Button onClick={() => { setLineIndex(0); setAttempt((n) => n + 1); }} className="ios-filter-pill">{tr("iptv.retry")}</Button>
@@ -555,6 +584,12 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
               <Button aria-label={tr("iptv.favorite")} onClick={() => toggleFavorite(current)} className="ios-icon-button shrink-0">
                 {favorites.includes(currentKey) ? <IStarF size={17} className="hg-gold" /> : <IStar size={17} />}
               </Button>
+              <Button aria-label={tr("common.fullscreen")} data-iptv-fullscreen=""
+                onClick={() => { const v = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null; if (v?.webkitEnterFullscreen) v.webkitEnterFullscreen(); else void v?.requestFullscreen?.().catch(() => {}); }}
+                className="ios-icon-button shrink-0"><IExpand size={17} /></Button>
+              <Button aria-label="PiP" data-iptv-pip=""
+                onClick={() => { const v = videoRef.current as (HTMLVideoElement & { webkitSetPresentationMode?: (m: string) => void }) | null; try { if (v?.webkitSetPresentationMode) v.webkitSetPresentationMode("picture-in-picture"); else void v?.requestPictureInPicture?.().catch(() => {}); } catch { /* PiP unavailable */ } }}
+                className="ios-icon-button shrink-0"><IPip size={17} /></Button>
               <Button aria-label={playerCollapsed ? tr("iptv.expandPlayer") : tr("iptv.collapsePlayer")} aria-expanded={!playerCollapsed}
                 onClick={() => setPlayerCollapsed((v) => !v)} className="ios-icon-button shrink-0" data-iptv-collapse="">
                 {playerCollapsed ? <IChevronDown size={17} /> : <IChevronUp size={17} />}

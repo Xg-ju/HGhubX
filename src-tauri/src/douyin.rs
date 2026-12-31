@@ -1,5 +1,6 @@
 //! 抖音全屏视频流接口：仅允许 https://www.douyin.com 固定路径，
-//! Cookie 由用户在 App 内粘贴（本地存储），只随请求发给抖音域名，
+//! Cookie 来自 App 内网页登录后从主 WebView cookie 库自动读取
+//! （或用户粘贴），只存本机、只随请求发给抖音域名，
 //! 不记录日志。走现有代理/网络策略客户端，不放宽安全模式。
 
 use std::time::Duration;
@@ -51,6 +52,28 @@ pub async fn douyin_request(
     let cookie = cookie.trim();
     if !cookie.is_empty() && cookie.len() <= 8192 && !cookie.chars().any(char::is_control) {
         req = req.header("Cookie", cookie);
+    } else {
+        // 免登录流：先访问首页拿 ttwid 等访客 Cookie 再拉流，
+        // 否则无 Cookie 请求常被直接拦截返回空。
+        if let Ok(home) = client
+            .get("https://www.douyin.com/")
+            .timeout(Duration::from_secs(10))
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
+            .send()
+            .await
+        {
+            let guest: Vec<String> = home
+                .headers()
+                .get_all(reqwest::header::SET_COOKIE)
+                .iter()
+                .filter_map(|v| v.to_str().ok())
+                .filter_map(|v| v.split(';').next().map(str::trim).map(str::to_string))
+                .filter(|v| v.contains('='))
+                .collect();
+            if !guest.is_empty() {
+                req = req.header("Cookie", guest.join("; "));
+            }
+        }
     }
     if method.eq_ignore_ascii_case("POST") {
         req = req
@@ -67,4 +90,30 @@ pub async fn douyin_request(
         return Err(format!("HTTP {status}"));
     }
     Ok(text)
+}
+
+/// 网页登录后从主 WebView 的 cookie 库自动读取抖音登录 Cookie，
+/// 用户不用扫码失败后手动粘贴。只返回抖音域名 cookie，只存本机。
+#[tauri::command]
+pub async fn douyin_web_cookies(app: tauri::AppHandle) -> Result<String, String> {
+    use tauri::Manager;
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "NO_MAIN_WINDOW".to_string())?;
+    let url = url::Url::parse("https://www.douyin.com/").map_err(|_| "BAD_URL".to_string())?;
+    #[cfg(target_os = "macos")]
+    let list = window.cookies().map_err(|_| "COOKIE_READ_FAILED".to_string())?;
+    #[cfg(not(target_os = "macos"))]
+    let list = window
+        .cookies_for_url(url)
+        .map_err(|_| "COOKIE_READ_FAILED".to_string())?;
+    let pairs: Vec<String> = list
+        .iter()
+        .filter(|c| {
+            let domain = c.domain().unwrap_or("");
+            domain.ends_with("douyin.com") || domain.is_empty()
+        })
+        .map(|c| format!("{}={}", c.name(), c.value()))
+        .collect();
+    Ok(pairs.join("; "))
 }
