@@ -312,6 +312,8 @@
 | 2026-12-31 | 漫画封面铺满全屏 | 漫画首页/书架每张封面铺满全屏，滑动后下一张盖上来，详情封面同理 | 共享 `Img` 渲染 `absolute inset-0` 的图片框，漫画卡片/详情封面父容器未设 `position: relative`，绝对定位填满最近的定位祖先 `.manga-root` | 使用共享 `Img` 时父容器必须是定位元素（`position: relative`）且自带宽高/宽高比；新增图片位逐处核查父容器，阅读器原生 `img` 不受此约束 | [`src/features/manga/manga.css`](../src/features/manga/manga.css)、[`src/shared/ui/ui.tsx`](../src/shared/ui/ui.tsx)（真机截图复现，常驻回归待核实） |
 | 2026-12-31 | 漫画源与视频源两套体系 | 漫画页自创头部（源 chips 行+搜索栏+齿轮）、管理 sheet 自创样式、源格式为外来插件垫片，与视频分类页/视频源完全两样；设置左栏「源与连接」只有视频源，漫画源行藏在视频源分组内容里用户看不到 | 新增模块未对照原软件同类功能：版式、入口、切换、管理、格式全部平行自创；设置左栏由 `settingsSearch.ts` 的组列表驱动，只在组内容里加行不会出现在左栏 | 给 fork 软件加功能先套原软件现有页面/组件/源体系：版式、入口、切换、管理、格式逐项对标同类功能，能共用组件/代码路径就共用，只补新功能独有部分；设置新入口必须加为同级组而非藏进既有组内容；交付附对照清单 | [`src/features/manga/Manga.tsx`](../src/features/manga/Manga.tsx)、[`src/features/settings/settingsSearch.ts`](../src/features/settings/settingsSearch.ts)、[`src-tauri/src/source/manga.rs`](../src-tauri/src/source/manga.rs)（真机截图复现，常驻回归待核实） |
 
+| 2026-12-31 | 漫画页标签与分区对不上、书架/搜索重复入口、管理页自创 | 中间标签是分类、下方只有一个分区且标签换行跨行、图标反位；标题行多发现/书架分段（选中态白字白底）与搜索图标，与底栏搜索球、我的历史/收藏重复；管理漫画源整块导入卡常驻预填订阅链接像内置、源行只有移除、预置 BL 标签照抄用户视频源标签 | 新增模块只套了版式外壳，机制与组织没对标：chips/分区数据来源、搜索页与历史/收藏的现成组织、管理页结构都另写了一套；导入输入被持久化回填；源包预置了用户自己的标签 | 能直接套用/共用组件代码的全部直接套用：chips 与分区同名同数（sections 或分类即频道、预览懒加载串行队列）、标签一行横滑、搜索并入搜索页结果类型、历史/收藏并入我的类型 pills（数据键不变原地生效）、管理页照 SourceManager 结构逐项套；不预填不内置源、分组/标签只来自源自身或用户设置；只有章节/阅读器等原软件无对应物才新增并在对照清单说明 | [`src/features/manga/Manga.tsx`](../src/features/manga/Manga.tsx)、[`src/features/search/Search.tsx`](../src/features/search/Search.tsx)、[`src/features/account/Profile.tsx`](../src/features/account/Profile.tsx)、[`docs/subsystems/manga.md`](subsystems/manga.md)（真机截图复现，常驻回归待核实） |
+
 新回归的追加方式：
 
 1. 在对应子系统页确认这是当前行为变化，不是提案。

@@ -24,6 +24,10 @@ export type MangaItem = {
   cover: string;
   remarks: string;
   author: string;
+  desc: string;
+  status: string;
+  score: number;
+  hot: string;
 };
 
 export type MangaCategory = {
@@ -91,8 +95,12 @@ function normalizeItem(raw: unknown): MangaItem | null {
     id,
     title,
     cover: asString(item.cover) || asString(item.coverUrl) || asString(item.image),
-    remarks: asString(item.remarks) || asString(item.latestChapter) || asString(item.desc),
+    remarks: asString(item.remarks) || asString(item.latestChapter),
     author: asString(item.author),
+    desc: asString(item.desc) || asString(item.description) || asString(item.intro),
+    status: asString(item.status),
+    score: typeof item.score === "number" && Number.isFinite(item.score) ? item.score : 0,
+    hot: asString(item.hot) || asString(item.views) || asString(item.hits),
   };
 }
 
@@ -169,11 +177,16 @@ export function mangaErrorText(err: unknown): string {
 }
 
 async function callPlugin(pluginId: string, method: string, args: Raw): Promise<unknown> {
-  const text = await invoke<string>("manga_plugin_call", {
-    pluginId,
-    method,
-    argsJson: JSON.stringify(args),
-  });
+  const text = await Promise.race([
+    invoke<string>("manga_plugin_call", {
+      pluginId,
+      method,
+      argsJson: JSON.stringify(args),
+    }),
+    new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error(tr("manga.loadTimeout"))), 30000);
+    }),
+  ]);
   return JSON.parse(text) as unknown;
 }
 

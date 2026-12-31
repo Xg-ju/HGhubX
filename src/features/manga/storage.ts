@@ -15,6 +15,8 @@ export type MangaPrefs = {
   activePluginId: string;
   /** 最近使用的漫画源（切换 sheet「最近使用」，与视频源对照）。 */
   recentPluginIds: string[];
+  /** 用户在漫画侧自己建的分组（对照视频源管理分组）；不预置任何分组/标签。 */
+  groups: { id: string; name: string; sourceIds: string[] }[];
 };
 
 export type MangaFavorite = {
@@ -77,6 +79,17 @@ export function readMangaPrefs(): MangaPrefs {
     recentPluginIds: Array.isArray(raw.recentPluginIds)
       ? raw.recentPluginIds.filter((id): id is string => typeof id === "string").slice(0, 8)
       : [],
+    groups: Array.isArray(raw.groups)
+      ? raw.groups
+        .filter((g) => g && typeof g.id === "string" && typeof g.name === "string")
+        .map((g) => ({
+          id: g.id,
+          name: g.name,
+          sourceIds: Array.isArray(g.sourceIds)
+            ? g.sourceIds.filter((id): id is string => typeof id === "string")
+            : [],
+        }))
+      : [],
   };
 }
 
@@ -121,4 +134,22 @@ export function readMangaHistory(): MangaProgress[] {
   return Object.values(readMangaProgressMap())
     .filter((p) => p && p.pluginId && p.mangaId)
     .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/* 历史/收藏并入「我的」后，数据键不变（旧书架数据原地成为
+   我的收藏/历史里的漫画分类，无需迁移、不会丢）。 */
+export function clearMangaHistory() {
+  writeJson(PROGRESS_KEY, {});
+}
+
+export function removeMangaHistoryEntry(pluginId: string, mangaId: string) {
+  const map = readMangaProgressMap();
+  delete map[mangaProgressKey(pluginId, mangaId)];
+  writeJson(PROGRESS_KEY, map);
+}
+
+export function removeMangaFavorite(pluginId: string, mangaId: string) {
+  writeMangaFavorites(
+    readMangaFavorites().filter((f) => !(f.pluginId === pluginId && f.mangaId === mangaId)),
+  );
 }

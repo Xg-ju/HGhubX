@@ -210,12 +210,15 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
   const [lineVisited, setLineVisited] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
   const [mangaSourceOpen, setMangaSourceOpen] = useState(false);
-  const [mangaSourceCount, setMangaSourceCount] = useState<number | null>(null);
+  const [mangaSourceHint, setMangaSourceHint] = useState("");
   const refreshMangaSourceCount = useCallback(() => {
-    import("../manga/api")
-      .then((m) => m.listMangaSources())
-      .then((list) => setMangaSourceCount(list.length))
-      .catch(() => setMangaSourceCount(null));
+    Promise.all([import("../manga/api"), import("../manga/storage")])
+      .then(([api, storage]) => api.listMangaSources().then((list) => {
+        const prefs = storage.readMangaPrefs();
+        const current = list.find((src) => src.id === prefs.activePluginId) ?? list[0];
+        setMangaSourceHint(current ? `${current.name} v${current.version}` : "");
+      }))
+      .catch(() => setMangaSourceHint(""));
   }, []);
   useEffect(() => { refreshMangaSourceCount(); }, [refreshMangaSourceCount]);
   const [lanOpen, setLanOpen] = useState(false);
@@ -460,7 +463,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
     ? `${formatCacheBytes(cacheInfo.usedBytes)} / ${formatCacheLimitLabel(cacheLimitMb)}`
     : tr("settings.favoritesWatchHistoryItems", favs.length, history.length);
   const sourceSummary = sourceHint || tr("common.notSet");
-  const mangaSourceSummary = mangaSourceCount ? tr("manga.installedCount", mangaSourceCount) : tr("common.notSet");
+  const mangaSourceSummary = mangaSourceHint || tr("common.notSet");
   const lanSummary = pairedCount > 0 ? tr("settings.paired", pairedCount) : undefined;
   const networkSummary = strictSecurityReady
     ? (strictSecurity ? tr("settings.strictSecurityMode") : tr("settings.compatibilityMode"))
