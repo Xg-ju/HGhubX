@@ -2070,6 +2070,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     const reset = () => {
       setTab("fav");
       setFavKind("video");
+      setHistoryKind("video");
       setFavSourceFilter("all");
       setFavFilter("all");
       setFavSeriesFilter("all");
@@ -2804,8 +2805,8 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
           </CollectionLinks>
         )}
 
-        {/* 继续观看/继续阅读：随当前类型切换，漫画类型不显示视频继续观看 */}
-        {showingManga ? mangaContinueRail : (
+        {/* 继续观看恢复原版：我的页原位置常驻，不随收藏/历史类型切换消失；
+            漫画/小说「继续阅读」在其下方追加。 */}
         <ContinueWatchingRail
           items={continueWatchingItems}
           active={active}
@@ -2833,7 +2834,8 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
           }}
           onCoverDimensions={handleContinueCoverDimensions}
           onCoverError={handleContinueCoverError}
-        />)}
+        />
+        {showingManga ? mangaContinueRail : null}
 
         {/* 我的内容 */}
         {compactDesktop ? (
