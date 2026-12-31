@@ -1412,7 +1412,7 @@ function NovelManageSheet({
               {tr("novel.importSources")}
             </Button>
           )}
-          {sources.length >= 2 && (
+          {sources.length >= 1 && (
             <Button
               variant="secondary"
               onClick={() => { setManaging((on) => !on); setSelectedIds(new Set()); setConfirmBatch(false); }}
@@ -1437,7 +1437,8 @@ function NovelManageSheet({
               className={`${NOVEL_SOURCE_ACTION} src-installed-tool-btn inline-flex items-center justify-center`}
               onClick={() => setCookieManagerOpen(true)}
             >
-              {tr("source.cookieManagerButton")}
+              <IShield size={14} />
+              <span>{tr("source.cookieManagerButton")}</span>
             </Button>
             {showGroupsTool && (
               <Button
