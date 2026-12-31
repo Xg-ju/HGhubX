@@ -1537,6 +1537,7 @@
     "manga.readerTapDirection": "Tap to turn",
     "manga.readerTapLtr": "Left = prev",
     "manga.readerTapRtl": "Right = prev",
+    "manga.readingHistory": "Reading history",
     "manga.readingHistoryCleared": "Reading history cleared",
     "manga.removeSelectedSources": "Remove {0} selected manga sources?",
     "manga.removeSourceConfirm": "Remove \"{0}\"?",

@@ -1537,6 +1537,7 @@
     "manga.readerTapDirection": "点击翻页",
     "manga.readerTapLtr": "左上一页",
     "manga.readerTapRtl": "右上一页",
+    "manga.readingHistory": "阅读历史",
     "manga.readingHistoryCleared": "阅读记录已清除",
     "manga.removeSelectedSources": "移除所选 {0} 个漫画源？",
     "manga.removeSourceConfirm": "确认移除「{0}」？",

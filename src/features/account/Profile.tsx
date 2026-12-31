@@ -121,7 +121,6 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
      数据键与旧书架相同，原地生效不迁移。 */
   const [mangaFavs, setMangaFavs] = useState<MangaFavorite[]>(() => readMangaFavorites());
   const [mangaHistory, setMangaHistory] = useState<MangaProgress[]>(() => readMangaHistory());
-  const [mangaSourceNames, setMangaSourceNames] = useState<Record<string, string>>({});
   /* 我的页接入全部源：右上胶囊随当前类型切换（照搜索页分段逻辑），
      漫画类型时显示当前漫画源，点开切换窄弹窗→管理宽弹窗。 */
   const [mangaSources, setMangaSources] = useState<MangaSourceInfo[]>([]);
@@ -138,7 +137,6 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     void listMangaSources()
       .then((list) => {
         if (alive) {
-          setMangaSourceNames(Object.fromEntries(list.map((src) => [src.id, src.name])));
           setMangaSources(list);
           setMangaPrefs(readMangaPrefs());
         }
@@ -2134,7 +2132,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
       aria-label={tr("account.myLibrary")}
       activeIndex={tabIndex}
     >
-      {([["fav", tr("account.favorites")], ["history", tr("account.watchHistory")]] as const).map(([k, l]) => (
+      {([["fav", tr("account.favorites")], ["history", showingManga ? tr("manga.readingHistory") : tr("account.watchHistory")]] as const).map(([k, l]) => (
         <Button aria-pressed={tab === k} key={k} onClick={() => { setTab(k); setManaging(false); setSelectedIds([]); setSelectedFavKeys([]); setLocalQuery(""); }}>{l}</Button>
       ))}
     </SegmentedControl>
@@ -2193,7 +2191,6 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
               cover={fav.cover}
               coverSourceId={fav.pluginId}
               coverRole="post"
-              sourceTag={mangaSourceNames[fav.pluginId]}
               subtitle={readMangaUpdates()[`${fav.pluginId}|${fav.mangaId}`]?.hasUpdate ? tr("manga.hasUpdate") : undefined}
               onOpen={() => push({ kind: "mangaDetail", pluginId: fav.pluginId, mangaId: fav.mangaId, title: fav.title, cover: fav.cover })}
             />
@@ -2212,7 +2209,6 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
             cover={entry.cover}
             coverSourceId={entry.pluginId}
             coverRole="post"
-            sourceTag={mangaSourceNames[entry.pluginId]}
             subtitle={tr("manga.readTo", entry.chapterTitle)}
             onOpen={() => push({
               kind: "mangaReader",
