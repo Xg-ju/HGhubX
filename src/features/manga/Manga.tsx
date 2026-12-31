@@ -1114,6 +1114,11 @@ function MangaManageSheet({
           {tr("i18n.installed")}{sources.length > 0 ? ` (${sources.length})` : ""}
         </div>
         <div className="flex items-center gap-2">
+          {sources.length > 0 && !managing && !showImportCard && prefs.lastImportUrl && (
+            <Button variant="secondary" disabled={importing} onClick={() => void updateSubscription()} className={MANGA_SOURCE_ACTION}>
+              {tr("manga.updateSubscription")}
+            </Button>
+          )}
           {sources.length > 0 && !managing && !showImportCard && (
             <Button variant="primary" onClick={() => setImportExpanded(true)} className={MANGA_SOURCE_ACTION}>
               {tr("manga.importSources")}
@@ -1137,9 +1142,8 @@ function MangaManageSheet({
       {sources.length > 0 && !managing && (() => {
         const showFilterSelect = prefs.groups.length > 0 || Boolean(query.trim()) || groupFilter !== "all";
         const showGroupsTool = !showFilterSelect;
-        const showUpdateTool = Boolean(prefs.lastImportUrl) && !showImportCard;
         return (
-          <div className={`src-installed-tools ${isMobile ? "is-mobile" : ""}`} data-count={(showGroupsTool ? 1 : 0) + (showUpdateTool ? 1 : 0) + 2}>
+          <div className={`src-installed-tools ${isMobile ? "is-mobile" : ""}`} data-count={(showGroupsTool ? 1 : 0) + 2}>
             <Button
               variant="secondary"
               className={`${MANGA_SOURCE_ACTION} src-installed-tool-btn inline-flex items-center justify-center`}
@@ -1154,16 +1158,6 @@ function MangaManageSheet({
                 onClick={() => setGroupsOpen(true)}
               >
                 {tr("source.manageGroups")}
-              </Button>
-            )}
-            {showUpdateTool && (
-              <Button
-                variant="secondary"
-                disabled={importing}
-                className={`${MANGA_SOURCE_ACTION} src-installed-tool-btn inline-flex items-center justify-center`}
-                onClick={() => void updateSubscription()}
-              >
-                {tr("manga.updateSubscription")}
               </Button>
             )}
             <Button
