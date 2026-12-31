@@ -2,9 +2,10 @@
    轮播、频道 chips、分区横滑），源切换/管理套视频源 sheet，源包与视频源
    同一格式（kind="manga"）。不内置任何源，源由用户导入。 */
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, cover, isMobile } from "../../shared/api/api";
+import { api, cover, hasBrowsableSourceOrigin, isMobile } from "../../shared/api/api";
 import type { VideoCard } from "../../shared/api/types";
 import { useNavigationActions, useToast } from "../../shared/model/store";
+import { openSiteAccess } from "../../shared/model/quickOverlays";
 import { Button, SegmentedControl, Surface, TextArea } from "../../shared/ui/ios/controls";
 import { Loader } from "../../shared/ui/ios/effects";
 import { ConfirmDialog, DialogHeader, Empty, Img, Modal, Sheet, ShelfSkeleton, Toggle } from "../../shared/ui/ui";
@@ -649,6 +650,16 @@ const MangaCard = memo(function MangaCard({
 
 /* ================= 切换漫画源（对照切换视频源 sheet） ================= */
 
+function IShield({ size = 15 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 3 5 6v6c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6l-7-3Z" />
+      <path d="m9.5 12.2 1.8 1.8 3.5-3.8" />
+    </svg>
+  );
+}
+
 export function MangaSourceSwitcher({
   open, onClose, sources, activeId, recentIds, userGroups = [], onSelect, onManage, headerExtra,
 }: {
@@ -773,14 +784,16 @@ export function MangaSourceSwitcher({
               {filtered.map((source) => {
                 const isActive = source.id === activeId;
                 const labels = source.tags;
-                return (
+                /* 当前源右侧盾牌快捷入口，照 SourceQuickSwitcher showSiteAccessShortcut。 */
+                const showSiteAccessShortcut = isActive && hasBrowsableSourceOrigin(source.origins);
+                const rowButton = (
                   <Button
-                    key={source.id}
+                    key={showSiteAccessShortcut ? undefined : source.id}
                     type="button"
                     role="radio"
                     aria-checked={isActive}
                     onClick={() => (isActive ? onClose() : onSelect(source))}
-                    className={`source-switch-row w-full min-h-12 px-3 py-2.5 rounded-(--r-md) text-left flex items-center justify-between gap-2.5 transition-colors pressable ${
+                    className={`source-switch-row ${showSiteAccessShortcut ? "flex-1 min-w-0" : "w-full"} min-h-12 px-3 py-2.5 rounded-(--r-md) text-left flex items-center justify-between gap-2.5 transition-colors pressable ${
                       isActive ? "is-active bg-pc text-on-pc inset-ring inset-ring-accent" : "bg-s2 text-on"
                     }`}
                   >
@@ -814,6 +827,23 @@ export function MangaSourceSwitcher({
                       </span>
                     )}
                   </Button>
+                );
+                if (!showSiteAccessShortcut) return rowButton;
+                return (
+                  <div key={source.id} className="flex items-stretch gap-1.5">
+                    {rowButton}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      aria-label={tr("source.siteAccess")}
+                      title={tr("source.siteAccess")}
+                      onClick={() => { onClose(); openSiteAccess(source.id); }}
+                      className="shrink-0 min-h-12 px-3 rounded-(--r-md) bg-s2 text-mut hover:text-on inline-flex items-center justify-center gap-1.5 text-[12px] font-medium pressable"
+                    >
+                      <IShield size={15} />
+                      {!isMobile && <span>{tr("source.cookieManagerButton")}</span>}
+                    </Button>
+                  </div>
                 );
               })}
             </div>
