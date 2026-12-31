@@ -1946,7 +1946,6 @@ const MainTabs = memo(function MainTabs({ wide, pageActive, covered, bottomInset
       <div ref={paneRefs.manga} data-tab-pane="manga" data-visited={visited.has("manga") ? "true" : undefined} data-tab-enter={paneEnterAttr("manga")} data-tab-exit={paneExitAttr("manga")} onAnimationEnd={(e) => handlePaneAnimationEnd("manga", e)} className={`${paneClass("manga")} duo-page-safe-pad`} inert={covered || (tab !== "manga" && !isWarmPane("manga"))} aria-hidden={!pageActive || tab !== "manga"}>{mounted("manga") && <MangaTabPane active={pageActive && tab === "manga" && !swiping} wide={wide} locale={locale} onHome={defaultTab !== "manga" ? goDefaultTab : undefined} />}</div>
       <div ref={paneRefs.novel} data-tab-pane="novel" data-visited={visited.has("novel") ? "true" : undefined} data-tab-enter={paneEnterAttr("novel")} data-tab-exit={paneExitAttr("novel")} onAnimationEnd={(e) => handlePaneAnimationEnd("novel", e)} className={`${paneClass("novel")} duo-page-safe-pad`} inert={covered || (tab !== "novel" && !isWarmPane("novel"))} aria-hidden={!pageActive || tab !== "novel"}>{mounted("novel") && <NovelTabPane active={pageActive && tab === "novel" && !swiping} wide={wide} locale={locale} onHome={defaultTab !== "novel" ? goDefaultTab : undefined} />}</div>
       <div ref={paneRefs.profile} data-tab-pane="profile" data-visited={visited.has("profile") ? "true" : undefined} data-tab-enter={paneEnterAttr("profile")} data-tab-exit={paneExitAttr("profile")} onAnimationEnd={(e) => handlePaneAnimationEnd("profile", e)} className={`${paneClass("profile")} duo-page-safe-pad`} inert={covered || (tab !== "profile" && !isWarmPane("profile"))} aria-hidden={!pageActive || tab !== "profile"}>{mounted("profile") && <ProfileTabPane sourceScope={sourceScope} active={pageActive && tab === "profile" && !swiping} wide={wide} locale={locale} onHome={defaultTab !== "profile" ? goDefaultTab : undefined} />}</div>
-      <SeasonParticles active={pageActive && !covered && (tab === "home" || tab === "category" || tab === "manga" || tab === "novel")} />
     </LayerBox>
   );
 });
@@ -3218,6 +3217,11 @@ const App = memo(function App() {
     updateDialogOpen ||
     topStackKind === "feed" ||
     topStackKind === "post";
+  /* 季节粒子全页面飘（板块/我的/搜索/详情/设置等），阅读器与播放页不飘；
+     弹窗/登录/源切换等覆盖层打开时停，画布层级在页面之上、弹窗之下。 */
+  const seasonParticlesActive =
+    !fs && !clean && !locked && !loginOpen && !rootOverlayOpen && !updateDialogOpen
+    && topStackKind !== "feed" && topStackKind !== "mangaReader" && topStackKind !== "novelReader";
 
   /* iOS keeps player gestures free of selection handles while inputs and reading text
      retain native selection/copy. Pointer targeting also handles non-focusable articles. */
@@ -3286,6 +3290,7 @@ const App = memo(function App() {
       {isMobile
         ? <MobileShell sourceOverlayOpen={rootOverlayOpen} updatePromptSuppressed={updatePromptSuppressed} onOpenSourceSwitcher={sourceSwitchAvailable ? openSourceSwitcher : undefined} />
         : <DesktopShell sourceOverlayOpen={rootOverlayOpen} updatePromptSuppressed={updatePromptSuppressed} langBarSuppressed={langBarSuppressed} onOpenSourceSwitcher={sourceSwitchAvailable ? openSourceSwitcher : undefined} />}
+      <SeasonParticles active={seasonParticlesActive} />
       {capabilities.account && <LoginModalHost />}
       {sourceSwitchAvailable && (sourceSwitcherVisited || sourceSwitcherOpen) && (
         <Suspense fallback={sourceSwitcherOpen ? <OverlayLoading label={tr("common.switchSource")} /> : null}>

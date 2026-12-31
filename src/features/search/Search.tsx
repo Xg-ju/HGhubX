@@ -1098,7 +1098,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                             coverRole="post"
                             coverVote={false}
                             fallbackCover={{ title: tab === "novel" ? novelDisplayTitle(group.source.id, item.id, item.title) : item.title, author: item.author || undefined, force: tab === "novel", variant: undefined, customSrc: tab === "novel" ? getNovelCustom(group.source.id, item.id)?.cover : undefined }}
-                            cornerBadges={item.status ? [{ label: item.status, tone: "update" as const }] : undefined}
+                            cornerBadges={tab !== "novel" && item.status ? [{ label: item.status, tone: "update" as const }] : undefined}
                             score={item.score}
                             episode={tab === "novel" ? undefined : item.remarks || undefined}
                             progress={tab === "novel" ? undefined : item.hot || undefined}

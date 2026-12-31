@@ -7,6 +7,7 @@ const FAVORITES_KEY = "hghubx_novel_favorites_v1";
 const PROGRESS_KEY = "hghubx_novel_progress_v1";
 
 export type NovelReaderMode = "scroll" | "flip";
+export type NovelReaderTheme = "official" | "green" | "paper" | "night" | "rose";
 
 export type NovelPrefs = {
   readerMode: NovelReaderMode;
@@ -28,6 +29,8 @@ export type NovelPrefs = {
   readerTapDirection: "ltr" | "rtl";
   readerFontSize: number;
   readerLineHeight: number;
+  /** 阅读器背景主题（官方原样为默认，字色随主题适配）。 */
+  readerTheme: NovelReaderTheme;
 };
 
 export type NovelFavorite = {
@@ -112,6 +115,8 @@ export function readNovelPrefs(): NovelPrefs {
     readerTapDirection: raw.readerTapDirection === "rtl" ? "rtl" : "ltr",
     readerFontSize: typeof raw.readerFontSize === "number" ? Math.min(28, Math.max(13, raw.readerFontSize)) : 17,
     readerLineHeight: typeof raw.readerLineHeight === "number" ? Math.min(2.6, Math.max(1.4, raw.readerLineHeight)) : 1.9,
+    readerTheme: raw.readerTheme === "green" || raw.readerTheme === "paper" || raw.readerTheme === "night" || raw.readerTheme === "rose"
+      ? raw.readerTheme : "official",
   };
 }
 

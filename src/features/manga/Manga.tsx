@@ -10,8 +10,6 @@ import { Button, Input, SegmentedControl, Surface, TextArea } from "../../shared
 import { Loader } from "../../shared/ui/ios/effects";
 import { ConfirmDialog, DialogHeader, Empty, Img, Modal, Sheet, ShelfSkeleton, Toggle } from "../../shared/ui/ui";
 import { MediaCard } from "../../shared/ui/cards";
-import { coverThemeColorForTitle } from "../../shared/ui/defaultCover";
-import { DetailAmbient } from "../../shared/ui/seasonParticles";
 import { useFavSparkle } from "../../shared/ui/favSparkle";
 import { CollectionLink, CollectionLinks } from "../../shared/ui/CollectionLink";
 import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
@@ -1957,9 +1955,6 @@ export function MangaDetailPage({
 
   return (
     <div className="manga-root">
-      {detail?.cover
-        ? <DetailAmbient image={cover(detail.cover, 0, pluginId)} />
-        : <DetailAmbient color={coverThemeColorForTitle(detail?.title ?? title)} />}
       <header className="manga-subheader">
         <Button className="manga-icon-btn" aria-label={tr("common.back")} onClick={onBack}>
           <IBack size={21} />

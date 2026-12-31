@@ -1,0 +1,149 @@
+/* 自定义背景：盖在官方 UI 下面的一层皮。
+ * 默认关；开启后 body::before 铺用户图片（压暗+轻模糊，见 index.css
+ * html.hg-custom-bg 规则），页面底色变透明露出背景，卡片/弹窗/底栏
+ * 保持官方不透明表面。阅读器与播放页根节点自带不透明底，不套背景。
+ * 关掉或恢复默认即完全回到官方原样，不动布局与入口。 */
+
+import { useEffect, useSyncExternalStore } from "react";
+
+export const CUSTOM_BG_KEY = "hghubx_custom_background_v1";
+export const CUSTOM_BG_DIM_DEFAULT = 0.55;
+export const CUSTOM_BG_DIM_MIN = 0.15;
+export const CUSTOM_BG_DIM_MAX = 0.9;
+
+export interface CustomBackgroundState {
+  /** 是否启用（默认关；上传图片后自动开，关掉保留图片可再开）。 */
+  on: boolean;
+  /** 压缩后的 JPEG data URL；空串表示未上传。 */
+  image: string;
+  /** 压暗程度 0.15–0.9（浅色主题为压淡，保证文字可读）。 */
+  dim: number;
+}
+
+const DEFAULT_STATE: CustomBackgroundState = { on: false, image: "", dim: CUSTOM_BG_DIM_DEFAULT };
+
+let state: CustomBackgroundState | null = null;
+const listeners = new Set<() => void>();
+
+function clampDim(dim: number): number {
+  if (!Number.isFinite(dim)) return CUSTOM_BG_DIM_DEFAULT;
+  return Math.min(CUSTOM_BG_DIM_MAX, Math.max(CUSTOM_BG_DIM_MIN, dim));
+}
+
+export function customBackgroundState(): CustomBackgroundState {
+  if (state === null) {
+    state = DEFAULT_STATE;
+    try {
+      const raw = localStorage.getItem(CUSTOM_BG_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<CustomBackgroundState>;
+        state = {
+          on: parsed.on === true && typeof parsed.image === "string" && parsed.image.startsWith("data:image/"),
+          image: typeof parsed.image === "string" && parsed.image.startsWith("data:image/") ? parsed.image : "",
+          dim: clampDim(Number(parsed.dim)),
+        };
+      }
+    } catch { /* 损坏数据按默认关处理，不挡启动 */ }
+  }
+  return state;
+}
+
+function applyToDocument(next: CustomBackgroundState) {
+  const root = document.documentElement;
+  if (next.on && next.image) {
+    root.classList.add("hg-custom-bg");
+    root.style.setProperty("--hg-custom-bg-image", `url("${next.image}")`);
+    root.style.setProperty("--hg-custom-bg-dim", String(clampDim(next.dim)));
+  } else {
+    root.classList.remove("hg-custom-bg");
+    root.style.removeProperty("--hg-custom-bg-image");
+    root.style.removeProperty("--hg-custom-bg-dim");
+  }
+}
+
+function commit(next: CustomBackgroundState): boolean {
+  try {
+    localStorage.setItem(CUSTOM_BG_KEY, JSON.stringify(next));
+  } catch {
+    return false;
+  }
+  state = next;
+  applyToDocument(next);
+  listeners.forEach((fn) => fn());
+  return true;
+}
+
+export function useCustomBackground(): CustomBackgroundState {
+  return useSyncExternalStore(
+    (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
+    customBackgroundState,
+    () => DEFAULT_STATE,
+  );
+}
+
+/** 应用根部挂载一次：把已保存的背景铺到 document 上（引导页也套）。 */
+export function CustomBackgroundHost() {
+  useEffect(() => {
+    applyToDocument(customBackgroundState());
+    return () => applyToDocument(DEFAULT_STATE);
+  }, []);
+  return null;
+}
+
+export function setCustomBackgroundOn(on: boolean): boolean {
+  const current = customBackgroundState();
+  if (on && !current.image) return false;
+  return commit({ ...current, on });
+}
+
+export function setCustomBackgroundDim(dim: number): boolean {
+  const current = customBackgroundState();
+  return commit({ ...current, dim: clampDim(dim) });
+}
+
+/** 上传新图并自动开启。 */
+export function setCustomBackgroundImage(image: string): boolean {
+  const current = customBackgroundState();
+  return commit({ ...current, image, on: Boolean(image) });
+}
+
+/** 一键恢复官方：清掉图片与开关，压暗程度回到默认。 */
+export function clearCustomBackground(): boolean {
+  return commit({ ...DEFAULT_STATE });
+}
+
+/** 上传背景图处理：等比缩到长边 1600、JPEG 压缩成 data URL（不裁切，铺满靠 cover）。
+ *  解码失败返回空串，调用方提示用户换一张。照小说自定义封面 fileToCoverDataUrl 的路子。 */
+export async function fileToBackgroundDataUrl(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  const draw = (source: CanvasImageSource, width: number, height: number): string => {
+    if (!width || !height) return "";
+    const scale = Math.min(1, 1600 / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return "";
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.82);
+  };
+  if (bitmap) {
+    const url = draw(bitmap, bitmap.width, bitmap.height);
+    bitmap.close();
+    return url;
+  }
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const url = draw(img, img.naturalWidth, img.naturalHeight);
+      URL.revokeObjectURL(objectUrl);
+      resolve(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve("");
+    };
+    img.src = objectUrl;
+  });
+}

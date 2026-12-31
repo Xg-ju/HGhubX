@@ -27,7 +27,7 @@ export type BackupFile = {
   sources: BackupSourceEntry[];
 };
 
-const EXCLUDED = /(token|cookie|session|password|credential|playback_log|diagnostic|cache)/i;
+const EXCLUDED = /(token|cookie|session|password|credential|playback_log|diagnostic|cache|bgm_custom)/i;
 
 function isBackupKey(key: string): boolean {
   return (key.startsWith("hghubx_") || key.startsWith("hg.")) && !EXCLUDED.test(key);

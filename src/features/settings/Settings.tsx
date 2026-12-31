@@ -14,6 +14,9 @@ import { ScrollEdgeButtons } from "../../shared/ui/ScrollEdgeButtons";
 import { LanInterconnectIcon } from "./lan/lanIcons";
 import ContentPreferencesSettings from "./ContentPreferencesSettings";
 import BackupRestore from "./BackupRestore";
+import CustomBackgroundSetting from "./CustomBackgroundSetting";
+import ThemeColorSetting from "./ThemeColorSetting";
+import BgmSetting from "./BgmSetting";
 import { setSeasonParticles, useSeasonParticles } from "../../shared/ui/seasonParticles";
 import SettingsSection from "./SettingsSection";
 import SettingsDisclosure from "./SettingsDisclosure";
@@ -784,6 +787,9 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
               </SegmentedControl>
             </div>
             <SeasonParticlesSetting />
+            <CustomBackgroundSetting />
+            <ThemeColorSetting />
+            <BgmSetting />
             {isMobile && <div className="ios-settings-row flex-wrap">
               <span className="ios-setting-icon"><IBoltF size={16} /></span>
               <div className="flex-1 min-w-0">

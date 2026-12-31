@@ -13,6 +13,9 @@ import { watchUpdateChecks } from "../shared/lib/updateSchedule";
 import { tr, useLocale } from "../shared/i18n";
 import { syncNativeVerifyTitle } from "../shared/lib/systemTheme";
 import SleepTimerHost from "../shared/ui/SleepTimerHost";
+import { CustomBackgroundHost } from "../shared/ui/customBackground";
+import { AccentColorHost } from "../shared/ui/accentColor";
+import { BgmHost } from "../shared/ui/bgm";
 import { ToastHost } from "../shared/ui/ui";
 import ErrorBoundary from "../shared/ui/ErrorBoundary";
 import { initAutoLine, setAutoLineSupported } from "../shared/network/autoLine";
@@ -324,5 +327,5 @@ function SourceGate() {
 
 /** Account restore, line probes and content requests begin only after agreement and source activation. */
 export default function AcceptedApp() {
-  return <AppProvider><SourceGate /></AppProvider>;
+  return <AppProvider><CustomBackgroundHost /><AccentColorHost /><BgmHost /><SourceGate /></AppProvider>;
 }

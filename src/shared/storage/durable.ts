@@ -31,6 +31,10 @@ const DURABLE_KEYS = new Set([
   "hghubx_iptv_playlists_v1",
   "hghubx_iptv_favorites_v1",
   "hghubx_iptv_recent_v1",
+  "hghubx_custom_background_v1", // 自定义背景图/压暗/开关
+  "hghubx_season_particles_v1",
+  "hghubx_theme_color_v1",
+  "hghubx_bgm_v1", // 背景音乐开关/选曲/音量（导入音频本体不镜像）
 ]);
 
 let installed = false;

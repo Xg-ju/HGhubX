@@ -701,3 +701,37 @@ html[data-cover-aspect] .novel-root .category-hero-card[data-hero-pos="1"] { tra
   margin: 0 auto;
   overflow: hidden;
 }
+
+/* 阅读器背景主题（阅读设置里选，官方原样为默认）：底色与字色成套，保证可读 */
+.novel-reader[data-reader-theme="green"] { --reader-bg: #cfe0cb; --reader-fg: #243528; --reader-mut: #5d7261; }
+.novel-reader[data-reader-theme="paper"] { --reader-bg: #f2e7cf; --reader-fg: #43382a; --reader-mut: #8a7a63; }
+.novel-reader[data-reader-theme="night"] { --reader-bg: #101a2e; --reader-fg: #c9d6ee; --reader-mut: #7e90b5; }
+.novel-reader[data-reader-theme="rose"] { --reader-bg: #f5e1de; --reader-fg: #4a3038; --reader-mut: #97727c; }
+.novel-reader[data-reader-theme]:not([data-reader-theme="official"]) {
+  background: var(--reader-bg);
+  color: var(--reader-fg);
+}
+.novel-reader[data-reader-theme]:not([data-reader-theme="official"])
+  :is(.novel-reader-scroll, .novel-reader-pages, .novel-reader-page, .novel-subheader) {
+  background: transparent;
+}
+.novel-reader[data-reader-theme]:not([data-reader-theme="official"])
+  :is(.novel-reader-novel, .novel-page-indicator, .novel-reader-end) {
+  color: var(--reader-mut);
+}
+.novel-reader[data-reader-theme]:not([data-reader-theme="official"]) .novel-icon-btn {
+  color: var(--reader-fg);
+}
+/* 阅读设置里的背景主题色块 */
+.novel-reader-theme-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.novel-reader-theme-swatch {
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 7px 6px 6px; border-radius: 14px; border: 1.5px solid transparent;
+  background: transparent; color: var(--p-on); font-size: 12px; cursor: pointer;
+}
+.novel-reader-theme-swatch[aria-pressed="true"] { border-color: var(--p-accent); }
+.novel-reader-theme-chip {
+  width: 44px; height: 32px; border-radius: 9px;
+  display: grid; place-items: center; font-size: 14px; font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.10);
+}

@@ -10,8 +10,7 @@ import { Button, Input, SegmentedControl, Surface, TextArea } from "../../shared
 import { Loader } from "../../shared/ui/ios/effects";
 import { ConfirmDialog, DialogHeader, Empty, Img, Modal, Sheet, ShelfSkeleton, Toggle } from "../../shared/ui/ui";
 import { MediaCard } from "../../shared/ui/cards";
-import { coverThemeColorForTitle, setNovelSystemCover, useNovelSystemCover } from "../../shared/ui/defaultCover";
-import { DetailAmbient } from "../../shared/ui/seasonParticles";
+import { setNovelSystemCover, useNovelSystemCover } from "../../shared/ui/defaultCover";
 import { useFavSparkle } from "../../shared/ui/favSparkle";
 import { CollectionLink, CollectionLinks } from "../../shared/ui/CollectionLink";
 import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
@@ -732,7 +731,6 @@ const NovelCard = memo(function NovelCard({
       coverRole="post"
       coverVote={false}
       fallbackCover={{ title: displayTitle, author: item.author || undefined, force: true, variant: coverVariant, customSrc: customCover }}
-      cornerBadges={item.status ? [{ label: item.status === "completed" ? tr("novel.completed") : item.status === "ongoing" ? tr("novel.ongoing") : item.status, tone: "update" as const }] : undefined}
       score={item.score}
       subtitle={item.author || undefined}
       onOpen={onOpen}
@@ -2190,13 +2188,6 @@ export function NovelDetailPage({
         setChapterEditMode(false);
       }}
     >
-      {customBook?.cover
-        ? <DetailAmbient image={customBook.cover} />
-        : systemCoverOn
-          ? <DetailAmbient color={coverThemeColorForTitle(displayTitle)} />
-          : detail?.cover
-            ? <DetailAmbient image={cover(detail.cover, 0, pluginId)} />
-            : <DetailAmbient color={coverThemeColorForTitle(displayTitle)} />}
       <header className="novel-subheader">
         <Button className="novel-icon-btn" aria-label={tr("common.back")} onClick={onBack}>
           <IBack size={21} />
@@ -2509,7 +2500,7 @@ export function NovelReaderPage({
   }, [paragraphs, prefs.readerAutoScroll, prefs.readerAutoSpeed]);
 
   return (
-    <div className="novel-root novel-reader">
+    <div className="novel-root novel-reader" data-reader-theme={prefs.readerTheme}>
       <header className="novel-subheader">
         <Button className="novel-icon-btn" aria-label={tr("common.back")} onClick={onBack}>
           <IBack size={21} />
@@ -2613,6 +2604,30 @@ export function NovelReaderPage({
                   </Button>
                 ))}
               </SegmentedControl>
+            </div>
+            <div className="novel-setting-row">
+              <span>{tr("novel.readerTheme")}</span>
+              <div className="novel-reader-theme-row" role="group" aria-label={tr("novel.readerTheme")}>
+                {([
+                  ["official", tr("novel.readerTheme.official"), "var(--p-bg)", "var(--p-on)"],
+                  ["green", tr("novel.readerTheme.green"), "#cfe0cb", "#243528"],
+                  ["paper", tr("novel.readerTheme.paper"), "#f2e7cf", "#43382a"],
+                  ["night", tr("novel.readerTheme.night"), "#101a2e", "#c9d6ee"],
+                  ["rose", tr("novel.readerTheme.rose"), "#f5e1de", "#4a3038"],
+                ] as const).map(([value, label, chipBg, chipFg]) => (
+                  <Button
+                    key={value}
+                    type="button"
+                    className="novel-reader-theme-swatch"
+                    aria-pressed={prefs.readerTheme === value}
+                    data-reader-theme-option={value}
+                    onClick={() => setPrefs({ ...prefs, readerTheme: value })}
+                  >
+                    <span className="novel-reader-theme-chip" style={{ background: chipBg, color: chipFg }}>字</span>
+                    <span>{label}</span>
+                  </Button>
+                ))}
+              </div>
             </div>
             <label className="novel-setting-row">
               <span>{tr("novel.readerFontSize")}</span>

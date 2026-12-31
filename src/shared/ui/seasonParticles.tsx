@@ -1,7 +1,8 @@
-/* 季节粒子 + 详情氛围光。
- * 粒子：首页/板块页背景淡淡飘（冬雪/春花瓣/夏星点/秋叶），默认开，
- * 设置「外观与通用」可关；不挡点击与文字，页面不可见即停。
- * 氛围光：详情页顶部按封面主题色/模糊封面淡淡晕光，不糊字。 */
+/* 季节粒子。
+ * 粒子：全页面背景淡淡飘（冬雪/春花瓣/夏星点/秋叶），默认开，
+ * 设置「外观与通用」可关；阅读器/播放页与弹窗打开时由 App 停掉；
+ * 画布 fixed 盖在页面之上、弹窗（z260）之下，不挡点击，页面不可见即停。
+ */
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
@@ -51,9 +52,11 @@ const SEASON_COLORS: Record<Season, string> = {
 export function SeasonParticles({ active }: { active: boolean }) {
   const on = useSeasonParticles();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const reducedMotion = typeof window !== "undefined"
+    && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
   useEffect(() => {
-    if (!on || !active) return;
+    if (!on || !active || reducedMotion) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -131,65 +134,21 @@ export function SeasonParticles({ active }: { active: boolean }) {
       window.cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
     };
-  }, [on, active]);
+  }, [on, active, reducedMotion]);
 
-  if (!on || !active) return null;
+  if (!on || !active || reducedMotion) return null;
   return (
     <canvas
       ref={canvasRef}
       aria-hidden="true"
       style={{
-        position: "absolute",
+        position: "fixed",
         inset: 0,
         width: "100%",
         height: "100%",
         pointerEvents: "none",
-        zIndex: 3,
+        zIndex: 90,
       }}
     />
-  );
-}
-
-/** 详情页顶部氛围光：color 为主题色（系统封面），image 为封面图（模糊晕开）。 */
-export function DetailAmbient({ color, image }: { color?: string; image?: string }) {
-  if (!color && !image) return null;
-  return (
-    <div
-      aria-hidden="true"
-      style={{
-        position: "absolute",
-        top: 0,
-        left: 0,
-        right: 0,
-        height: 440,
-        pointerEvents: "none",
-        overflow: "hidden",
-        WebkitMaskImage: "linear-gradient(to bottom, black 55%, transparent 100%)",
-        maskImage: "linear-gradient(to bottom, black 55%, transparent 100%)",
-      }}
-    >
-      {image ? (
-        <img
-          src={image}
-          alt=""
-          style={{
-            width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            filter: "blur(56px) saturate(1.25)",
-            transform: "scale(1.25)",
-            opacity: 0.34,
-          }}
-        />
-      ) : (
-        <div
-          style={{
-            width: "100%",
-            height: "100%",
-            background: `radial-gradient(ellipse 90% 70% at 28% 0%, ${color}59 0%, ${color}26 45%, transparent 75%)`,
-          }}
-        />
-      )}
-    </div>
   );
 }
