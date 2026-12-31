@@ -19,7 +19,7 @@ import { ActiveSourcePill } from "../../shared/ui/ActiveSourcePill";
 import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
 import { CategoryHeroCarousel } from "./CategoryHeroCarousel";
 import { buildCrossChannelHero, mergeCategoryEntries, MIN_HERO_SLIDES, type CategoryHeroSlide } from "./categoryOverview";
-import { IAward, IBack, IChevR, IClock, IFilm, IFlame, ILayers, ISearch, ISpark, IStar, ITag, ITrophy, ITv, IUser } from "../../shared/ui/icons";
+import { IAward, IBack, IChevR, IClock, IFilm, IFlame, ILayers, ISearch, ISpark, IStar, ITag, ITrophy, ITv, IUser, IGlobe } from "../../shared/ui/icons";
 import { tr } from "../../shared/i18n";
 import { useTabSwipe } from "../../shared/ui/hooks/useTabSwipe";
 import { VideoSortMenu } from "../../shared/ui/VideoSortMenu";
@@ -682,6 +682,14 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
                     <Button type="button" role="menuitem" data-iptv-entry=""
                       onClick={() => { setTitleMenuOpen(false); push({ kind: "iptv" }); }}>
                       <ITv size={15} aria-hidden="true" />{tr("iptv.title")}
+                    </Button>
+                    <Button type="button" role="menuitem" data-platform-entry="douyin"
+                      onClick={() => { setTitleMenuOpen(false); push({ kind: "platform", site: "douyin" }); }}>
+                      <IGlobe size={15} aria-hidden="true" />{tr("platform.douyin")}
+                    </Button>
+                    <Button type="button" role="menuitem" data-platform-entry="bilibili"
+                      onClick={() => { setTitleMenuOpen(false); push({ kind: "platform", site: "bilibili" }); }}>
+                      <IGlobe size={15} aria-hidden="true" />{tr("platform.bilibili")}
                     </Button>
                   </div>
                 </>

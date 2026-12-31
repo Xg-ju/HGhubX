@@ -1684,6 +1684,8 @@
     "network.testingOnlyProbesTheCurrentDraft": "检测只测试当前草稿，保存后才会生效。",
     "network.usesSystemProxy": "沿用系统代理；保存过的自定义地址仍会保留。",
     "network.usesSystemProxyAndEnvironmentVariables": "沿用系统代理与环境变量；保存过的自定义地址仍会保留。",
+    "platform.bilibili": "哔哩哔哩",
+    "platform.douyin": "抖音",
     "player.audioTracks": "音轨",
     "player.autoLine": "自动选线",
     "player.brightnessPercent": "亮度 {0}%",
