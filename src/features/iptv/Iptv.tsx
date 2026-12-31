@@ -22,6 +22,7 @@ const STORAGE_KEY = "hghubx_iptv_playlists_v1";
 const FAV_KEY = "hghubx_iptv_favorites_v1";
 const RECENT_KEY = "hghubx_iptv_recent_v1";
 const GROUP_PREFS_KEY = "hghubx_iptv_group_prefs_v1";
+const CHECKS_KEY = "hghubx_iptv_checks_v1";
 const FAV_GROUP = "__fav__";
 const RECENT_GROUP = "__recent__";
 
@@ -208,6 +209,11 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
   const [programmes, setProgrammes] = useState<Programme[]>([]);
   const [showImport, setShowImport] = useState(false);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
+  const [checks, setChecks] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem(CHECKS_KEY) ?? "{}") as Record<string, boolean>; } catch { return {}; }
+  });
+  const [checking, setChecking] = useState("");
+  const checkAbortRef = useRef(false);
   const [groupPrefs, setGroupPrefs] = useState<{ order: string[]; hidden: string[] }>(() => {
     try {
       const raw = JSON.parse(localStorage.getItem(GROUP_PREFS_KEY) ?? "{}") as { order?: unknown; hidden?: unknown };
@@ -257,6 +263,34 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
   useEffect(() => { save(FAV_KEY, favorites); }, [favorites]);
   useEffect(() => { save(RECENT_KEY, recent); }, [recent]);
   useEffect(() => { save(GROUP_PREFS_KEY, groupPrefs); }, [groupPrefs]);
+  useEffect(() => { save(CHECKS_KEY, checks); }, [checks]);
+
+  // 当前分组一键检测：限并发 6 探首条线路 m3u8，状态点绿/红，持久化
+  const checkVisible = async () => {
+    if (checking) { checkAbortRef.current = true; return; }
+    const targets = visible.slice(0, 500);
+    if (!targets.length) return;
+    checkAbortRef.current = false;
+    let done = 0;
+    setChecking(`0/${targets.length}`);
+    const queue = [...targets];
+    const worker = async () => {
+      while (queue.length && !checkAbortRef.current) {
+        const c = queue.shift()!;
+        const url = c.lines[0];
+        let ok = false;
+        if (/\.m3u8(\?|$)/i.test(url)) {
+          try { ok = (await fetchText(url)).includes("#EXTM3U"); } catch { ok = false; }
+        }
+        if (!checkAbortRef.current) setChecks((prev) => ({ ...prev, [channelKey(c)]: ok }));
+        done += 1;
+        setChecking(`${done}/${targets.length}`);
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    setChecking("");
+    if (!checkAbortRef.current) toast(tr("iptv.checkDone", targets.length), "ok");
+  };
 
   const moveGroup = (g: string, delta: number) => {
     setGroupPrefs((prev) => {
@@ -484,18 +518,21 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
         )}
         {channels.length > 0 && (
           <>
-            <div className="mt-4 flex gap-2 overflow-x-auto pb-1" style={{ flexWrap: "nowrap" }}>
+            <div className="mt-4 flex items-center gap-2">
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("iptv.searchChannels")}
+                className="w-64 shrink-0 h-11 rounded-full bg-s2 px-4 text-[14px] text-on outline-none" />
+              <div className="flex flex-1 min-w-0 gap-2 overflow-x-auto pb-1" style={{ flexWrap: "nowrap" }}>
               <Button aria-pressed={group === ""} onClick={() => setGroup("")}
                 className={`ios-filter-pill shrink-0 ${group === "" ? "is-active" : ""}`}>
                 {tr("iptv.allGroups")}
               </Button>
-              {favorites.length > 0 && (
+              {true && (
                 <Button aria-pressed={group === FAV_GROUP} onClick={() => setGroup(FAV_GROUP)}
                   className={`ios-filter-pill shrink-0 ${group === FAV_GROUP ? "is-active" : ""}`}>
                   <IStar size={13} /> {tr("iptv.favorites")}
                 </Button>
               )}
-              {recent.length > 0 && (
+              {true && (
                 <Button aria-pressed={group === RECENT_GROUP} onClick={() => setGroup(RECENT_GROUP)}
                   className={`ios-filter-pill shrink-0 ${group === RECENT_GROUP ? "is-active" : ""}`}>
                   <IHistory size={13} /> {tr("iptv.recent")}
@@ -507,9 +544,11 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
                   {g}
                 </Button>
               ))}
+              </div>
+              <Button aria-pressed={!!checking} onClick={() => void checkVisible()} className="ios-filter-pill shrink-0">
+                {checking ? tr("iptv.checking", checking) : tr("iptv.checkChannels")}
+              </Button>
             </div>
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("iptv.searchChannels")}
-              className="mt-2 w-full h-11 rounded-full bg-s2 px-4 text-[14px] text-on outline-none" />
             <div className="mt-4 grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))" }} data-iptv-grid="">
               {visible.slice(0, renderLimit).map((c) => {
                 const key = channelKey(c);
@@ -522,7 +561,10 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
                         ? <img src={c.logo} alt="" className="w-9 h-9 rounded-lg object-contain shrink-0" loading="lazy" />
                         : <span className="w-9 h-9 rounded-lg bg-s3 flex items-center justify-center shrink-0"><IPlayF size={15} /></span>}
                       <span className="flex-1 min-w-0">
-                        <span className="block truncate text-[14px] font-medium text-on">{c.name}</span>
+                        <span className="flex items-center gap-1.5">
+                          {key in checks && <span data-iptv-health={checks[key] ? "ok" : "fail"} className="w-2 h-2 rounded-full shrink-0" style={{ background: checks[key] ? "rgb(127,212,156)" : "rgb(255,134,128)" }} />}
+                          <span className="truncate text-[14px] font-medium text-on">{c.name}</span>
+                        </span>
                         <span className="block truncate text-[12.5px] text-mut mt-0.5">
                           {c.group || tr("iptv.ungrouped")}{c.lines.length > 1 ? ` · ${tr("iptv.lines", c.lines.length)}` : ""}
                         </span>
