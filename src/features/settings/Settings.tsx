@@ -39,7 +39,7 @@ import { formatSleepRemaining, useSleepTimer } from "../../shared/model/sleepTim
 import IdleControlsSetting from "./IdleControlsSetting";
 import PlaybackControlSettings from "./PlaybackControlSettings";
 import { useContentPreferences } from "../../shared/model/contentPreferences";
-import { IBack, IBold, IBoltF, IBroom, IChevR, IClock, ICompress, IFileText, IFilm, IFilter, IGlobe, IHeadphones, IHeart, IHome, IInfo, ILayers, ILink, ILockF, IMoon, IPip, IRefresh, ISearch, ISettings, IShare, ISpark, ISun, IVol, IVolMute } from "../../shared/ui/icons";
+import { IBack, IBook, IBold, IBoltF, IBroom, IChevR, IClock, ICompress, IFileText, IFilm, IFilter, IGlobe, IHeadphones, IHeart, IHome, IInfo, ILayers, ILink, ILockF, IMoon, IPip, IRefresh, ISearch, ISettings, IShare, ISpark, ISun, IVol, IVolMute } from "../../shared/ui/icons";
 import { formatLocaleCompactName, getLocaleMeta, N_, tr, trDynamic, useLocale } from "../../shared/i18n";
 import LanguageSettings from "./LanguageSettings";
 import { SourceSelect } from "../../shared/ui/SourceSelect";
@@ -49,6 +49,7 @@ import { matchSettingGroups, SETTING_CLUSTERS, SETTING_GROUP_TITLES, type Settin
 const LinePicker = lazy(() => import("./LinePicker"));
 const ProxySettings = lazy(() => import("./ProxySettings"));
 const SourceManager = lazy(() => import("./SourceManager"));
+const MangaSourceManageSheet = lazy(() => import("../manga/Manga").then((m) => ({ default: m.MangaSourceManageSheet })));
 const SiteCookieManagerModal = lazy(() => import("./SiteCookieManagerModal"));
 const LanInterconnect = lazy(() => import("./LanInterconnect"));
 import { EngineChoice } from "../playback/native/EngineChoice";
@@ -208,6 +209,15 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
   const [lineOpen, setLineOpen] = useState(false);
   const [lineVisited, setLineVisited] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
+  const [mangaSourceOpen, setMangaSourceOpen] = useState(false);
+  const [mangaSourceCount, setMangaSourceCount] = useState<number | null>(null);
+  const refreshMangaSourceCount = useCallback(() => {
+    import("../manga/api")
+      .then((m) => m.listMangaSources())
+      .then((list) => setMangaSourceCount(list.length))
+      .catch(() => setMangaSourceCount(null));
+  }, []);
+  useEffect(() => { refreshMangaSourceCount(); }, [refreshMangaSourceCount]);
   const [lanOpen, setLanOpen] = useState(false);
   const [sourcesGroupVisited, setSourcesGroupVisited] = useState(false);
   const [lanGroupVisited, setLanGroupVisited] = useState(false);
@@ -897,7 +907,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
         return section("content", contentSummary, () => <ContentPreferencesSettings />, clustered);
       case "sources":
         return section("sources", sourceSummary, () => (wideDesktop ? (
-            (sourcesGroupVisited || sourcesVisible) ? (
+            (sourcesGroupVisited || sourcesVisible) ? (<>
               <Suspense fallback={<div className="flex justify-center py-8"><Loader className="w-6 h-6" /></div>}>
                 <SourceManager
                   embedded
@@ -911,13 +921,29 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
                   onToggleAutoLine={handleToggleAutoLine}
                 />
               </Suspense>
-            ) : null
+              <Button onClick={() => setMangaSourceOpen(true)} className="ios-settings-row text-left pressable">
+              <span className="ios-setting-icon"><IBook size={16} /></span>
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] text-on">{tr("manga.sources")}</div>
+                <div className="text-[12px] text-mut truncate">{mangaSourceCount ? tr("manga.installedCount", mangaSourceCount) : tr("common.notSet")}</div>
+              </div>
+              <IChevR size={15} className="text-mut" />
+            </Button>
+            </>) : null
           ) : <>
             <Button onClick={() => setSourceOpen(true)} className="ios-settings-row text-left pressable">
               <span className="ios-setting-icon"><ILink size={16} /></span>
               <div className="flex-1 min-w-0">
                 <div className="text-[14px] text-on">{tr("nav.sources")}</div>
                 <div className="text-[12px] text-mut truncate">{sourceHint || tr("common.notSet")}</div>
+              </div>
+              <IChevR size={15} className="text-mut" />
+            </Button>
+            <Button onClick={() => setMangaSourceOpen(true)} className="ios-settings-row text-left pressable">
+              <span className="ios-setting-icon"><IBook size={16} /></span>
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] text-on">{tr("manga.sources")}</div>
+                <div className="text-[12px] text-mut truncate">{mangaSourceCount ? tr("manga.installedCount", mangaSourceCount) : tr("common.notSet")}</div>
               </div>
               <IChevR size={15} className="text-mut" />
             </Button>
@@ -1348,6 +1374,14 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
             lineError={lineError}
             autoLineOn={autoLineOn}
             onToggleAutoLine={handleToggleAutoLine}
+          />
+        </Suspense>
+      )}
+      {mangaSourceOpen && (
+        <Suspense fallback={null}>
+          <MangaSourceManageSheet
+            open={mangaSourceOpen}
+            onClose={() => { setMangaSourceOpen(false); refreshMangaSourceCount(); }}
           />
         </Suspense>
       )}

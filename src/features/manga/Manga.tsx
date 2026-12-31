@@ -5,7 +5,7 @@ import { cover } from "../../shared/api/api";
 import { useNavigationActions, useToast } from "../../shared/model/store";
 import { Button } from "../../shared/ui/ios/controls";
 import { Loader } from "../../shared/ui/ios/effects";
-import { Empty, Img, Sheet, Toggle } from "../../shared/ui/ui";
+import { ConfirmDialog, DialogHeader, Empty, Img, Sheet, Toggle } from "../../shared/ui/ui";
 import {
   IBack, IBook, IClose, IHeart, IHeartF, IHistory, IRefresh, ISearch, ISettings,
 } from "../../shared/ui/icons";
@@ -463,6 +463,7 @@ function MangaManageSheet({
     }
   });
   const [importing, setImporting] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState<MangaSourceInfo | null>(null);
   const [importErr, setImportErr] = useState("");
 
   const doImport = useCallback(async () => {
@@ -491,15 +492,24 @@ function MangaManageSheet({
       await removeMangaSource(source.id);
       toast(tr("manga.removedSource", source.name), "ok");
       onChanged();
+      return true;
     } catch (e) {
       toast(mangaErrorText(e), "info");
+      return false;
     }
   }, [onChanged, toast]);
 
   return (
     <Sheet open={open} onClose={onClose} label={tr("manga.manageSources")}>
-      <div className="manga-manage-title">{tr("manga.manageSources")}</div>
+      <DialogHeader
+        leading={(
+          <span className="ios-setting-icon" aria-hidden="true"><IBook size={16} /></span>
+        )}
+        title={tr("manga.manageSources")}
+        onClose={onClose}
+      />
       <div className="manga-manage">
+        <div className="ios-surface rounded-(--r-md) bg-s2 p-3.5 space-y-2.5 manga-import-card">
         <label className="manga-field-label" htmlFor="manga-import-input">
           {tr("manga.importSources")}
         </label>
@@ -523,6 +533,7 @@ function MangaManageSheet({
         >
           {importing ? tr("manga.importing") : tr("common.import")}
         </Button>
+        </div>
 
         <div className="manga-setting-row">
           <span>{tr("manga.showAdult")}</span>
@@ -536,7 +547,7 @@ function MangaManageSheet({
         {sources.length > 0 && (
           <div className="manga-source-list">
             {sources.map((source) => (
-              <div key={source.id} className="manga-source-row">
+              <div key={source.id} className="manga-source-row manga-source-card">
                 <div className="manga-source-meta">
                   <span className="manga-source-name">
                     {source.name}
@@ -552,7 +563,7 @@ function MangaManageSheet({
                 <Button
                   className="manga-remove-btn"
                   aria-label={`${tr("common.remove")} ${source.name}`}
-                  onClick={() => void doRemove(source)}
+                  onClick={() => setConfirmRemove(source)}
                 >
                   {tr("common.remove")}
                 </Button>
@@ -561,7 +572,48 @@ function MangaManageSheet({
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={open && confirmRemove !== null}
+        onClose={() => setConfirmRemove(null)}
+        title={tr("manga.removeSourceTitle")}
+        body={confirmRemove ? (
+          <p className="break-words">{tr("manga.removeSourceConfirm", confirmRemove.name)}</p>
+        ) : ""}
+        confirmLabel={tr("common.remove2")}
+        danger
+        onConfirm={async () => {
+          if (!confirmRemove) return;
+          if (await doRemove(confirmRemove)) setConfirmRemove(null);
+        }}
+      />
     </Sheet>
+  );
+}
+
+/* 设置页入口复用同一源管理页：自带源列表与偏好状态，逻辑与漫画页内入口完全一致。 */
+export function MangaSourceManageSheet({
+  open, onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  const [prefs, setPrefs] = usePrefs();
+  const [sources, setSources] = useState<MangaSourceInfo[]>([]);
+  const refresh = useCallback(() => {
+    listMangaSources().then(setSources).catch(() => setSources([]));
+  }, []);
+  useEffect(() => {
+    if (open) refresh();
+  }, [open, refresh]);
+  return (
+    <MangaManageSheet
+      open={open}
+      onClose={onClose}
+      sources={sources}
+      prefs={prefs}
+      onPrefs={setPrefs}
+      onChanged={refresh}
+    />
   );
 }
 

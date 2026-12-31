@@ -227,6 +227,7 @@
 }
 
 .manga-card-cover {
+  position: relative;
   display: block;
   aspect-ratio: 3 / 4;
   border-radius: var(--r-sm, 12px);
@@ -331,8 +332,26 @@
 .manga-manage {
   display: flex;
   flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px calc(var(--sab, 0px) + 16px);
+}
+
+.manga-import-card {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
-  padding-bottom: 8px;
+}
+
+/* 源列表卡片与视频源管理 .src-card 对齐：s2 底、16px 圆角、细边框。 */
+.manga-source-card {
+  padding: 13px 14px;
+  border-radius: 16px;
+  background: var(--p-s2);
+  border: 1px solid var(--ios-edge);
+}
+
+.manga-source-list {
+  gap: 10px;
 }
 
 .manga-field-label {
@@ -437,6 +456,7 @@
 }
 
 .manga-detail-cover {
+  position: relative;
   flex: 0 0 132px;
   aspect-ratio: 3 / 4;
   border-radius: var(--r-md, 20px);
