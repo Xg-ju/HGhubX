@@ -2,10 +2,6 @@
   "name": "HGhubX 小说源",
   "sources": [
     {
-      "url": "https://raw.githubusercontent.com/Xg-ju/HGhubX/main/sources/novel/sosadfun.json",
-      "kind": "novel"
-    },
-    {
       "url": "https://raw.githubusercontent.com/Xg-ju/HGhubX/main/sources/novel/haitang30.json",
       "kind": "novel"
     }
