@@ -562,29 +562,29 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
                 className="min-w-[140px] flex-1 h-11 rounded-full bg-s2 px-4 text-[14px] text-on outline-none" />
               <div className="flex min-w-0 shrink gap-2 overflow-x-auto pb-1" style={{ flexWrap: "nowrap" }}>
               <Button aria-pressed={group === ""} onClick={() => setGroup("")}
-                className={`ios-filter-pill shrink-0 ${group === "" ? "is-active" : ""}`}>
+                className={`ios-filter-pill shrink-0 ${group === "" ? "is-active" : ""}`} style={{ height: 36, whiteSpace: "nowrap" }}>
                 {tr("iptv.allGroups")}
               </Button>
               {true && (
                 <Button aria-pressed={group === FAV_GROUP} onClick={() => setGroup(FAV_GROUP)}
-                  className={`ios-filter-pill shrink-0 ${group === FAV_GROUP ? "is-active" : ""}`}>
+                  className={`ios-filter-pill shrink-0 ${group === FAV_GROUP ? "is-active" : ""}`} style={{ height: 36, whiteSpace: "nowrap" }}>
                   <IStar size={13} /> {tr("iptv.favorites")}
                 </Button>
               )}
               {true && (
                 <Button aria-pressed={group === RECENT_GROUP} onClick={() => setGroup(RECENT_GROUP)}
-                  className={`ios-filter-pill shrink-0 ${group === RECENT_GROUP ? "is-active" : ""}`}>
+                  className={`ios-filter-pill shrink-0 ${group === RECENT_GROUP ? "is-active" : ""}`} style={{ height: 36, whiteSpace: "nowrap" }}>
                   <IHistory size={13} /> {tr("iptv.recent")}
                 </Button>
               )}
               {groups.map((g) => (
                 <Button key={g} aria-pressed={group === g} onClick={() => setGroup(g)} onContextMenu={(e) => { e.preventDefault(); setShowImport(true); }}
-                  className={`ios-filter-pill shrink-0 ${group === g ? "is-active" : ""}`}>
+                  className={`ios-filter-pill shrink-0 ${group === g ? "is-active" : ""}`} style={{ height: 36, whiteSpace: "nowrap" }}>
                   {g}
                 </Button>
               ))}
               </div>
-              <Button aria-pressed={!!checking} onClick={() => void checkVisible()} className="ios-filter-pill shrink-0">
+              <Button aria-pressed={!!checking} onClick={() => void checkVisible()} className="ios-filter-pill shrink-0" style={{ height: 36, whiteSpace: "nowrap" }}>
                 {checking ? tr("iptv.checking", checking) : tr("iptv.checkChannels")}
               </Button>
             </div>
@@ -613,8 +613,8 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
           <div className="mt-4">
             <div className="flex items-center gap-2">
               <div className="flex-1 min-w-0 text-[13px] font-semibold text-on">{tr("iptv.manageGroups")}</div>
-              <Button disabled={allGroups.every((g) => groupPrefs.hidden.includes(g))} onClick={() => setAllGroupsHidden(true)} className="ios-filter-pill shrink-0">{tr("iptv.hideAllGroups")}</Button>
-              <Button disabled={groupPrefs.hidden.length === 0} onClick={() => setAllGroupsHidden(false)} className="ios-filter-pill shrink-0">{tr("iptv.showAllGroups")}</Button>
+              <Button disabled={allGroups.every((g) => groupPrefs.hidden.includes(g))} onClick={() => setAllGroupsHidden(true)} className="ios-filter-pill shrink-0" style={{ height: 36, whiteSpace: "nowrap" }}>{tr("iptv.hideAllGroups")}</Button>
+              <Button disabled={groupPrefs.hidden.length === 0} onClick={() => setAllGroupsHidden(false)} className="ios-filter-pill shrink-0" style={{ height: 36, whiteSpace: "nowrap" }}>{tr("iptv.showAllGroups")}</Button>
             </div>
             {sortedGroups.map((g) => {
               const shown = !groupPrefs.hidden.includes(g);
