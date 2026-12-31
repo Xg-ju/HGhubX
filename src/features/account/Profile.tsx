@@ -2135,16 +2135,14 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
           {(isMultiSource ? scopedPostEntries.length : postFavs.length) > 0 && <span className="text-[12px] opacity-80 tabular-nums">{isMultiSource ? scopedPostEntries.length : postFavs.length}</span>}
         </Button>
       )}
-      {(mangaFavs.length > 0 || favKind === "manga") && (
-        <Button aria-pressed={favKind === "manga"} onClick={() => { setFavKind("manga"); setFavFilter("all"); setFavSeriesFilter("all"); setManaging(false); setSelectedIds([]); setSelectedFavKeys([]); setLocalQuery(""); }} className="ios-filter-pill gap-1.5">
+      <Button aria-pressed={favKind === "manga"} onClick={() => { setFavKind("manga"); setFavFilter("all"); setFavSeriesFilter("all"); setManaging(false); setSelectedIds([]); setSelectedFavKeys([]); setLocalQuery(""); }} className="ios-filter-pill gap-1.5">
           <span>{tr("nav.manga")}</span>
           {mangaFavs.length > 0 && <span className="text-[12px] opacity-80 tabular-nums">{mangaFavs.length}</span>}
-        </Button>
-      )}
+      </Button>
     </div>
   );
 
-  const historyKindPills = (mangaHistory.length > 0 || historyKind === "manga") ? (
+  const historyKindPills = (
     <div className={`flex ${compactDesktop ? "items-center shrink-0" : "flex-wrap items-center min-w-0"} gap-2`} role="group" aria-label={tr("account.favoriteContentType")}>
       <Button aria-pressed={historyKind === "video"} onClick={() => { setHistoryKind("video"); setManaging(false); setSelectedIds([]); setLocalQuery(""); }} className="ios-filter-pill gap-1.5">
         <span>{tr("common.video")}</span>
@@ -2155,7 +2153,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         {mangaHistory.length > 0 && <span className="text-[12px] opacity-80 tabular-nums">{mangaHistory.length}</span>}
       </Button>
     </div>
-  ) : null;
+  );
 
   const mangaLibraryGrid = showingManga ? (() => {
     const q = localQuery.trim().toLowerCase();

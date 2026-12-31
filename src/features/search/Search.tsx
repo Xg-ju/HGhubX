@@ -882,7 +882,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                   ...(((isCrossMode ? hasAnyCrossPostSource : capabilities.posts && !postsOnlySource)) ? [["post", tr("common.posts")]] as const : []),
                   ...(mangaSources.length > 0 ? [["manga", tr("nav.manga")]] as const : []),
                 ] as const).map(([k, label]) => (
-                  <Button aria-pressed={tab === k} key={k} className="text-on" onClick={() => changeTab(k)}>{label}</Button>
+                  <Button aria-pressed={tab === k} key={k} style={tab === k ? undefined : { color: "var(--p-on)" }} onClick={() => changeTab(k)}>{label}</Button>
                 ))}
               </SegmentedControl>
             )}
@@ -941,9 +941,9 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
               </Surface>
             )}
 
-            {tab !== "manga" && capabilities.catalog.tags && <SearchTags key={JSON.stringify([lineEpoch, accountScope])} active={discoveryActive} />}
+            {capabilities.catalog.tags && <div style={{ display: tab === "manga" ? "none" : "contents" }}><SearchTags key={JSON.stringify([lineEpoch, accountScope])} active={discoveryActive && tab !== "manga"} /></div>}
 
-            {tab !== "manga" && capabilities.catalog.authors && <SearchAuthors key={JSON.stringify([lineEpoch, accountScope])} active={discoveryActive} />}
+            {capabilities.catalog.authors && <div style={{ display: tab === "manga" ? "none" : "contents" }}><SearchAuthors key={JSON.stringify([lineEpoch, accountScope])} active={discoveryActive && tab !== "manga"} /></div>}
           </>
         ) : (
           <>
@@ -954,7 +954,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                   ...(((isCrossMode ? hasAnyCrossPostSource : capabilities.posts && !postsOnlySource)) ? [["post", tr("common.posts")]] as const : []),
                   ...(mangaSources.length > 0 ? [["manga", tr("nav.manga")]] as const : []),
                 ] as const).map(([k, label]) => (
-                  <Button aria-pressed={tab === k} key={k} className="text-on" onClick={() => changeTab(k)}>{label}</Button>
+                  <Button aria-pressed={tab === k} key={k} style={tab === k ? undefined : { color: "var(--p-on)" }} onClick={() => changeTab(k)}>{label}</Button>
                 ))}
               </SegmentedControl>
             )}

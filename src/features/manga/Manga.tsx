@@ -653,7 +653,7 @@ export function MangaSourceSwitcher({
     .slice(0, 4);
 
   const content = (
-    <div data-sheet-body="" className={`src-panel-root flex flex-col min-h-0 ${isMobile ? "max-h-full" : "max-h-[82dvh]"}`}>
+    <div data-sheet-body="" className={`flex flex-col min-h-0 ${isMobile ? "max-h-full" : "max-h-[82dvh]"}`}>
       <DialogHeader title={tr("manga.switchSource")} onClose={onClose} />
       {sources.length === 0 ? (
         <div className="px-4 pt-3 pb-1">
@@ -1468,7 +1468,7 @@ function MangaManageSheet({
     );
   }
   const content = (
-    <div data-sheet-body="" className={`flex flex-col min-h-0 ${isMobile ? "max-h-full" : "max-h-[82dvh]"}`}>
+    <div data-sheet-body="" className={`src-panel-root flex flex-col min-h-0 ${isMobile ? "max-h-full" : "max-h-[82dvh]"}`}>
       <DialogHeader
         title={tr("manga.sources")}
         leading={<span className="ios-setting-icon"><ILink size={18} /></span>}

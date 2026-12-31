@@ -316,6 +316,8 @@
 
 | 2026-12-31 | 漫画源设置页与视频源仍不一样 | 内容贴卡边更宽、成人开关占顶部整行、一键检测整行独占、BL/成人裸文字无胶囊 | 管理组件套了结构但容器内边距、工具行组织、徽标类没逐处对模板：embedded 无 `px-5 py-4`、成人行独立成行、标签用了无底色的裸 `src-badge` | 对照模板逐元素过：容器 padding、工具行左右半、徽标用 `src-badge-group`；漫画独有开关放进模板对应位置（站点 Cookie 位），不另占一行 | [`src/features/manga/Manga.tsx`](../src/features/manga/Manga.tsx)、[`src/features/settings/SourceManager.tsx`](../src/features/settings/SourceManager.tsx)（真机截图复现，常驻回归待核实） |
 
+| 2026-12-31 | 切换/管理弹窗宽度改反 | 切换漫画源近全宽、管理漫画源窄，与视频侧切换窄/管理宽正好反 | `src-panel-root`（overlays 据此加 `ios-dialog-wide`）加在了切换弹窗根节点、管理弹窗反而没有；只看单个弹窗没成对量宽 | 成对弹窗一起对照模板根节点类并预览量像素：切换照 SourceQuickSwitcher 不带宽类、管理照 SourceManager 带 `src-panel-root`；交付前预览截图成对验证 | [`src/features/manga/Manga.tsx`](../src/features/manga/Manga.tsx)、[`src/shared/ui/ios/overlays.tsx`](../src/shared/ui/ios/overlays.tsx)（预览量宽复现，常驻回归待核实） |
+
 新回归的追加方式：
 
 1. 在对应子系统页确认这是当前行为变化，不是提案。
