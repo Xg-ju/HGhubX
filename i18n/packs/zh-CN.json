@@ -1561,6 +1561,7 @@
     "nav.profile": "我的",
     "nav.settings": "设置",
     "nav.sources": "视频源",
+    "nav.video": "视频",
     "network.appliesToHghubxOnlyTestConnectivity": "只应用于 HGhubX。测试当前草稿的连通性后，可保存为应用的网络设置。",
     "network.availableMs": "可用 · {0}ms",
     "network.closeProxySettings": "关闭代理设置",

@@ -1561,6 +1561,7 @@
     "nav.profile": "Profile",
     "nav.settings": "Settings",
     "nav.sources": "Sources",
+    "nav.video": "Videos",
     "network.appliesToHghubxOnlyTestConnectivity": "Applies to HGhubX only. Test connectivity of your draft before saving.",
     "network.availableMs": "Available · {0}ms",
     "network.closeProxySettings": "Close proxy settings",

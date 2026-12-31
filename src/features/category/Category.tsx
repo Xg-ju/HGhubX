@@ -665,7 +665,7 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
       <div className={`ios-page-heading ios-category-header shrink-0 ${scrolled ? "is-scrolled" : ""}`}>
         <div className="ios-category-heading-row">
           <div className="ios-category-heading-title">
-            <h1 className="ios-page-title text-on shrink-0">{tr("nav.categories")}</h1>
+            <h1 className="ios-page-title text-on shrink-0">{tr("nav.video")}</h1>
             <span className="text-[12.5px] font-medium text-mut whitespace-nowrap">{tr("category.channels", totalChannels)}</span>
           </div>
           {isMobile && <ActiveSourcePill className="ios-category-source-pill" />}

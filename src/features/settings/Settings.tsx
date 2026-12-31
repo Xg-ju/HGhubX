@@ -197,7 +197,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
   const startupTabs = ([
     ...(capabilities.home ? [["home", tr("nav.home")] as const] : []),
     ...(capabilities.search ? [["search", tr("common.search")] as const] : []),
-    ...(canCategory ? [["category", tr("nav.categories")] as const] : []),
+    ...(canCategory ? [["category", tr("nav.video")] as const] : []),
     ["manga", tr("nav.manga")] as const,
     ["profile", tr("nav.profile")] as const,
   ]);

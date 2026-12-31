@@ -2004,12 +2004,18 @@ html[data-cover-aspect="square"] .category-hero-skeleton { width:188px; }
   .category-hero-card[data-hero-pos="1"]:hover { opacity:.92; }
 }
 
-/* 分类入口按实际条目数自适应换行，保留圆润高光胶囊与强调色图标（无滚动区 backdrop-filter）。 */
+/* 分类入口永远一行横滑不换行（与漫画频道行一致，用户点名），
+   保留圆润高光胶囊与强调色图标（无滚动区 backdrop-filter）。 */
 .ios-collection-links.ios-category-links {
-  display:flex; flex-wrap:wrap; gap:8px; align-items:stretch;
+  display:flex; flex-wrap:nowrap; gap:8px; align-items:stretch;
+  overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
+  -webkit-overflow-scrolling:touch; padding-bottom:2px;
 }
+.ios-collection-links.ios-category-links::-webkit-scrollbar { display:none; }
+.ios-collection-links.ios-category-links > .ios-collection-link:first-child { margin-left:auto; }
+.ios-collection-links.ios-category-links > .ios-collection-link:last-child { margin-right:auto; }
 .ios-collection-links.ios-category-links > .ios-collection-link {
-  flex:1 1 28%; width:auto; min-width:0; min-height:42px; padding:7px 14px;
+  flex:0 0 auto; white-space:nowrap; width:auto; min-width:0; min-height:42px; padding:7px 14px;
   gap:7px; border-radius:999px; justify-content:center;
   background:var(--p-s1);
   background:linear-gradient(180deg,rgb(255 255 255 / .07),rgb(255 255 255 / .015)),var(--p-s1);
@@ -2027,13 +2033,9 @@ html.theme-light .ios-collection-links.ios-category-links > .ios-collection-link
   width:18px; height:18px; border-radius:0; background:transparent; color:var(--p-accent);
 }
 .ios-collection-links.ios-category-links .ios-collection-title {
-  font-size:13.5px; font-weight:var(--hg-fw-600, 600); line-height:1.35; overflow-wrap:anywhere;
+  font-size:13.5px; font-weight:var(--hg-fw-600, 600); line-height:1.35; white-space:nowrap;
 }
 .ios-collection-links.ios-category-links .ios-collection-chevron { display:none; }
-@container (max-width:719px) {
-  .ios-collection-links.ios-category-links[data-count="4"] > .ios-collection-link { flex-basis:40%; }
-  .ios-collection-links.ios-category-links[data-count="7"] > .ios-collection-link:nth-child(n+4) { flex-basis:40%; }
-}
 @container (max-width:359px) {
   .ios-collection-links.ios-category-links > .ios-collection-link { padding-inline:10px; gap:5px; }
   .ios-collection-links.ios-category-links .ios-collection-title { font-size:12.5px; }

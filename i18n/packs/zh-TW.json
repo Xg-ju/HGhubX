@@ -1561,6 +1561,7 @@
     "nav.profile": "我的",
     "nav.settings": "設定",
     "nav.sources": "影片來源",
+    "nav.video": "影片",
     "network.appliesToHghubxOnlyTestConnectivity": "只應用於 HGhubX。測試當前草稿的連通性後，可儲存為應用的網路設定。",
     "network.availableMs": "可用 · {0}ms",
     "network.closeProxySettings": "關閉代理設定",

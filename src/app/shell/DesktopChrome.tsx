@@ -204,7 +204,7 @@ export const DesktopRail = memo(function DesktopRail({ collapsed, onOpenSourceSw
   const canCategory = capabilities.catalog.categories || capabilities.catalog.tags || capabilities.catalog.rankings || capabilities.catalog.authors || capabilities.posts || Boolean(activeSource?.catalog?.channels?.some((c) => (c.kind === "post" ? capabilities.posts : capabilities.catalog.categories)));
   const items: { key: Tab; label: string; Icon: typeof IHome; Filled: typeof IHomeF }[] = [
     ...(capabilities.home ? [{ key: "home" as const, label: tr("nav.home"), Icon: IHome, Filled: IHomeF }] : []),
-    ...(canCategory ? [{ key: "category" as const, label: tr("nav.categories"), Icon: IGrid, Filled: IGridF }] : []),
+    ...(canCategory ? [{ key: "category" as const, label: tr("nav.video"), Icon: IGrid, Filled: IGridF }] : []),
     { key: "manga" as const, label: tr("nav.manga"), Icon: IBook, Filled: IBookF },
   ];
   const profileSelected = onTab("profile");

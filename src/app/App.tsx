@@ -281,7 +281,7 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", retur
   const allItems = [
     { key: "home", label: tr("nav.home"), Icon: IHome, Active: IHomeF },
     { key: "search", label: tr("common.search"), Icon: ISearch, Active: ISearchF },
-    { key: "category", label: tr("nav.categories"), Icon: IGrid, Active: IGridF },
+    { key: "category", label: tr("nav.video"), Icon: IGrid, Active: IGridF },
     { key: "manga", label: tr("nav.manga"), Icon: IBook, Active: IBookF },
     { key: "profile", label: tr("nav.profile"), Icon: IUser, Active: IUserF },
   ] as const;
