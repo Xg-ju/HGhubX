@@ -519,7 +519,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
 
   return (
     <div className="ios-page absolute inset-0 bg-bg flex flex-col">
-      <div className="ios-page-heading shrink-0 flex items-center gap-3">
+      <div className="ios-page-heading ios-category-header shrink-0 flex items-center gap-3">
         <VideoTitleMenu current="iptv" title={tr("iptv.title")} />
         <span className="text-[12.5px] font-medium text-mut">{tr("iptv.channels", channels.length)}</span>
         <span className="flex-1" />

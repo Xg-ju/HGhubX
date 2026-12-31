@@ -160,7 +160,7 @@ export default function DouyinFeedPage() {
 
   return (
     <div className="absolute inset-0 bg-black text-white flex flex-col" data-douyin-feed="">
-      <div className="absolute left-0 right-0 top-0 z-20 flex items-center gap-3 px-5"
+      <div className="ios-category-header absolute left-0 right-0 top-0 z-20 flex items-center gap-3 px-5"
         style={{ paddingTop: "calc(var(--sat, 0px) + 18px)" }}>
         <VideoTitleMenu current="douyin" title={tr("platform.douyin")} />
         <span className="flex-1" />

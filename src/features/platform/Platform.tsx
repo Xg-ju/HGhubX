@@ -24,7 +24,7 @@ function PlatformWebPage({ site }: { site: PlatformSite }) {
   const title = tr(site === "douyin" ? "platform.douyin" : "platform.bilibili");
   return (
     <div className="ios-page absolute inset-0 bg-bg flex flex-col">
-      <div className="ios-page-heading shrink-0 flex items-center gap-3">
+      <div className="ios-page-heading ios-category-header shrink-0 flex items-center gap-3">
         <VideoTitleMenu current={site} title={title} />
         <span className="flex-1" />
         <Button aria-label={tr("common.refresh")} onClick={() => setReloadKey((n) => n + 1)} className="ios-icon-button shrink-0"><IRefresh size={17} /></Button>
