@@ -650,6 +650,7 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
     + (capabilities.catalog.authors ? 1 : 0);
   const hasShortcuts = shortcutCount > 0;
   const [scrolled, setScrolled] = useState(false);
+  const [titleMenuOpen, setTitleMenuOpen] = useState(false);
   const scrolledRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const handleCategoryScroll = useCallback((e: UIEvent<HTMLDivElement>) => {
@@ -665,17 +666,30 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
       <div className={`ios-page-heading ios-category-header shrink-0 ${scrolled ? "is-scrolled" : ""}`}>
         <div className="ios-category-heading-row">
           <div className="ios-category-heading-title">
-            <h1 className="ios-page-title text-on shrink-0">{tr("nav.video")}</h1>
+            <div className="relative shrink-0">
+              <Button type="button" data-video-title-menu="" aria-haspopup="menu" aria-expanded={titleMenuOpen}
+                onClick={() => setTitleMenuOpen((v) => !v)}
+                className="flex items-center gap-1 pressable">
+                <h1 className="ios-page-title text-on shrink-0">{tr("nav.video")}</h1>
+              </Button>
+              {titleMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setTitleMenuOpen(false)} />
+                  <div role="menu" data-video-title-menu-list="" className="ios-sort-menu" style={{ left: 0, right: "auto", width: 168 }}>
+                    <Button type="button" role="menuitem" onClick={() => setTitleMenuOpen(false)}>
+                      <IFilm size={15} aria-hidden="true" />{tr("nav.video")}
+                    </Button>
+                    <Button type="button" role="menuitem" data-iptv-entry=""
+                      onClick={() => { setTitleMenuOpen(false); push({ kind: "iptv" }); }}>
+                      <ITv size={15} aria-hidden="true" />{tr("iptv.title")}
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
             <span className="text-[12.5px] font-medium text-mut whitespace-nowrap">{tr("category.channels", totalChannels)}</span>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <Button type="button" data-iptv-entry="" onClick={() => push({ kind: "iptv" })}
-              className="ios-source-pill pressable shrink-0">
-              <ITv size={15} strokeWidth={1.9} className="shrink-0 text-mut" />
-              <span className="truncate">{tr("iptv.title")}</span>
-            </Button>
-            {isMobile && <ActiveSourcePill className="ios-category-source-pill" />}
-          </div>
+          {isMobile && <ActiveSourcePill className="ios-category-source-pill" />}
         </div>
       </div>
 
