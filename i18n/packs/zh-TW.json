@@ -1712,6 +1712,7 @@
     "novel.deleteSelectedReadingHistoryItems": "刪除所選 {0} 條閱讀記錄？",
     "novel.deletedReadingHistoryItems": "已刪除 {0} 條閱讀記錄",
     "novel.editBook": "編輯這本書",
+    "novel.doneEditChapters": "完成改名",
     "novel.editChapters": "改章節名",
     "novel.emptyResult": "沒有找到小說",
     "novel.enterNovel": "進入小說",

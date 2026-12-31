@@ -1932,7 +1932,7 @@ function NovelEditSheet({
 
   useEffect(() => {
     if (open) {
-      setTitleDraft(custom?.title ?? "");
+      setTitleDraft(custom?.title ?? originalTitle);
       setTagDraft("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1972,7 +1972,7 @@ function NovelEditSheet({
             {tr("common.save")}
           </Button>
           {custom?.title && (
-            <Button className="novel-secondary-btn" onClick={() => { setTitleDraft(""); if (!setNovelCustomTitle(pluginId, novelId, "", snapshot)) fail(); }}>
+            <Button className="novel-secondary-btn" onClick={() => { setTitleDraft(originalTitle); if (!setNovelCustomTitle(pluginId, novelId, "", snapshot)) fail(); }}>
               {tr("novel.restoreOriginalTitle")}
             </Button>
           )}
@@ -2045,7 +2045,7 @@ function NovelChapterRenameSheet({
   const [draft, setDraft] = useState("");
   useEffect(() => {
     if (chapter) {
-      setDraft(customMap[novelBookKey(pluginId, novelId)]?.chapters?.[chapter.id]?.title ?? "");
+      setDraft(customMap[novelBookKey(pluginId, novelId)]?.chapters?.[chapter.id]?.title ?? chapter.title);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapter?.id]);
@@ -2104,6 +2104,7 @@ export function NovelDetailPage({
   const [reversed, setReversed] = useState(true);
   const [editOpen, setEditOpen] = useState(false);
   const [chapterEditMode, setChapterEditMode] = useState(false);
+  const [chaptersMenuOpen, setChaptersMenuOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<NovelChapter | null>(null);
   const customMap = useNovelCustomMap();
   const [favorites, setFavorites] = useState<NovelFavorite[]>(() => readNovelFavorites());
@@ -2246,17 +2247,51 @@ export function NovelDetailPage({
             {detail.desc && <p className="novel-detail-desc">{detail.desc}</p>}
 
             <div className="novel-chapters-head">
-              <h3>{tr("novel.chapters", chapters.length)}</h3>
-              {chapters.length > 0 && (
-                <Button className="novel-text-btn" aria-pressed={chapterEditMode} onClick={() => setChapterEditMode((v) => !v)}>
-                  {chapterEditMode ? tr("common.done") : tr("novel.editChapters")}
+              <div className="relative shrink-0">
+                <Button
+                  type="button"
+                  data-novel-chapters-menu=""
+                  aria-haspopup="menu"
+                  aria-expanded={chaptersMenuOpen}
+                  disabled={chapters.length === 0}
+                  onClick={() => setChaptersMenuOpen((v) => !v)}
+                  className="novel-chapters-title pressable"
+                >
+                  <h3>{tr("novel.chapters", chapters.length)}</h3>
+                  {chapters.length > 0 && <IChevronDown size={15} aria-hidden="true" />}
                 </Button>
-              )}
-              {chapters.length > 1 && (
-                <Button className="novel-text-btn" onClick={() => setReversed((v) => !v)}>
-                  {reversed ? tr("novel.chaptersAsc") : tr("novel.chaptersDesc")}
-                </Button>
-              )}
+                {chaptersMenuOpen && chapters.length > 0 && (
+                  <>
+                    <div className="fixed inset-0 z-30" onClick={() => setChaptersMenuOpen(false)} />
+                    <div
+                      role="menu"
+                      data-novel-chapters-menu-list=""
+                      className="ios-sort-menu"
+                      style={{ left: 0, right: "auto", top: "calc(100% + 4px)", width: 168, padding: 6 }}
+                    >
+                      <Button
+                        type="button"
+                        role="menuitem"
+                        aria-pressed={chapterEditMode}
+                        onClick={() => { setChapterEditMode((v) => !v); setChaptersMenuOpen(false); }}
+                      >
+                        <IFileText size={15} aria-hidden="true" />
+                        {chapterEditMode ? tr("novel.doneEditChapters") : tr("novel.editChapters")}
+                      </Button>
+                      {chapters.length > 1 && (
+                        <Button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => { setReversed((v) => !v); setChaptersMenuOpen(false); }}
+                        >
+                          {reversed ? <IChevronUp size={15} aria-hidden="true" /> : <IChevronDown size={15} aria-hidden="true" />}
+                          {reversed ? tr("novel.chaptersAsc") : tr("novel.chaptersDesc")}
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
             {chapters.length === 0 ? (
               <Empty icon={<IBook size={26} />} title={tr("novel.noChapters")} />

@@ -153,7 +153,7 @@ export function setNovelCustomTitle(
 ): boolean {
   return updateBook(pluginId, novelId, (book) => {
     const next = { ...book };
-    if (title.trim()) next.title = title.trim();
+    if (title.trim() && title.trim() !== snapshot?.title.trim()) next.title = title.trim();
     else delete next.title;
     return next;
   }, snapshot);
@@ -198,7 +198,7 @@ export function setNovelCustomChapterTitle(
 ): boolean {
   return updateBook(pluginId, novelId, (book) => {
     const chapters = { ...(book.chapters ?? {}) };
-    if (title.trim()) chapters[chapterId] = { title: title.trim(), originalTitle };
+    if (title.trim() && title.trim() !== originalTitle.trim()) chapters[chapterId] = { title: title.trim(), originalTitle };
     else delete chapters[chapterId];
     const next = { ...book };
     if (Object.keys(chapters).length > 0) next.chapters = chapters;

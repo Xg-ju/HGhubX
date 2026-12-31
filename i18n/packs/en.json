@@ -1712,6 +1712,7 @@
     "novel.deleteSelectedReadingHistoryItems": "Delete the selected {0} reading history entries?",
     "novel.deletedReadingHistoryItems": "Deleted {0} reading history entries",
     "novel.editBook": "Edit this book",
+    "novel.doneEditChapters": "Done renaming",
     "novel.editChapters": "Rename chapters",
     "novel.emptyResult": "No novel found",
     "novel.enterNovel": "Open novels",

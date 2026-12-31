@@ -1712,6 +1712,7 @@
     "novel.deleteSelectedReadingHistoryItems": "删除所选 {0} 条阅读记录？",
     "novel.deletedReadingHistoryItems": "已删除 {0} 条阅读记录",
     "novel.editBook": "编辑这本书",
+    "novel.doneEditChapters": "完成改名",
     "novel.editChapters": "改章节名",
     "novel.emptyResult": "没有找到小说",
     "novel.enterNovel": "进入小说",
