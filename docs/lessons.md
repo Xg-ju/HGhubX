@@ -4,6 +4,7 @@
 路径；没有可自动化的回归时明确写“待核实”，不要编造 issue/PR 编号。
 
 | 日期 | 主题 | 症状 | 根因 | 规则 | 回归测试或来源 |
+| 2026-12-31 | 板块封面比例串扰 | 视频源为横版封面时，漫画/小说主页面卡片全变横版黑边、系统封面被拉变形 | 全局 `--poster-aspect` 按视频源投票，漫画/小说的竖版锁定 CSS 挂在 `.manga-root`/`.novel-root` 下，但主页面根元素没挂这两个类，锁定是死代码；预览 mock 视频封面是竖版，所以没暴露 | 新板块页面根元素必须挂板块根类；预览验证必须预置视频横版比例再截漫画/小说页；板块封面不参与视频比例投票（`coverVote={false}`） | `src/features/manga/Manga.tsx`、`src/features/novel/Novel.tsx` 根元素；preview-fix 横版预置截图；真机回归待核实 |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-31 | 漫画插件兼容层 | 插件在原宿主正常、搬进 HGhubX 后图片全灭或详情零结果 | 插件 `permissions.media` 白名单不含实际图片子域，硬拦会拦掉真图；`attr('href')` 若被绝对化，插件的相对路径正则全部落空 | 图片 Referer 附带范围用声明域加子域、不硬拦图片域；`attr` 必须返回原始属性值；`pages` 入参三字段全填，响应 `text`/`body` 双填 | `src-tauri/src/source/manga.rs`；真实订阅三插件 Node 模拟宿主实测 home→detail→pages；真机回归待核实 |
 | 2026-11-04 | 系统代理 | 浏览器能打开站点，HGhubX 一直直连失败；只有 TUN 模式看起来正常 | `reqwest` 使用 `default-features = false`，漏了 `system-proxy`，应用不读 Windows/macOS 固定代理 | 显式保留 `system-proxy` feature；代理模式/地址变化要能重建客户端；不要用“浏览器能开”代替应用层验证 | `1260a70`；`src-tauri/Cargo.toml` 的 reqwest feature；`src-tauri/src/net/tests.rs` 的 `ProxyRoute`/`client_key` 测试 |

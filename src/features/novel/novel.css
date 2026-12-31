@@ -51,8 +51,8 @@ html[data-cover-aspect] .novel-root .category-hero-card[data-hero-pos="1"] { tra
   color: var(--p-on);
 }
 .novel-reader {
-  background: #000;
-  color: #fff;
+  background: var(--p-bg);
+  color: var(--p-on);
 }
 .novel-subheader {
   display: flex;
@@ -381,7 +381,7 @@ html[data-cover-aspect] .novel-root .category-hero-card[data-hero-pos="1"] { tra
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  background: #000;
+  background: var(--p-bg);
 }
 
 .novel-reader-column {
@@ -433,7 +433,7 @@ html[data-cover-aspect] .novel-root .category-hero-card[data-hero-pos="1"] { tra
   position: relative;
   display: flex;
   flex-direction: column;
-  background: #000;
+  background: var(--p-bg);
 }
 
 .novel-page-img {

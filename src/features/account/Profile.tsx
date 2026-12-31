@@ -2232,7 +2232,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   const compactDesktop = wide && !isMobile;
   /* 类型 pills 常显：无收藏时漫画入口也要看得见（照历史 pills）。 */
   const showFavKindBar = true;
-  const favSourceSelect = isMultiSource && tab === "fav" && !favoriteStateUnknown && favSourceOptions.length > 1 ? (
+  const favSourceSelect = isMultiSource && tab === "fav" && !showingMangaFav && !favoriteStateUnknown && favSourceOptions.length > 1 ? (
     <SourceSelect
       inline
       label={tr("account.filterBySource")}
@@ -2400,7 +2400,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
             chapterTitle: entry.chapterTitle, chapters: [{ id: entry.chapterId, title: entry.chapterTitle }] })}
           aria-label={`${tr(showingNovel ? "novel.continueReadingTitle" : "manga.continueReadingTitle")} ${entry.title} ${tr(showingNovel ? "novel.readTo" : "manga.readTo", entry.chapterTitle)}`}
           className={`continue-card ${isSingle ? "is-single" : "is-rail"} pressable a-rise`}>
-          <span className="continue-card-thumb">
+          <span className="continue-card-thumb" data-thumb-aspect="portrait">
             <Img src={entry.cover} sourceId={entry.pluginId} coverRole="post" coverVote={false} fallbackCover={{ title: entry.title, force: showingNovel }} alt="" eager />
           </span>
           <span className="continue-card-copy">
@@ -2859,11 +2859,11 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
                 <>
                   {showFavKindBar && filterControl}
                   {desktopRefreshButton}
-                  {showingMangaFav && mangaFavs.length > 0 && mangaSortButton}
+                  {showingMangaFav && bookFavs.length > 0 && mangaSortButton}
                   {showFavKindBar && (hasActiveFavItems || (showingMangaFav && bookFavs.length > 0)) && manageButton}
                 </>
               )}
-              {tab === "history" && showingMangaHistory && mangaHistory.length > 0 && (
+              {tab === "history" && showingMangaHistory && bookHistory.length > 0 && (
                 <div className="flex items-center gap-1.5 shrink-0" role="toolbar" aria-label={tr(showingNovel ? "novel.readingHistory" : "manga.readingHistory")}>
                   {manageButton}
                   <Button className="ios-filter-pill is-toolbar-action shrink-0" onClick={() => { if (showingNovel) { clearNovelHistory(); setNovelHistory([]); } else { clearMangaHistory(); setMangaHistory([]); } toast(tr(showingNovel ? "novel.readingHistoryCleared" : "manga.readingHistoryCleared"), "info"); }}>
@@ -2906,7 +2906,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
                 </div>
               </div>
             )}
-            {tab === "fav" && showingMangaFav && mangaFavs.length > 0 && (
+            {tab === "fav" && showingMangaFav && bookFavs.length > 0 && (
               /* 漫画收藏工具行照历史行：筛选占左，排序+管理在右，同一行。 */
               <div className="mt-2.5 shrink-0 flex flex-wrap items-center gap-2">
                 <LocalSearchInput
@@ -2925,7 +2925,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
                 </div>
               </div>
             )}
-            {tab === "history" && showingMangaHistory && mangaHistory.length > 0 && (
+            {tab === "history" && showingMangaHistory && bookHistory.length > 0 && (
               <div className="mt-2.5 shrink-0 flex flex-wrap items-center gap-2" role="toolbar" aria-label={tr(showingNovel ? "novel.readingHistory" : "manga.readingHistory")}>
                 <LocalSearchInput
                   ref={localSearchRef}
@@ -2985,7 +2985,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
           </div>
         </div>}
 
-        {favoritesUnknownBanner && (
+        {favoritesUnknownBanner && !showingMangaFav && (
           <div role="status" className="mt-2.5 shrink-0 rounded-(--r-sm) bg-s2 border border-[var(--ios-edge)] px-3 py-2 text-[12.5px] flex flex-wrap items-center justify-between gap-2">
             <span className="text-mut flex-1 min-w-[180px]">
               {accountSync.busy

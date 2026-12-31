@@ -7,7 +7,7 @@ import { useEdgeSwipeBack } from "../shared/ui/hooks/useEdgeSwipeBack";
 import { usePendingDeepLink } from "../shared/lib/deepLink";
 import { installAndroidBrowserFetchBridge } from "../shared/lib/sourceBrowserFetch";
 import { usePendingSourceFile, type PendingSourceFile } from "../shared/lib/sourceFileImport";
-import { AppProvider, usePreferences, useSourceState } from "../shared/model/store";
+import { AppProvider, useNavigationActions, usePreferences, useSourceState } from "../shared/model/store";
 import { checkAppUpdateInBackground, useAppUpdateDialog } from "../shared/model/appUpdater";
 import { watchUpdateChecks } from "../shared/lib/updateSchedule";
 import { tr, useLocale } from "../shared/i18n";
@@ -242,18 +242,21 @@ function PreSourceShell({
 
 function SourceGate() {
   const { sourceState, activeSource, refreshSourceState } = useSourceState();
+  const { setTab } = useNavigationActions();
   const [settingsOpen, setSettingsOpen] = useState(false);
   /* 漫画不依赖视频源：导入过漫画源或从引导页进过漫画，就放行进 App。 */
   const [mangaEntered, setMangaEntered] = useState(() => hasEnteredManga());
   const enterManga = useCallback(() => {
     markEnteredManga();
+    setTab("manga", "root");
     setMangaEntered(true);
-  }, []);
+  }, [setTab]);
   const [novelEntered, setNovelEntered] = useState(() => hasEnteredNovel());
   const enterNovel = useCallback(() => {
     markEnteredNovel();
+    setTab("novel", "root");
     setNovelEntered(true);
-  }, []);
+  }, [setTab]);
   const [pendingDeepLink, clearPendingDeepLink] = usePendingDeepLink();
   const [pendingSourceFile, clearPendingSourceFile] = usePendingSourceFile();
 

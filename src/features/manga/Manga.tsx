@@ -246,6 +246,9 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
   }, [activeId, categories, categoryId, loadingMore, page, toast]);
 
   const openItem = useCallback((pluginId: string, item: MangaItem) => {
+    const updates = readMangaUpdates();
+    const updateKey = `${pluginId}|${item.id}`;
+    if (updates[updateKey]?.hasUpdate) { updates[updateKey] = { ...updates[updateKey], hasUpdate: false }; writeMangaUpdates(updates); }
     push({
       kind: "mangaDetail",
       pluginId,
@@ -285,7 +288,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
         } catch { /* 单个源失败不挡其他 */ }
       }
       if (changed) writeMangaUpdates(map);
-      if (alive) setUpdateCount(Object.values(map).filter((r) => r.hasUpdate).length);
+      if (alive) setUpdateCount(readMangaFavorites().filter((fav) => map[`${fav.pluginId}|${fav.mangaId}`]?.hasUpdate).length);
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -313,7 +316,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
         is_original: 0,
       } satisfies VideoCard,
       channelId: "",
-      channelLabel: sections[0]?.title ?? categories[0]?.name ?? "",
+      channelLabel: item.category || "",
       channelVideos: [],
       author: item.author || "",
     }));
@@ -436,7 +439,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
   }, []);
 
   return (
-    <div className="ios-page absolute inset-0 bg-bg flex flex-col">
+    <div className="ios-page manga-root absolute inset-0 bg-bg flex flex-col">
       <div className={`ios-page-heading ios-category-header shrink-0 ${scrolled ? "is-scrolled" : ""}`}>
         <div className="ios-category-heading-row">
           <div className="ios-category-heading-title">
@@ -701,10 +704,9 @@ const MangaCard = memo(function MangaCard({
       coverRole="post"
       coverVote={false}
       fallbackCover={{ title: item.title, author: item.author || undefined }}
-      cornerBadges={item.status ? [{ label: item.status, tone: "update" as const }] : undefined}
+      cornerBadges={item.status ? [{ label: item.status === "completed" ? tr("manga.completed") : item.status === "ongoing" ? tr("manga.ongoing") : item.status, tone: "update" as const }] : undefined}
       score={item.score}
       episode={item.remarks || undefined}
-      progress={item.hot || undefined}
       subtitle={item.author || item.category || (item.tags.length > 0 ? item.tags.join(" · ") : undefined)}
       onOpen={onOpen}
     />
@@ -1604,15 +1606,7 @@ function MangaManageSheet({
                     )}
                   </div>
                   <div className="src-card-actions">
-                    {isActive ? (
-                      <Button
-                        variant="secondary"
-                        onClick={() => activate(null)}
-                        className="src-card-btn is-deactivate"
-                      >
-                        {tr("common.disable")}
-                      </Button>
-                    ) : (
+                    {isActive ? null : (
                       <Button
                         variant="primary"
                         onClick={() => activate(source)}

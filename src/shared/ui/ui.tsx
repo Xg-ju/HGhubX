@@ -309,6 +309,21 @@ function ImageLoad({ urls, alt, className, eager, fetchPriority, raw, loadingInd
       onError?.();
     }
   };
+  /* 失败落占位后延迟自动恢复：装包/切网瞬间整页封面一起失败时，
+     原逻辑重试耗尽就永久 HG，必须等重进页面。退避重试几轮自愈。 */
+  const recoveriesRef = useRef(0);
+  useEffect(() => {
+    if (!err || forceDefault || !url) return;
+    if (recoveriesRef.current >= 3) return;
+    const delay = 3000 * (recoveriesRef.current + 1);
+    const timer = window.setTimeout(() => {
+      recoveriesRef.current += 1;
+      setErr(false);
+      setIndex(0);
+      setAttempt(recoveriesRef.current + maxRetries);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [err, forceDefault, url, maxRetries]);
   return (
     <div className={`ios-image absolute inset-0 overflow-hidden ${className}`} data-ui="image-frame" data-cover-fit={useContain ? "contain" : "cover"}>
       {wantShimmer && <div ref={shimmerRef} className="absolute inset-0 shimmer" />}

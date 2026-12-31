@@ -89,17 +89,39 @@ function asArray(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
+/* 源站标题常把「作者 / 著 3895740人在看」整串塞进书名（海棠首页卡片实测），
+   封面和 hero 直接印会脏。归一化层统一剥尾巴、把作者拆出来，
+   已装的旧源也生效；正常书名里的括号（如（NPH））不动。 */
+export function cleanNovelTitle(rawTitle: string, rawAuthor: string): { title: string; author: string } {
+  let title = rawTitle.replace(/\s+/g, " ").trim();
+  let author = rawAuthor.replace(/\s+/g, " ").trim();
+  // 「书名 作者 / 著 123人在看」/「书名 作者/著」/「书名 作者 著」
+  const byline = /^(.+?)\s+([^\s/]{1,24})\s*(?:\/\s*著|著)\s*(?:\d[\d,]*\s*人(?:在看|收藏|点击|阅读)?)?$/.exec(title);
+  if (byline) {
+    title = byline[1].trim();
+    if (!author) author = byline[2].trim();
+  }
+  title = title
+    .replace(/\s*[（(【\[][^）)】\]]*(?:作者|\d[\d,]*\s*(?:人|字|收藏|点击|阅读))[^）)】\]]*[）)】\]]\s*$/g, "")
+    .replace(/\s*(?:作者|著者)\s*[:：].*$/g, "")
+    .replace(/\s+\d[\d,]*\s*(?:人(?:在看|收藏|点击|阅读)?|收藏|点击|阅读|字)\s*$/g, "")
+    .trim();
+  author = author.replace(/^(?:作者|著者)\s*[:：]\s*/, "").replace(/\s*\/\s*著$/, "").trim();
+  return { title: title || rawTitle.trim(), author };
+}
+
 function normalizeItem(raw: unknown): NovelItem | null {
   const item = asRecord(raw);
   const id = asString(item.id);
-  const title = asString(item.title) || asString(item.name);
-  if (!id || !title) return null;
+  const rawTitle = asString(item.title) || asString(item.name);
+  if (!id || !rawTitle) return null;
+  const { title, author } = cleanNovelTitle(rawTitle, asString(item.author));
   return {
     id,
     title,
     cover: asString(item.cover) || asString(item.coverUrl) || asString(item.image),
     remarks: asString(item.remarks) || asString(item.latestChapter),
-    author: asString(item.author),
+    author,
     desc: asString(item.desc) || asString(item.description) || asString(item.intro),
     status: asString(item.status),
     score: typeof item.score === "number" && Number.isFinite(item.score) ? item.score : 0,
@@ -150,10 +172,11 @@ function normalizeDetail(raw: unknown, fallbackTitle: string, fallbackCover: str
       };
     })
     .filter((chapter) => chapter.id && chapter.title);
+  const cleaned = cleanNovelTitle(asString(root.title) || fallbackTitle, asString(root.author));
   return {
-    title: asString(root.title) || fallbackTitle,
+    title: cleaned.title,
     cover: asString(root.cover) || fallbackCover,
-    author: asString(root.author),
+    author: cleaned.author,
     desc: asString(root.desc) || asString(root.description) || asString(root.intro),
     tags: asArray(root.tags).map(asString).filter(Boolean),
     status: asString(root.status),

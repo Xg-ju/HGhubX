@@ -1027,7 +1027,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                             score={item.score}
                             episode={tab === "novel" ? undefined : item.remarks || undefined}
                             progress={tab === "novel" ? undefined : item.hot || undefined}
-                            subtitle={item.author || item.category || (item.tags.length > 0 ? item.tags.join(" · ") : undefined)}
+                            subtitle={tab === "novel" ? item.author || undefined : item.author || item.category || (item.tags.length > 0 ? item.tags.join(" · ") : undefined)}
                             onOpen={() => push(tab === "novel" ? { kind: "novelDetail", pluginId: group.source.id, novelId: item.id, title: item.title, cover: item.cover } : { kind: "mangaDetail", pluginId: group.source.id, mangaId: item.id, title: item.title, cover: item.cover })}
                           />
                         ))}
