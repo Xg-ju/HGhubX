@@ -214,14 +214,16 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
   const [mangaSearchState, setMangaSearchState] = useState<{
     keyword: string;
     loading: boolean;
-    groups: { source: MangaSourceInfo; items: MangaItem[]; error: string }[];
+    groups: { source: MangaSourceInfo; items: MangaItem[]; error: string; page: number; hasMore: boolean; loadingMore: boolean }[];
   }>({ keyword: "", loading: false, groups: [] });
   const mangaSearchSeq = useRef(0);
+  const mangaSearchStateRef = useRef(mangaSearchState);
+  mangaSearchStateRef.current = mangaSearchState;
   const runMangaSearch = useCallback((keyword: string, kind: "manga" | "novel" = "manga") => {
     const seq = ++mangaSearchSeq.current;
     setMangaSearchState({ keyword, loading: true, groups: [] });
     void (async () => {
-      const groups: { source: MangaSourceInfo; items: MangaItem[]; error: string }[] = [];
+      const groups: { source: MangaSourceInfo; items: MangaItem[]; error: string; page: number; hasMore: boolean; loadingMore: boolean }[] = [];
       for (const source of (kind === "novel" ? novelSources : mangaSources)) {
         if (mangaSearchSeq.current !== seq) return;
         try {
@@ -258,9 +260,9 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
               }));
             items = [...local, ...items];
           }
-          groups.push({ source, items, error: "" });
+          groups.push({ source, items, error: "", page: 1, hasMore: result.hasMore && result.items.length > 0, loadingMore: false });
         } catch (e) {
-          groups.push({ source, items: [], error: kind === "novel" ? novelErrorText(e) : mangaErrorText(e) });
+          groups.push({ source, items: [], error: kind === "novel" ? novelErrorText(e) : mangaErrorText(e), page: 1, hasMore: false, loadingMore: false });
         }
         if (mangaSearchSeq.current !== seq) return;
         setMangaSearchState({ keyword, loading: true, groups: [...groups] });
@@ -270,6 +272,46 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
       }
     })();
   }, [mangaSources, novelSources]);
+  /* 漫画/小说搜索分页：按源逐组加载下一页（源报 hasMore 才显示按钮） */
+  const loadMoreMangaGroup = useCallback(async (sourceId: string, kind: "manga" | "novel") => {
+    const seq = mangaSearchSeq.current;
+    const state = mangaSearchStateRef.current;
+    const group = state.groups.find((g) => g.source.id === sourceId);
+    if (!group || group.loadingMore || !group.hasMore || state.loading) return;
+    const nextPage = group.page + 1;
+    setMangaSearchState((prev) => ({
+      ...prev,
+      groups: prev.groups.map((g) => (g.source.id === sourceId ? { ...g, loadingMore: true } : g)),
+    }));
+    try {
+      const result = kind === "novel"
+        ? await novelSearch(sourceId, state.keyword, nextPage)
+        : await mangaSearch(sourceId, state.keyword, nextPage);
+      if (mangaSearchSeq.current !== seq) return;
+      setMangaSearchState((prev) => ({
+        ...prev,
+        groups: prev.groups.map((g) => {
+          if (g.source.id !== sourceId) return g;
+          const seen = new Set(g.items.map((item) => item.id));
+          const fresh = result.items.filter((item) => !seen.has(item.id));
+          return {
+            ...g,
+            items: [...g.items, ...fresh],
+            page: nextPage,
+            hasMore: result.hasMore && fresh.length > 0,
+            loadingMore: false,
+          };
+        }),
+      }));
+    } catch (e) {
+      if (mangaSearchSeq.current !== seq) return;
+      toast(kind === "novel" ? novelErrorText(e) : mangaErrorText(e), "info");
+      setMangaSearchState((prev) => ({
+        ...prev,
+        groups: prev.groups.map((g) => (g.source.id === sourceId ? { ...g, hasMore: false, loadingMore: false } : g)),
+      }));
+    }
+  }, [toast]);
   const canSwitchResultType = (isCrossMode ? hasAnyCrossPostSource : (capabilities.posts && !postsOnlySource)) || mangaSources.length > 0 || novelSources.length > 0;
   const sourceIdentity = activeSource ? `${activeSource.id}@${activeSource.version}@${activeSource.installedAt}` : "";
   const prevSourceIdentityRef = useRef(sourceIdentity);
@@ -1064,6 +1106,18 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                             onOpen={() => push(tab === "novel" ? { kind: "novelDetail", pluginId: group.source.id, novelId: item.id, title: item.title, cover: item.cover } : { kind: "mangaDetail", pluginId: group.source.id, mangaId: item.id, title: item.title, cover: item.cover })}
                           />
                         ))}
+                      </div>
+                    )}
+                    {!group.error && group.hasMore && (
+                      <div className="flex justify-center">
+                        <Button
+                          variant="secondary"
+                          className="my-3 text-[13px]"
+                          disabled={group.loadingMore}
+                          onClick={() => void loadMoreMangaGroup(group.source.id, tab === "novel" ? "novel" : "manga")}
+                        >
+                          {group.loadingMore ? tr("search.loadingMore") : tr("common.loadMore")}
+                        </Button>
                       </div>
                     )}
                   </div>

@@ -5,6 +5,7 @@ mod cache;
 mod categories;
 mod danmaku;
 mod desktop_mini_pip;
+mod durable_kv;
 mod desktop_portrait;
 mod env;
 pub(crate) mod i18n_err;
@@ -880,6 +881,7 @@ pub fn run() {
                 // 上次选择的线路（设置 → 线路）在启动时恢复
                 net::bind_base(&dir);
                 cache::bind(&dir);
+                durable_kv::bind(&dir);
                 playback_log::bind(&dir);
                 source::bind(&dir);
                 i18n_packs::bind(&dir);
@@ -1130,6 +1132,8 @@ pub fn run() {
             api::feed::api_rank,
             api::feed::api_search,
             api::feed::api_search_hot,
+            durable_kv::durable_kv_get_all,
+            durable_kv::durable_kv_set,
             api::platform::cache_stats,
             api::platform::cache_clear,
             api::platform::cache_set_limit,

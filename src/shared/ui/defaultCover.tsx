@@ -367,6 +367,11 @@ export function coverVariantForTitle(title: string): number {
   return hashTitle(title) % VARIANTS.length;
 }
 
+/** 系统封面主题色（详情页氛围光用），与封面本身同一张配色。 */
+export function coverThemeColorForTitle(title: string): string {
+  return VARIANTS[coverVariantForTitle(title)].bottom;
+}
+
 export function DefaultCover({ title, author, variant }: { title: string; author?: string; variant?: number }) {
   const variantIndex = variant !== undefined ? ((variant % VARIANTS.length) + VARIANTS.length) % VARIANTS.length : coverVariantForTitle(title);
   const v = VARIANTS[variantIndex];

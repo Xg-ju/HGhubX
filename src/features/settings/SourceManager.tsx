@@ -1235,7 +1235,7 @@ export default function SourceManager({
                   {tr("common.importSource")}
                 </Button>
               )}
-              {installed.length >= 1 && (
+              {installed.length >= 2 && (
                 <Button variant="secondary" disabled={sourceActionsBusy} onClick={() => (managing ? exitManaging() : setManaging(true))}
                   className={SOURCE_ACTION}>
                   {managing ? tr("common.done") : tr("common.batchManage")}

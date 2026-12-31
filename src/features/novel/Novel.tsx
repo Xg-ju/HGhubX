@@ -10,7 +10,9 @@ import { Button, Input, SegmentedControl, Surface, TextArea } from "../../shared
 import { Loader } from "../../shared/ui/ios/effects";
 import { ConfirmDialog, DialogHeader, Empty, Img, Modal, Sheet, ShelfSkeleton, Toggle } from "../../shared/ui/ui";
 import { MediaCard } from "../../shared/ui/cards";
-import { setNovelSystemCover, useNovelSystemCover } from "../../shared/ui/defaultCover";
+import { coverThemeColorForTitle, setNovelSystemCover, useNovelSystemCover } from "../../shared/ui/defaultCover";
+import { DetailAmbient } from "../../shared/ui/seasonParticles";
+import { useFavSparkle } from "../../shared/ui/favSparkle";
 import { CollectionLink, CollectionLinks } from "../../shared/ui/CollectionLink";
 import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
 import { LocalSearchInput } from "../../shared/ui/LocalSearchInput";
@@ -1412,7 +1414,7 @@ function NovelManageSheet({
               {tr("novel.importSources")}
             </Button>
           )}
-          {sources.length >= 1 && (
+          {sources.length >= 2 && (
             <Button
               variant="secondary"
               onClick={() => { setManaging((on) => !on); setSelectedIds(new Set()); setConfirmBatch(false); }}
@@ -1437,8 +1439,7 @@ function NovelManageSheet({
               className={`${NOVEL_SOURCE_ACTION} src-installed-tool-btn inline-flex items-center justify-center`}
               onClick={() => setCookieManagerOpen(true)}
             >
-              <IShield size={14} />
-              <span>{tr("source.cookieManagerButton")}</span>
+              {tr("source.cookieManagerButton")}
             </Button>
             {showGroupsTool && (
               <Button
@@ -2132,7 +2133,9 @@ export function NovelDetailPage({
   }, [coverUrl, novelId, pluginId, reloadSeq, title]);
 
   const favorited = isNovelFavorite(favorites, pluginId, novelId);
+  const favSparkle = useFavSparkle();
   const toggleFavorite = useCallback(() => {
+    if (!favorited) favSparkle.trigger();
     const next = favorited
       ? favorites.filter((f) => !(f.pluginId === pluginId && f.novelId === novelId))
       : [{
@@ -2167,6 +2170,7 @@ export function NovelDetailPage({
   const originalTitle = detail?.title ?? title;
   const displayTitle = novelDisplayTitle(pluginId, novelId, originalTitle);
   const customBook = customMap[novelBookKey(pluginId, novelId)];
+  const systemCoverOn = useNovelSystemCover();
   const snapshot = { title: originalTitle, author: detail?.author ?? "", cover: detail?.cover ?? coverUrl ?? "" };
   const chapterLabel = (chapter: NovelChapter) =>
     novelChapterDisplayTitle(pluginId, novelId, chapter.id, chapter.title);
@@ -2177,7 +2181,22 @@ export function NovelDetailPage({
       : "";
 
   return (
-    <div className="novel-root">
+    <div
+      className="novel-root"
+      onClick={(e) => {
+        // 改名编辑模式：点空白处（非按钮/菜单/输入框）退出；点章节仍是改名，不误触跳转
+        if (!chapterEditMode || chaptersMenuOpen || renameTarget || editOpen) return;
+        if ((e.target as HTMLElement).closest("button, a, input, textarea, select, [role='menu']")) return;
+        setChapterEditMode(false);
+      }}
+    >
+      {customBook?.cover
+        ? <DetailAmbient image={customBook.cover} />
+        : systemCoverOn
+          ? <DetailAmbient color={coverThemeColorForTitle(displayTitle)} />
+          : detail?.cover
+            ? <DetailAmbient image={cover(detail.cover, 0, pluginId)} />
+            : <DetailAmbient color={coverThemeColorForTitle(displayTitle)} />}
       <header className="novel-subheader">
         <Button className="novel-icon-btn" aria-label={tr("common.back")} onClick={onBack}>
           <IBack size={21} />
@@ -2197,6 +2216,7 @@ export function NovelDetailPage({
           onClick={toggleFavorite}
         >
           {favorited ? <IStarF size={20} className="hg-gold" /> : <IStar size={20} />}
+          {favSparkle.node}
         </Button>
       </header>
 
@@ -2259,7 +2279,6 @@ export function NovelDetailPage({
                   className="novel-chapters-title pressable"
                 >
                   <h3>{tr("novel.chapters", chapters.length)}</h3>
-                  {chapters.length > 0 && <IChevronDown size={15} aria-hidden="true" />}
                 </Button>
                 {chaptersMenuOpen && chapters.length > 0 && (
                   <>
@@ -2279,20 +2298,15 @@ export function NovelDetailPage({
                         <IFileText size={15} aria-hidden="true" />
                         {chapterEditMode ? tr("novel.doneEditChapters") : tr("novel.editChapters")}
                       </Button>
-                      {chapters.length > 1 && (
-                        <Button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => { setReversed((v) => !v); setChaptersMenuOpen(false); }}
-                        >
-                          {reversed ? <IChevronUp size={15} aria-hidden="true" /> : <IChevronDown size={15} aria-hidden="true" />}
-                          {reversed ? tr("novel.chaptersAsc") : tr("novel.chaptersDesc")}
-                        </Button>
-                      )}
                     </div>
                   </>
                 )}
               </div>
+              {chapters.length > 1 && (
+                <Button className="novel-text-btn" onClick={() => setReversed((v) => !v)}>
+                  {reversed ? tr("novel.chaptersAsc") : tr("novel.chaptersDesc")}
+                </Button>
+              )}
             </div>
             {chapters.length === 0 ? (
               <Empty icon={<IBook size={26} />} title={tr("novel.noChapters")} />
@@ -2357,6 +2371,12 @@ export function NovelReaderPage({
   const scrollRef = useRef<HTMLDivElement>(null);
   const saveTimerRef = useRef<number | undefined>(undefined);
   const restoredRef = useRef(false);
+  const flip = prefs.readerMode === "flip";
+  const [page, setPage] = useState(0);
+  const [pageCount, setPageCount] = useState(1);
+  const [pageW, setPageW] = useState(0);
+  const pagesRef = useRef<HTMLDivElement>(null);
+  const articleRef = useRef<HTMLElement>(null);
   useNovelCustomMap();
   const displayNovelTitle = novelDisplayTitle(pluginId, novelId, novelTitle);
   const chapterLabel = (chapter: NovelChapter) =>
@@ -2439,8 +2459,45 @@ export function NovelReaderPage({
   const goChapter = useCallback((chapter: NovelChapter | null) => {
     if (!chapter) return;
     setCurrent(chapter);
+    setPage(0);
     scrollRef.current?.scrollTo({ top: 0 });
   }, []);
+
+  /* 仿真翻页：CSS 分栏分页，量容器宽与正文总宽算页数 */
+  useEffect(() => {
+    if (!flip || !paragraphs) return;
+    const measure = () => {
+      const box = pagesRef.current;
+      const article = articleRef.current;
+      if (!box || !article) return;
+      const w = Math.min(716, Math.max(240, box.clientWidth - 44));
+      setPageW(w);
+      requestAnimationFrame(() => {
+        const total = article.scrollWidth;
+        const count = Math.max(1, Math.round((total + 44) / (w + 44)));
+        setPageCount(count);
+        setPage((p) => Math.min(p, count - 1));
+      });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (pagesRef.current) ro.observe(pagesRef.current);
+    return () => ro.disconnect();
+  }, [flip, paragraphs, prefs.readerFontSize, prefs.readerLineHeight, current.id]);
+
+  const turnPage = useCallback((dir: 1 | -1) => {
+    const next = page + dir;
+    if (next >= pageCount) {
+      if (nextChapter) goChapter(nextChapter);
+      return;
+    }
+    if (next < 0) {
+      if (prevChapter) goChapter(prevChapter);
+      return;
+    }
+    setPage(next);
+    persistProgress(pageCount > 1 ? next / (pageCount - 1) : 0);
+  }, [goChapter, nextChapter, page, pageCount, persistProgress, prevChapter]);
 
   useEffect(() => {
     if (!prefs.readerAutoScroll || !paragraphs) return;
@@ -2482,7 +2539,33 @@ export function NovelReaderPage({
         <div className="novel-scroll">
           <Empty icon={<IBook size={26} />} title={tr("novel.noPages")} />
         </div>
-      ) : paragraphs ? (
+      ) : paragraphs ? flip ? (
+        <div className="novel-reader-pages" ref={pagesRef}>
+          <div className="novel-reader-pageclip" style={{ width: pageW ? pageW + 44 : undefined }}>
+          <article
+            ref={articleRef}
+            className="novel-reader-text novel-reader-flip"
+            style={{
+              fontSize: prefs.readerFontSize,
+              lineHeight: prefs.readerLineHeight,
+              filter: `brightness(${prefs.readerBrightness})`,
+              columnWidth: pageW || undefined,
+              width: pageW ? pageW + 44 : undefined,
+              transform: pageW ? `translateX(${-page * (pageW + 44)}px)` : undefined,
+            }}
+          >
+            <h2 className="novel-reader-chapter-title">{chapterLabel(current)}</h2>
+            {paragraphs.map((paragraph, index) => (
+              <p key={index}>{paragraph}</p>
+            ))}
+          </article>
+          </div>
+          <div key={page} className="novel-page-curl" aria-hidden="true" />
+          <Button type="button" className="novel-flip-zone is-prev" aria-label={tr("novel.prevPage")} onClick={() => turnPage(-1)} />
+          <Button type="button" className="novel-flip-zone is-next" aria-label={tr("novel.nextPage")} onClick={() => turnPage(1)} />
+          <div className="novel-page-indicator">{page + 1} / {pageCount}</div>
+        </div>
+      ) : (
         <div className="novel-reader-scroll" ref={scrollRef} onScroll={onScroll}>
           <article
             className="novel-reader-text"
@@ -2517,6 +2600,20 @@ export function NovelReaderPage({
         <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} label={tr("novel.readerSettings")}>
           <DialogHeader title={tr("novel.readerSettings")} onClose={() => setSettingsOpen(false)} />
           <div className="novel-reader-settings">
+            <div className="novel-setting-row">
+              <span>{tr("novel.readerMode")}</span>
+              <SegmentedControl
+                aria-label={tr("novel.readerMode")}
+                activeIndex={flip ? 1 : 0}
+              >
+                {([["scroll", tr("novel.readerScroll")], ["flip", tr("novel.readerFlip")]] as const).map(([value, label]) => (
+                  <Button key={value} type="button" aria-pressed={prefs.readerMode === value}
+                    onClick={() => { setPage(0); setPrefs({ ...prefs, readerMode: value }); }}>
+                    {label}
+                  </Button>
+                ))}
+              </SegmentedControl>
+            </div>
             <label className="novel-setting-row">
               <span>{tr("novel.readerFontSize")}</span>
               <input type="range" min={13} max={28} step={1} value={prefs.readerFontSize}

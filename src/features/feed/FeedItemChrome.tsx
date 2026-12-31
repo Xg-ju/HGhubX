@@ -21,6 +21,7 @@ import { tr } from "../../shared/i18n";
 import { hasPlaybackCapability, isDemoOfflineSource } from "../../shared/lib/demoSource";
 import { ErrorRecoveryActions } from "../../shared/ui/ErrorRecoveryActions";
 import { LanHandoffIcon } from "../settings/lan/lanIcons";
+import { useFavSparkle } from "../../shared/ui/favSparkle";
 
 const FEED_BUFFERING_INDICATOR_DELAY_MS = 750;
 
@@ -142,6 +143,8 @@ const FeedItemChrome = memo(function FeedItemChrome({
   onBarDown, onBarMove, onBarUp, onRetryStream, onSiteAccessResolved, recoveryKey, topTools,
 }: Props) {
   const { capabilities, activeSource } = useSourceState();
+  const favSparkle = useFavSparkle();
+  const handleFav = () => { if (!collected) favSparkle.trigger(); void onFav(); };
   const { hiddenPlaybackButtons } = usePreferences();
   const { push } = useNavigationActions();
   const isHidden = (button: PlaybackButton) => !isDesktop
@@ -244,8 +247,8 @@ const FeedItemChrome = memo(function FeedItemChrome({
             {liked ? <IHeartF size={27} className="text-neon" /> : <IHeart size={27} className="hg-ink hg-ov-shadow" />}
             <span className="text-[12px] text-white/95 hg-ov-shadow-strong tabular-nums">{fmt(likeCount)}</span>
           </Button>}
-          {!isHidden("favorite") && <Button onClick={() => void onFav()} disabled={collectPending} aria-busy={collectPending} className="mobile-action-favorite flex flex-col items-center gap-1 pressable" aria-pressed={collected} aria-label={tr("common.favorites")}>
-            {collected ? <IStarF size={27} className="hg-gold" /> : <IStar size={27} className="hg-ink hg-ov-shadow" />}
+          {!isHidden("favorite") && <Button onClick={handleFav} disabled={collectPending} aria-busy={collectPending} className="mobile-action-favorite relative flex flex-col items-center gap-1 pressable" aria-pressed={collected} aria-label={tr("common.favorites")}>
+            {collected ? <IStarF size={27} className="hg-gold" /> : <IStar size={27} className="hg-ink hg-ov-shadow" />}{favSparkle.node}
             <span className="text-[12px] text-white/95 hg-ov-shadow-strong tabular-nums">{fmt(collectCount)}</span>
           </Button>}
           {capabilities.detail.comments && !isHidden("comments") && (
@@ -288,8 +291,8 @@ const FeedItemChrome = memo(function FeedItemChrome({
             </Button>
           )}
 
-          <Button onClick={() => void onFav()} disabled={collectPending} aria-busy={collectPending} aria-label={tr("common.favorites")} data-tooltip={`${tr("common.favorites")} S`} className="flex flex-col items-center gap-1 pressable" aria-pressed={collected}>
-            {collected ? <IStarF size={27} className="hg-gold" /> : <IStar size={27} className="hg-ink hg-ov-shadow" />}
+          <Button onClick={handleFav} disabled={collectPending} aria-busy={collectPending} aria-label={tr("common.favorites")} data-tooltip={`${tr("common.favorites")} S`} className="relative flex flex-col items-center gap-1 pressable" aria-pressed={collected}>
+            {collected ? <IStarF size={27} className="hg-gold" /> : <IStar size={27} className="hg-ink hg-ov-shadow" />}{favSparkle.node}
             <span className="text-[12px] text-white/90 tabular-nums">{fmt(collectCount)}</span>
           </Button>
 

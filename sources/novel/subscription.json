@@ -4,6 +4,10 @@
     {
       "url": "https://raw.githubusercontent.com/Xg-ju/HGhubX/main/sources/novel/haitang30.json",
       "kind": "novel"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/Xg-ju/HGhubX/main/sources/novel/yuwanbook.json",
+      "kind": "novel"
     }
   ]
 }

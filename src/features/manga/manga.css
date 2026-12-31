@@ -71,6 +71,7 @@ html[data-cover-aspect] .manga-root .category-hero-card[data-hero-pos="1"] { tra
   text-overflow: ellipsis;
 }
 .manga-icon-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -83,7 +84,10 @@ html[data-cover-aspect] .manga-root .category-hero-card[data-hero-pos="1"] { tra
   flex: 1;
   overflow-y: auto;
   padding-bottom: 32px;
+  position: relative;
+  z-index: 1;
 }
+.manga-subheader { position: relative; z-index: 1; }
 .manga-heading-actions {
   display: flex;
   align-items: center;

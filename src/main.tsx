@@ -12,12 +12,18 @@ import { initLocale, useLocale } from "./shared/i18n";
 import { initBoldText } from "./shared/lib/boldText";
 import { initSystemTheme } from "./shared/lib/systemTheme";
 import ErrorBoundary from "./shared/ui/ErrorBoundary";
+import { hydrateDurable, installDurableMirror } from "./shared/storage/durable";
 
+installDurableMirror();
 void initLocale();
 initSystemTheme();
 initBoldText();
 
-const loadAcceptedApp = () => import("./app/AcceptedApp");
+const loadAcceptedApp = async () => {
+  // 历史/收藏等先从可靠文件水合回 localStorage，再挂载主 App 读取
+  await hydrateDurable();
+  return import("./app/AcceptedApp");
+};
 const AcceptedApp = lazy(loadAcceptedApp);
 
 installPlaybackPageEvents();

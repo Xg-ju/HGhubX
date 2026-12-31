@@ -14,6 +14,7 @@ import { ScrollEdgeButtons } from "../../shared/ui/ScrollEdgeButtons";
 import { LanInterconnectIcon } from "./lan/lanIcons";
 import ContentPreferencesSettings from "./ContentPreferencesSettings";
 import BackupRestore from "./BackupRestore";
+import { setSeasonParticles, useSeasonParticles } from "../../shared/ui/seasonParticles";
 import SettingsSection from "./SettingsSection";
 import SettingsDisclosure from "./SettingsDisclosure";
 import AppUpdateSettings from "./AppUpdateSettings";
@@ -56,6 +57,20 @@ const SiteCookieManagerModal = lazy(() => import("./SiteCookieManagerModal"));
 const LanInterconnect = lazy(() => import("./LanInterconnect"));
 import { EngineChoice } from "../playback/native/EngineChoice";
 const UsageAgreementText = lazy(() => import("../../shared/ui/UsageAgreement").then((m) => ({ default: m.UsageAgreementText })));
+
+function SeasonParticlesSetting() {
+  const on = useSeasonParticles();
+  return (
+    <div className="ios-settings-row">
+      <span className="ios-setting-icon"><ISpark size={16} /></span>
+      <div className="flex-1 min-w-0">
+        <div className="text-[14px] text-on">{tr("settings.seasonParticles")}</div>
+        <div className="text-[12px] text-mut">{tr("settings.seasonParticlesDesc")}</div>
+      </div>
+      <Toggle desktop on={on} onChange={setSeasonParticles} label={tr("settings.seasonParticles")} />
+    </div>
+  );
+}
 
 function IShield({ size = 16 }: { size?: number }) {
   return (
@@ -768,6 +783,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
                 ))}
               </SegmentedControl>
             </div>
+            <SeasonParticlesSetting />
             {isMobile && <div className="ios-settings-row flex-wrap">
               <span className="ios-setting-icon"><IBoltF size={16} /></span>
               <div className="flex-1 min-w-0">

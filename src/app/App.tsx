@@ -68,6 +68,7 @@ import {
 import { isNativePipActive, subscribeNativePip } from "../features/playback/nativePip";
 import { isVideoInWebPip, subscribeWebPip } from "../features/playback/webPip";
 import AppUpdateDot from "../shared/ui/AppUpdateDot";
+import { SeasonParticles } from "../shared/ui/seasonParticles";
 import { useAppUpdate, useAppUpdateDialog, useAppUpdatePromptVisible } from "../shared/model/appUpdater";
 import { formatUserError } from "../shared/api/errorFormat";
 import { N_, tr, useLocale } from "../shared/i18n";
@@ -1945,6 +1946,7 @@ const MainTabs = memo(function MainTabs({ wide, pageActive, covered, bottomInset
       <div ref={paneRefs.manga} data-tab-pane="manga" data-visited={visited.has("manga") ? "true" : undefined} data-tab-enter={paneEnterAttr("manga")} data-tab-exit={paneExitAttr("manga")} onAnimationEnd={(e) => handlePaneAnimationEnd("manga", e)} className={`${paneClass("manga")} duo-page-safe-pad`} inert={covered || (tab !== "manga" && !isWarmPane("manga"))} aria-hidden={!pageActive || tab !== "manga"}>{mounted("manga") && <MangaTabPane active={pageActive && tab === "manga" && !swiping} wide={wide} locale={locale} onHome={defaultTab !== "manga" ? goDefaultTab : undefined} />}</div>
       <div ref={paneRefs.novel} data-tab-pane="novel" data-visited={visited.has("novel") ? "true" : undefined} data-tab-enter={paneEnterAttr("novel")} data-tab-exit={paneExitAttr("novel")} onAnimationEnd={(e) => handlePaneAnimationEnd("novel", e)} className={`${paneClass("novel")} duo-page-safe-pad`} inert={covered || (tab !== "novel" && !isWarmPane("novel"))} aria-hidden={!pageActive || tab !== "novel"}>{mounted("novel") && <NovelTabPane active={pageActive && tab === "novel" && !swiping} wide={wide} locale={locale} onHome={defaultTab !== "novel" ? goDefaultTab : undefined} />}</div>
       <div ref={paneRefs.profile} data-tab-pane="profile" data-visited={visited.has("profile") ? "true" : undefined} data-tab-enter={paneEnterAttr("profile")} data-tab-exit={paneExitAttr("profile")} onAnimationEnd={(e) => handlePaneAnimationEnd("profile", e)} className={`${paneClass("profile")} duo-page-safe-pad`} inert={covered || (tab !== "profile" && !isWarmPane("profile"))} aria-hidden={!pageActive || tab !== "profile"}>{mounted("profile") && <ProfileTabPane sourceScope={sourceScope} active={pageActive && tab === "profile" && !swiping} wide={wide} locale={locale} onHome={defaultTab !== "profile" ? goDefaultTab : undefined} />}</div>
+      <SeasonParticles active={pageActive && !covered && (tab === "home" || tab === "category" || tab === "manga" || tab === "novel")} />
     </LayerBox>
   );
 });

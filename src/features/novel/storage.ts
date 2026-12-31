@@ -6,7 +6,7 @@ const PREFS_KEY = "hghubx_novel_prefs_v1";
 const FAVORITES_KEY = "hghubx_novel_favorites_v1";
 const PROGRESS_KEY = "hghubx_novel_progress_v1";
 
-export type NovelReaderMode = "scroll" | "page";
+export type NovelReaderMode = "scroll" | "flip";
 
 export type NovelPrefs = {
   readerMode: NovelReaderMode;
@@ -84,7 +84,7 @@ export function markEnteredNovel() {
 export function readNovelPrefs(): NovelPrefs {
   const raw = readJson<Partial<NovelPrefs>>(PREFS_KEY, {});
   return {
-    readerMode: raw.readerMode === "page" ? "page" : "scroll",
+    readerMode: raw.readerMode === "flip" || (raw.readerMode as string) === "page" ? "flip" : "scroll",
     activePluginId: typeof raw.activePluginId === "string" ? raw.activePluginId : "",
     recentPluginIds: Array.isArray(raw.recentPluginIds)
       ? raw.recentPluginIds.filter((id): id is string => typeof id === "string").slice(0, 8)
