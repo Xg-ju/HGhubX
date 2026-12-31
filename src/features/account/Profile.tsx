@@ -62,6 +62,7 @@ import { MangaSourceManageSheet, MangaSourceSwitcher } from "../manga/Manga";
 import { SourceIconBadge } from "../../shared/ui/SourceIconBadge";
 
 const TvQrSyncModal = lazy(() => import("../settings/TvQrSyncModal"));
+const SourceQuickSwitcher = lazy(() => import("../settings/SourceQuickSwitcher"));
 
 const FAVORITE_REFRESH_TOAST_TAG = "favorite-refresh";
 const MAX_CONTINUE_WATCHING = 8;
@@ -125,6 +126,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   const [mangaSources, setMangaSources] = useState<MangaSourceInfo[]>([]);
   const [mangaPrefs, setMangaPrefs] = useState(() => readMangaPrefs());
   const [mangaSwitchOpen, setMangaSwitchOpen] = useState(false);
+  const [videoSwitchOpen, setVideoSwitchOpen] = useState(false);
   const [mangaManageOpen, setMangaManageOpen] = useState(false);
   const activeMangaSource = mangaSources.find((src) => src.id === mangaPrefs.activePluginId) ?? mangaSources[0] ?? null;
   useEffect(() => {
@@ -2137,35 +2139,42 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     </SegmentedControl>
   );
 
-  const favKindPills = (
-    <div className={`flex ${compactDesktop ? "items-center shrink-0" : "flex-wrap items-center min-w-0"} gap-2`} role="group" aria-label={tr("account.favoriteContentType")}>
-      <Button aria-pressed={favKind === "video"} onClick={() => { setFavKind("video"); setManaging(false); setSelectedIds([]); setSelectedFavKeys([]); setLocalQuery(""); }} className="ios-filter-pill gap-1.5">
-        <span>{tr("common.video")}</span>
-        <span data-favorite-short-total className="text-[12px] opacity-80 tabular-nums">{isMultiSource ? scopedVideoEntries.length : favoriteFilterData.seriesCounts.all}</span>
-      </Button>
-      {anyPostsSupported && (
-        <Button aria-pressed={favKind === "post"} onClick={() => { setFavKind("post"); setFavFilter("all"); setFavSeriesFilter("all"); setManaging(false); setSelectedIds([]); setSelectedFavKeys([]); setLocalQuery(""); }} className="ios-filter-pill gap-1.5">
-          <span>{tr("common.posts")}</span>
-          {(isMultiSource ? scopedPostEntries.length : postFavs.length) > 0 && <span className="text-[12px] opacity-80 tabular-nums">{isMultiSource ? scopedPostEntries.length : postFavs.length}</span>}
-        </Button>
-      )}
-      <Button aria-pressed={favKind === "manga"} onClick={() => { setFavKind("manga"); setFavFilter("all"); setFavSeriesFilter("all"); setManaging(false); setSelectedIds([]); setSelectedFavKeys([]); setLocalQuery(""); }} className="ios-filter-pill gap-1.5">
-          <span>{tr("nav.manga")}</span>
-          {mangaFavs.length > 0 && <span className="text-[12px] opacity-80 tabular-nums">{mangaFavs.length}</span>}
-      </Button>
-    </div>
-  );
-
-  const historyKindPills = (
-    <div className={`flex ${compactDesktop ? "items-center shrink-0" : "flex-wrap items-center min-w-0"} gap-2`} role="group" aria-label={tr("account.favoriteContentType")}>
-      <Button aria-pressed={historyKind === "video"} onClick={() => { setHistoryKind("video"); setManaging(false); setSelectedIds([]); setLocalQuery(""); }} className="ios-filter-pill gap-1.5">
-        <span>{tr("common.video")}</span>
-        {history.length > 0 && <span className="text-[12px] opacity-80 tabular-nums">{history.length}</span>}
-      </Button>
-      <Button aria-pressed={historyKind === "manga"} onClick={() => { setHistoryKind("manga"); setManaging(false); setSelectedIds([]); setLocalQuery(""); }} className="ios-filter-pill gap-1.5">
-        <span>{tr("nav.manga")}</span>
-        {mangaHistory.length > 0 && <span className="text-[12px] opacity-80 tabular-nums">{mangaHistory.length}</span>}
-      </Button>
+  /* 类型切换只在右上胶囊弹窗顶部分段（照搜索页分段样式），
+     下方收藏/历史分段与卡片照官方原样，不再放视频/漫画小标签。
+     计数并入分段标签。 */
+  const switchKind = (kind: "video" | "post" | "manga") => {
+    if (tab === "fav") setFavKind(kind); else setHistoryKind(kind === "manga" ? "manga" : "video");
+    setFavFilter("all"); setFavSeriesFilter("all");
+    setManaging(false); setSelectedIds([]); setSelectedFavKeys([]); setLocalQuery("");
+    if (kind === "manga") { setVideoSwitchOpen(false); setMangaSwitchOpen(true); }
+    else { setMangaSwitchOpen(false); setVideoSwitchOpen(true); }
+  };
+  const kindOptions: { kind: "video" | "post" | "manga"; label: string; count: number }[] = tab === "fav"
+    ? [
+        { kind: "video", label: tr("common.video"), count: isMultiSource ? scopedVideoEntries.length : favoriteFilterData.seriesCounts.all },
+        ...(anyPostsSupported ? [{ kind: "post" as const, label: tr("common.posts"), count: isMultiSource ? scopedPostEntries.length : postFavs.length }] : []),
+        { kind: "manga", label: tr("nav.manga"), count: mangaFavs.length },
+      ]
+    : [
+        { kind: "video", label: tr("common.video"), count: history.length },
+        { kind: "manga", label: tr("nav.manga"), count: mangaHistory.length },
+      ];
+  const currentKind = tab === "fav" ? favKind : historyKind;
+  const kindSegment = (
+    <div className="shrink-0 px-4 pt-3">
+      <SegmentedControl
+        className={!isMobile ? "is-compact" : ""}
+        aria-label={tr("account.favoriteContentType")}
+        activeIndex={Math.max(0, kindOptions.findIndex((o) => o.kind === currentKind))}
+      >
+        {kindOptions.map((o) => (
+          <Button key={o.kind} aria-pressed={currentKind === o.kind}
+            style={currentKind === o.kind ? undefined : { color: "var(--p-on)" }}
+            onClick={() => switchKind(o.kind)}>
+            {o.label}{o.count > 0 ? ` ${o.count}` : ""}
+          </Button>
+        ))}
+      </SegmentedControl>
     </div>
   );
 
@@ -2348,23 +2357,26 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     </Button>
   );
 
+  /* 右上胶囊：随当前类型显示视频/漫画源，点开弹窗顶部分段切类型。 */
+  const sourcePill = showingManga && activeMangaSource ? (
+    <Button type="button" data-active-source-pill="header"
+      aria-label={tr("manga.switchSourceCurrent", activeMangaSource.name)} title={activeMangaSource.name}
+      onClick={() => setMangaSwitchOpen(true)} className="ios-source-pill ios-profile-source-pill pressable">
+      <SourceIconBadge source={{ id: activeMangaSource.id, origins: activeMangaSource.origins }}
+        displayName={activeMangaSource.name} size="xs"
+        fallbackIcon={<ILayers size={14} strokeWidth={1.9} className="shrink-0 text-mut" />} />
+      <span className="truncate">{activeMangaSource.name}</span>
+      <IChevronDown size={13} className="shrink-0 text-mut" />
+    </Button>
+  ) : <ActiveSourcePill className="ios-profile-source-pill" onClick={() => setVideoSwitchOpen(true)} />;
+
   return (
     <div className="ios-page absolute inset-0 bg-bg flex flex-col">
       <div className={`ios-page-heading ${isMobile ? "ios-profile-heading" : "flex items-center gap-3"} shrink-0 ${scrolled ? "is-scrolled" : ""}`}>
         {isMobile ? (
           <>
             <h1 className="ios-page-title text-on shrink-0">{tr("nav.profile")}</h1>
-            {showingManga && activeMangaSource ? (
-              <Button type="button" data-active-source-pill="header"
-                aria-label={tr("manga.switchSourceCurrent", activeMangaSource.name)} title={activeMangaSource.name}
-                onClick={() => setMangaSwitchOpen(true)} className="ios-source-pill ios-profile-source-pill pressable">
-                <SourceIconBadge source={{ id: activeMangaSource.id, origins: activeMangaSource.origins }}
-                  displayName={activeMangaSource.name} size="xs"
-                  fallbackIcon={<ILayers size={14} strokeWidth={1.9} className="shrink-0 text-mut" />} />
-                <span className="truncate">{activeMangaSource.name}</span>
-                <IChevronDown size={13} className="shrink-0 text-mut" />
-              </Button>
-            ) : <ActiveSourcePill className="ios-profile-source-pill" />}
+            {sourcePill}
             <div className="ios-profile-heading-actions ios-profile-action-capsule">
               <Button onClick={() => setScanOpen(true)} aria-label={tr("account.scanQr")}
                 className="ios-icon-button">
@@ -2386,9 +2398,10 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
                 </span>
               )}
             </div>
+            <div className="ml-auto flex items-center gap-2 shrink-0">{sourcePill}</div>
             {compactDesktop && !user && capabilities.account && (
               <Button onClick={() => setLoginOpen(true)}
-                className="ml-auto inline-flex items-center gap-0.5 h-9 pl-3.5 pr-2.5 rounded-full bg-primary text-on-primary text-[13px] font-semibold shrink-0 pressable">
+                className="inline-flex items-center gap-0.5 h-9 pl-3.5 pr-2.5 rounded-full bg-primary text-on-primary text-[13px] font-semibold shrink-0 pressable">
                 {tr("account.signIn2")}<IChevR size={14} />
               </Button>
             )}
@@ -2584,8 +2597,6 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         {compactDesktop ? (
           <div className={`${user || continueWatching ? "mt-3" : "mt-1"} shrink-0 flex flex-wrap items-center gap-2.5`}>
             {segmentedTabs}
-            {tab === "fav" && !favoriteStateUnknown && showFavKindBar && favKindPills}
-            {tab === "history" && historyKindPills}
             {favSourceSelect}
             <div className="ml-auto flex flex-wrap items-center gap-2">
               {((tab === "fav" && !favoriteStateUnknown && hasActiveFavItems) || (tab === "history" && history.length > 0)) && (
@@ -2625,8 +2636,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
             {segmentedTabs}
 
             {tab === "fav" && !favoriteStateUnknown && (showFavKindBar || !isMobile) && (
-              <div className="mt-2.5 shrink-0 flex items-center justify-between gap-2">
-                {showFavKindBar ? favKindPills : <div />}
+              <div className="mt-2.5 shrink-0 flex items-center justify-end gap-2">
                 <div className="flex items-center justify-end gap-1.5 shrink-0">
                   {showFavKindBar && filterControl}
                   {desktopRefreshButton}
@@ -2651,10 +2661,9 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
                 )}
               </div>
             )}
-            {tab === "history" && historyKindPills && (
-              <div className="mt-2.5 shrink-0 flex items-center justify-between gap-2">
-                {historyKindPills}
-                {showingMangaHistory && mangaHistory.length > 0 && (
+            {tab === "history" && showingMangaHistory && mangaHistory.length > 0 && (
+              <div className="mt-2.5 shrink-0 flex items-center justify-end gap-2">
+                {(
                   <Button className="ios-filter-pill is-toolbar-action shrink-0" onClick={() => { clearMangaHistory(); setMangaHistory([]); toast(tr("manga.readingHistoryCleared"), "info"); }}>
                     {tr("common.clear")}
                   </Button>
@@ -2809,7 +2818,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
             }} className="px-3 text-primary">{tr("account.retryFailedItems")}</Button>
           </div>}
           {cardsCount > 0 && loading && <div className="flex justify-center py-3"><Loader label={tr("account.loadMoreContent")} /></div>}
-          {(tab === "fav" ? favEntries.length > 0 : ids.length > 0) && <p role="status" className="mt-3 text-[12px] text-mut">{tr("account.showing", cardsCount, tab === "fav" ? favEntries.length : ids.length, tab === "fav" && isMultiSource ? (favSourceFilter === "all" ? tr("account.allSources") : (mergedBucketsById.get(favSourceFilter)?.displayName ?? tr("account.allSources"))) : user ? tr("account.accountRecords") : tr("account.localRecords"))}</p>}
+          {!showingManga && (tab === "fav" ? favEntries.length > 0 : ids.length > 0) && <p role="status" className="mt-3 text-[12px] text-mut">{tr("account.showing", cardsCount, tab === "fav" ? favEntries.length : ids.length, tab === "fav" && isMultiSource ? (favSourceFilter === "all" ? tr("account.allSources") : (mergedBucketsById.get(favSourceFilter)?.displayName ?? tr("account.allSources"))) : user ? tr("account.accountRecords") : tr("account.localRecords"))}</p>}
           {hasMore && <div ref={sentinelRef} className="h-4" aria-hidden="true" />}
         </div>
 
@@ -2999,6 +3008,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         onConfirm={confirmLogout}
       />
       <MangaSourceSwitcher
+        headerExtra={kindSegment}
         open={mangaSwitchOpen}
         onClose={() => setMangaSwitchOpen(false)}
         sources={mangaSources}
@@ -3012,6 +3022,16 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         }}
         onManage={() => { setMangaSwitchOpen(false); setMangaManageOpen(true); }}
       />
+      {videoSwitchOpen && (
+        <Suspense fallback={null}>
+          <SourceQuickSwitcher
+            headerExtra={kindSegment}
+            open={videoSwitchOpen}
+            onClose={() => setVideoSwitchOpen(false)}
+            onManage={() => { setVideoSwitchOpen(false); push({ kind: "settings" }); }}
+          />
+        </Suspense>
+      )}
       {mangaManageOpen && (
         <MangaSourceManageSheet open={mangaManageOpen} onClose={() => setMangaManageOpen(false)} />
       )}

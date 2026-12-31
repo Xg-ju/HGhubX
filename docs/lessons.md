@@ -319,6 +319,8 @@
 | 2026-12-31 | 切换/管理弹窗宽度改反 | 切换漫画源近全宽、管理漫画源窄，与视频侧切换窄/管理宽正好反 | `src-panel-root`（overlays 据此加 `ios-dialog-wide`）加在了切换弹窗根节点、管理弹窗反而没有；只看单个弹窗没成对量宽 | 成对弹窗一起对照模板根节点类并预览量像素：切换照 SourceQuickSwitcher 不带宽类、管理照 SourceManager 带 `src-panel-root`；交付前预览截图成对验证 | [`src/features/manga/Manga.tsx`](../src/features/manga/Manga.tsx)、[`src/shared/ui/ios/overlays.tsx`](../src/shared/ui/ios/overlays.tsx)（预览量宽复现，常驻回归待核实） |
 | 2026-12-31 | 漫画源设置页缺分组行 | 无用户分组时漫画源缺「全部」下拉+「管理分组」行，与视频源并排少一行，工具行还多一个管理分组 | 分组行以有用户分组为显示条件，工具行按无分组分支放管理分组，与视频侧有分组时的组织不一致 | 分组行常显（全部+管理分组），工具行只剩一键检测、管理分组只在下拉旁一处；设置页两栏预览截图量像素并排核对 | [`src/features/manga/Manga.tsx`](../src/features/manga/Manga.tsx)、[`src/features/settings/SourceManager.tsx`](../src/features/settings/SourceManager.tsx)（真机截图复现，常驻回归待核实） |
 
+| 我的页下方视频/漫画小标签与右上源胶囊重复切类型，且胶囊默认视频源没法切到漫画 | 去掉小标签，下方收藏/历史照官方原样；类型切换并入胶囊弹窗顶部分段（计数并入标签），选哪类切哪类源与我的页类型 | [`src/features/account/Profile.tsx`](../src/features/account/Profile.tsx)（真机截图复现，常驻回归待核实） |
+
 新回归的追加方式：
 
 1. 在对应子系统页确认这是当前行为变化，不是提案。

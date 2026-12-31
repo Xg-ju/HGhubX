@@ -1,7 +1,7 @@
 /* 漫画：版式与源体系对照视频侧——发现页套分类页（标题行+源胶囊、Hero
    轮播、频道 chips、分区横滑），源切换/管理套视频源 sheet，源包与视频源
    同一格式（kind="manga"）。不内置任何源，源由用户导入。 */
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, cover, isMobile } from "../../shared/api/api";
 import type { VideoCard } from "../../shared/api/types";
 import { useNavigationActions, useToast } from "../../shared/model/store";
@@ -649,7 +649,7 @@ const MangaCard = memo(function MangaCard({
 /* ================= 切换漫画源（对照切换视频源 sheet） ================= */
 
 export function MangaSourceSwitcher({
-  open, onClose, sources, activeId, recentIds, userGroups = [], onSelect, onManage,
+  open, onClose, sources, activeId, recentIds, userGroups = [], onSelect, onManage, headerExtra,
 }: {
   open: boolean;
   onClose: () => void;
@@ -659,6 +659,8 @@ export function MangaSourceSwitcher({
   userGroups?: { id: string; name: string; sourceIds: string[] }[];
   onSelect: (source: MangaSourceInfo) => void;
   onManage: () => void;
+  /* 可选顶部槽位（我的页视频/漫画分段）；不传时与原弹窗完全一致。 */
+  headerExtra?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const [groupFilter, setGroupFilter] = useState("all");
@@ -687,6 +689,7 @@ export function MangaSourceSwitcher({
   const content = (
     <div data-sheet-body="" className={`flex flex-col min-h-0 ${isMobile ? "max-h-full" : "max-h-[82dvh]"}`}>
       <DialogHeader title={tr("manga.switchSource")} onClose={onClose} />
+      {headerExtra}
       {sources.length === 0 ? (
         <div className="px-4 pt-3 pb-1">
           <Surface className="rounded-(--r-md) bg-s2 p-4 text-center space-y-2">

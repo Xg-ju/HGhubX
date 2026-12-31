@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { api, hasBrowsableSourceOrigin, isMobile, type SourceStateSnapshot } from "../../shared/api/api";
 import { tracePlayback } from "../../shared/diagnostics/playbackDiagnostics";
 import { openSiteAccess } from "../../shared/model/quickOverlays";
@@ -31,10 +31,12 @@ function IShield({ size = 15 }: { size?: number }) {
 
 const SWITCHER_BATCH = 40;
 
-export default function SourceQuickSwitcher({ open, onClose, onManage }: {
+export default function SourceQuickSwitcher({ open, onClose, onManage, headerExtra }: {
   open: boolean;
   onClose: () => void;
   onManage: () => void;
+  /* 可选顶部槽位（我的页视频/漫画分段）；不传时与原弹窗完全一致。 */
+  headerExtra?: ReactNode;
 }) {
   const { sourceState } = useSourceState();
   const toast = useToast();
@@ -286,6 +288,7 @@ export default function SourceQuickSwitcher({ open, onClose, onManage }: {
         onClose={handleClose}
         closeDisabled={!!busyId}
       />
+      {headerExtra}
 
       {loading && !state ? (
         <div className="flex justify-center px-4 py-6"><Loader /></div>
