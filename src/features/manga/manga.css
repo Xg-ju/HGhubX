@@ -174,6 +174,14 @@
   max-width: 960px;
   margin: 0 auto;
 }
+
+/* iPad 横屏铺满：放宽内容栏、章节多列，避免居中窄栏右侧大片空白。 */
+@media (min-width: 900px) {
+  .manga-detail {
+    padding: 20px 32px 40px;
+    max-width: 1280px;
+  }
+}
 .manga-detail-head {
   display: flex;
   gap: 18px;
@@ -272,11 +280,6 @@
   }
 }
 
-@media (min-width: 900px) {
-  .manga-chapter-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
 
 .manga-chapter-btn {
   padding: 11px 12px;
@@ -466,4 +469,41 @@
   font-size: 12px;
   color: var(--p-dim);
   padding: 4px 0 12px;
+}
+
+@media (min-width: 900px) {
+  .manga-chapter-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* 阅读设置（套现有 Sheet/设置行组织） */
+.manga-reader-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 16px 20px;
+}
+.manga-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  font-size: 14px;
+  color: var(--p-on);
+}
+.manga-setting-row input[type="range"] {
+  flex: 1;
+  max-width: 240px;
+  accent-color: var(--p-primary);
+}
+.manga-update-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--p-primary);
+  color: var(--p-on-primary);
+  white-space: nowrap;
 }

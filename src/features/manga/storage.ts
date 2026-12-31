@@ -17,6 +17,13 @@ export type MangaPrefs = {
   groups: { id: string; name: string; sourceIds: string[] }[];
   /** 上次以 URL 导入的订阅地址（只用于检查更新，不回填导入框）。 */
   lastImportUrl: string;
+  /** 阅读设置（持久化）：图片宽度、亮度、页间距、自动滚动、点击翻页方向。 */
+  readerWidth: "fit" | "original";
+  readerBrightness: number;
+  readerGap: number;
+  readerAutoScroll: boolean;
+  readerAutoSpeed: number;
+  readerTapDirection: "ltr" | "rtl";
 };
 
 export type MangaFavorite = {
@@ -90,6 +97,12 @@ export function readMangaPrefs(): MangaPrefs {
         }))
       : [],
     lastImportUrl: typeof raw.lastImportUrl === "string" ? raw.lastImportUrl : "",
+    readerWidth: raw.readerWidth === "original" ? "original" : "fit",
+    readerBrightness: typeof raw.readerBrightness === "number" ? Math.min(1, Math.max(0.4, raw.readerBrightness)) : 1,
+    readerGap: typeof raw.readerGap === "number" ? Math.min(32, Math.max(0, raw.readerGap)) : 0,
+    readerAutoScroll: raw.readerAutoScroll === true,
+    readerAutoSpeed: typeof raw.readerAutoSpeed === "number" ? Math.min(5, Math.max(1, raw.readerAutoSpeed)) : 2,
+    readerTapDirection: raw.readerTapDirection === "rtl" ? "rtl" : "ltr",
   };
 }
 
@@ -152,4 +165,15 @@ export function removeMangaFavorite(pluginId: string, mangaId: string) {
   writeMangaFavorites(
     readMangaFavorites().filter((f) => !(f.pluginId === pluginId && f.mangaId === mangaId)),
   );
+}
+
+/* 追更提醒：记录收藏漫画上次见到的最新章节 id，有新章标更新。 */
+const UPDATES_KEY = "hghubx_manga_updates_v1";
+export type MangaUpdateRecord = { latestChapterId: string; hasUpdate: boolean };
+export function readMangaUpdates(): Record<string, MangaUpdateRecord> {
+  const raw = readJson<Record<string, MangaUpdateRecord>>(UPDATES_KEY, {});
+  return raw && typeof raw === "object" ? raw : {};
+}
+export function writeMangaUpdates(map: Record<string, MangaUpdateRecord>) {
+  writeJson(UPDATES_KEY, map);
 }

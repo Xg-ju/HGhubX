@@ -43,7 +43,7 @@ import { classifyCoverAspect, type CoverAspect } from "../../shared/ui/coverFit"
 import { cardEpisodeLabel } from "../../shared/lib/episodeDisplay";
 import { useContentPreferences } from "../../shared/model/contentPreferences";
 import { CollectionLink, CollectionLinks } from "../../shared/ui/CollectionLink";
-import { ICheck, IChevR, IClock, IHeart, ILogout, IRefresh, IScan, ISearch, ISettingsF, IStar, IUser, IFilter } from "../../shared/ui/icons";
+import { ICheck, IChevR, IChevronDown, IClock, IHeart, ILayers, ILogout, IRefresh, IScan, ISearch, ISettingsF, IStar, IUser, IFilter } from "../../shared/ui/icons";
 import { ContinueWatchingRail, type ContinueWatchingItem } from "./ContinueWatchingRail";
 import { PULL_REFRESHING_HEIGHT, usePullToRefresh } from "./usePullToRefresh";
 import { formatI18nList, tr } from "../../shared/i18n";
@@ -54,10 +54,12 @@ import { useTabSwipe } from "../../shared/ui/hooks/useTabSwipe";
 import { useDelayedUnmount } from "../../shared/ui/hooks/useDelayedUnmount";
 import { registerOverlayBack } from "../../shared/lib/back";
 import {
-  clearMangaHistory, readMangaFavorites, readMangaHistory,
+  clearMangaHistory, readMangaFavorites, readMangaHistory, readMangaPrefs, readMangaUpdates, writeMangaPrefs,
   type MangaFavorite, type MangaProgress,
 } from "../manga/storage";
-import { listMangaSources } from "../manga/api";
+import { listMangaSources, type MangaSourceInfo } from "../manga/api";
+import { MangaSourceManageSheet, MangaSourceSwitcher } from "../manga/Manga";
+import { SourceIconBadge } from "../../shared/ui/SourceIconBadge";
 
 const TvQrSyncModal = lazy(() => import("../settings/TvQrSyncModal"));
 
@@ -118,6 +120,13 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   const [mangaFavs, setMangaFavs] = useState<MangaFavorite[]>(() => readMangaFavorites());
   const [mangaHistory, setMangaHistory] = useState<MangaProgress[]>(() => readMangaHistory());
   const [mangaSourceNames, setMangaSourceNames] = useState<Record<string, string>>({});
+  /* 我的页接入全部源：右上胶囊随当前类型切换（照搜索页分段逻辑），
+     漫画类型时显示当前漫画源，点开切换窄弹窗→管理宽弹窗。 */
+  const [mangaSources, setMangaSources] = useState<MangaSourceInfo[]>([]);
+  const [mangaPrefs, setMangaPrefs] = useState(() => readMangaPrefs());
+  const [mangaSwitchOpen, setMangaSwitchOpen] = useState(false);
+  const [mangaManageOpen, setMangaManageOpen] = useState(false);
+  const activeMangaSource = mangaSources.find((src) => src.id === mangaPrefs.activePluginId) ?? mangaSources[0] ?? null;
   useEffect(() => {
     if (!active) return;
     setMangaFavs(readMangaFavorites());
@@ -125,7 +134,11 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     let alive = true;
     void listMangaSources()
       .then((list) => {
-        if (alive) setMangaSourceNames(Object.fromEntries(list.map((src) => [src.id, src.name])));
+        if (alive) {
+          setMangaSourceNames(Object.fromEntries(list.map((src) => [src.id, src.name])));
+          setMangaSources(list);
+          setMangaPrefs(readMangaPrefs());
+        }
       })
       .catch(() => {});
     return () => { alive = false; };
@@ -2085,7 +2098,8 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   };
 
   const compactDesktop = wide && !isMobile;
-  const showFavKindBar = allVideoFavoritesTotal > 0 || (anyPostsSupported && (allPostFavoritesTotal > 0 || favKind === "post")) || mangaFavs.length > 0 || favKind === "manga";
+  /* 类型 pills 常显：无收藏时漫画入口也要看得见（照历史 pills）。 */
+  const showFavKindBar = true;
   const favSourceSelect = isMultiSource && tab === "fav" && !favoriteStateUnknown && favSourceOptions.length > 1 ? (
     <SourceSelect
       inline
@@ -2170,7 +2184,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
               coverSourceId={fav.pluginId}
               coverRole="post"
               sourceTag={mangaSourceNames[fav.pluginId]}
-              subtitle={mangaSourceNames[fav.pluginId]}
+              subtitle={readMangaUpdates()[`${fav.pluginId}|${fav.mangaId}`]?.hasUpdate ? tr("manga.hasUpdate") : undefined}
               onOpen={() => push({ kind: "mangaDetail", pluginId: fav.pluginId, mangaId: fav.mangaId, title: fav.title, cover: fav.cover })}
             />
           ))}
@@ -2340,7 +2354,17 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         {isMobile ? (
           <>
             <h1 className="ios-page-title text-on shrink-0">{tr("nav.profile")}</h1>
-            <ActiveSourcePill className="ios-profile-source-pill" />
+            {showingManga && activeMangaSource ? (
+              <Button type="button" data-active-source-pill="header"
+                aria-label={tr("manga.switchSourceCurrent", activeMangaSource.name)} title={activeMangaSource.name}
+                onClick={() => setMangaSwitchOpen(true)} className="ios-source-pill ios-profile-source-pill pressable">
+                <SourceIconBadge source={{ id: activeMangaSource.id, origins: activeMangaSource.origins }}
+                  displayName={activeMangaSource.name} size="xs"
+                  fallbackIcon={<ILayers size={14} strokeWidth={1.9} className="shrink-0 text-mut" />} />
+                <span className="truncate">{activeMangaSource.name}</span>
+                <IChevronDown size={13} className="shrink-0 text-mut" />
+              </Button>
+            ) : <ActiveSourcePill className="ios-profile-source-pill" />}
             <div className="ios-profile-heading-actions ios-profile-action-capsule">
               <Button onClick={() => setScanOpen(true)} aria-label={tr("account.scanQr")}
                 className="ios-icon-button">
@@ -2974,6 +2998,23 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         error={logoutError}
         onConfirm={confirmLogout}
       />
+      <MangaSourceSwitcher
+        open={mangaSwitchOpen}
+        onClose={() => setMangaSwitchOpen(false)}
+        sources={mangaSources}
+        activeId={activeMangaSource?.id ?? ""}
+        recentIds={mangaPrefs.recentPluginIds}
+        userGroups={mangaPrefs.groups}
+        onSelect={(source) => {
+          const next = { ...mangaPrefs, activePluginId: source.id,
+            recentPluginIds: [source.id, ...mangaPrefs.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8) };
+          setMangaPrefs(next); writeMangaPrefs(next); setMangaSwitchOpen(false);
+        }}
+        onManage={() => { setMangaSwitchOpen(false); setMangaManageOpen(true); }}
+      />
+      {mangaManageOpen && (
+        <MangaSourceManageSheet open={mangaManageOpen} onClose={() => setMangaManageOpen(false)} />
+      )}
       {isMobile && scanMounted && (
         <Suspense fallback={null}>
           <TvQrSyncModal

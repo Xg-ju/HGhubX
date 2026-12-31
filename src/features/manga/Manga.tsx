@@ -2,12 +2,12 @@
    轮播、频道 chips、分区横滑），源切换/管理套视频源 sheet，源包与视频源
    同一格式（kind="manga"）。不内置任何源，源由用户导入。 */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { cover, isMobile } from "../../shared/api/api";
+import { api, cover, isMobile } from "../../shared/api/api";
 import type { VideoCard } from "../../shared/api/types";
 import { useNavigationActions, useToast } from "../../shared/model/store";
 import { Button, SegmentedControl, Surface, TextArea } from "../../shared/ui/ios/controls";
 import { Loader } from "../../shared/ui/ios/effects";
-import { ConfirmDialog, DialogHeader, Empty, Img, Modal, Sheet, ShelfSkeleton } from "../../shared/ui/ui";
+import { ConfirmDialog, DialogHeader, Empty, Img, Modal, Sheet, ShelfSkeleton, Toggle } from "../../shared/ui/ui";
 import { MediaCard } from "../../shared/ui/cards";
 import { CollectionLink, CollectionLinks } from "../../shared/ui/CollectionLink";
 import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
@@ -15,7 +15,7 @@ import { LocalSearchInput } from "../../shared/ui/LocalSearchInput";
 import { SourceIconBadge } from "../../shared/ui/SourceIconBadge";
 import {
   IAward, IBack, IBook, ICheck, IChevR, IChevronDown, IClipboard, IClock, IClose, IFileText, IFlame,
-  IHeart, IHeartF, IHistory, ILayers, ILink, IMore, IRefresh, ISearch, ISpark, IStar,
+  IHeart, IHeartF, IHistory, ILayers, ILink, IMore, IRefresh, ISearch, ISettings, ISpark, IStar,
 } from "../../shared/ui/icons";
 import { SourceSelect } from "../../shared/ui/SourceSelect";
 import { tr } from "../../shared/i18n";
@@ -29,7 +29,7 @@ import {
 } from "./api";
 import {
   isMangaFavorite, markEnteredManga, readMangaFavorites, readMangaHistory,
-  readMangaPrefs, readMangaProgressMap, mangaProgressKey, saveMangaProgress,
+  readMangaPrefs, readMangaProgressMap, readMangaUpdates, writeMangaUpdates, mangaProgressKey, saveMangaProgress,
   writeMangaFavorites, writeMangaPrefs,
   type MangaFavorite, type MangaPrefs, type MangaProgress,
 } from "./storage";
@@ -203,6 +203,33 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
     toast(tr("settings.enabled", source.name), "ok");
   }, [prefs, setPrefs, toast]);
 
+  /* 追更提醒：进漫画页检查收藏最新章节，有新章标题旁角标提示。 */
+  const [updateCount, setUpdateCount] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    const favs = readMangaFavorites();
+    if (favs.length === 0) return;
+    void (async () => {
+      const map = readMangaUpdates();
+      let changed = false;
+      for (const fav of favs.slice(0, 20)) {
+        try {
+          const detail = await mangaDetail(fav.pluginId, fav.mangaId, fav.title, fav.cover);
+          const latest = detail.chapters[detail.chapters.length - 1];
+          if (!latest) continue;
+          const key = `${fav.pluginId}|${fav.mangaId}`;
+          const prev = map[key];
+          if (!prev) { map[key] = { latestChapterId: latest.id, hasUpdate: false }; changed = true; }
+          else if (prev.latestChapterId !== latest.id) { map[key] = { latestChapterId: latest.id, hasUpdate: true }; changed = true; }
+        } catch { /* 单个源失败不挡其他 */ }
+      }
+      if (changed) writeMangaUpdates(map);
+      if (alive) setUpdateCount(Object.values(map).filter((r) => r.hasUpdate).length);
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const heroSlides = useMemo<CategoryHeroSlide[]>(() => {
     if (browsing) return [];
     return items.slice(0, 7).map((item, index) => ({
@@ -263,7 +290,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
      串行队列不并发打源站；失败只落在该分区，可重试。 */
   const scrollRef = useRef<HTMLDivElement>(null);
   const previewQueueRef = useRef<string[]>([]);
-  const previewRunningRef = useRef(false);
+  const previewRunningRef = useRef(0);
   const previewLoadedRef = useRef(new Set<string>());
   const channelsRef = useRef<MangaChannel[]>([]);
   channelsRef.current = channels;
@@ -285,17 +312,19 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
     }
   }, []);
 
+  /* 分区预览 3 路并发（此前单串行，15 个分类要排队等很久）。 */
   const drainPreviewQueue = useCallback(() => {
-    if (previewRunningRef.current) return;
-    const nextKey = previewQueueRef.current.shift();
-    if (!nextKey) return;
-    const channel = channelsRef.current.find((ch) => ch.key === nextKey);
-    if (!channel) { drainPreviewQueue(); return; }
-    previewRunningRef.current = true;
-    void loadChannelPreview(channel).finally(() => {
-      previewRunningRef.current = false;
-      drainPreviewQueue();
-    });
+    while (previewRunningRef.current < 3) {
+      const nextKey = previewQueueRef.current.shift();
+      if (!nextKey) return;
+      const channel = channelsRef.current.find((ch) => ch.key === nextKey);
+      if (!channel) continue;
+      previewRunningRef.current += 1;
+      void loadChannelPreview(channel).finally(() => {
+        previewRunningRef.current -= 1;
+        drainPreviewQueue();
+      });
+    }
   }, [loadChannelPreview]);
 
   const queueChannelPreview = useCallback((channel: MangaChannel) => {
@@ -354,6 +383,9 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
               <span className="text-[12.5px] font-medium text-mut whitespace-nowrap">
                 {tr("manga.categoriesCount", categories.length)}
               </span>
+            )}
+            {updateCount > 0 && (
+              <span className="manga-update-badge">{tr("manga.updatesCount", updateCount)}</span>
             )}
           </div>
           <div className="manga-heading-actions">
@@ -843,6 +875,14 @@ function MangaManageSheet({
   const [checks, setChecks] = useState<Record<string, { state: "running" | "passed" | "failed"; ms?: number; count?: number; error?: string }>>({});
   const [checkingAll, setCheckingAll] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [cacheBytes, setCacheBytes] = useState<number | null>(null);
+  const [clearCacheOpen, setClearCacheOpen] = useState(false);
+  useEffect(() => {
+    if (!open && !embedded) return;
+    let alive = true;
+    void api.cacheStats().then((s) => { if (alive) setCacheBytes(s.usedBytes); }).catch(() => {});
+    return () => { alive = false; };
+  }, [embedded, open]);
 
   const showImportCard = sources.length === 0 || importExpanded || Boolean(draft.trim()) || Boolean(importErr) || importing;
   const activeId = sources.find((s) => s.id === prefs.activePluginId)?.id ?? sources[0]?.id ?? "";
@@ -1092,13 +1132,7 @@ function MangaManageSheet({
       </div>
 
       {sources.length > 0 && !managing && (
-        <div className={`src-installed-tools ${isMobile ? "is-mobile" : ""}`} data-count={prefs.groups.length === 0 ? 2 : 1}>
-          {prefs.groups.length === 0 && (
-            <Button variant="secondary" onClick={() => setGroupsOpen(true)}
-              className={`${MANGA_SOURCE_ACTION} src-installed-tool-btn manga-tool-half inline-flex items-center justify-center`}>
-              {tr("source.manageGroups")}
-            </Button>
-          )}
+        <div className={`src-installed-tools ${isMobile ? "is-mobile" : ""}`} data-count={1}>
           <Button
             variant="secondary"
             disabled={checkingAll}
@@ -1120,7 +1154,7 @@ function MangaManageSheet({
         />
       )}
 
-      {prefs.groups.length > 0 && (
+      {sources.length > 0 && (
         <div className="flex items-center flex-wrap gap-2">
           <SourceSelect
             label={tr("manga.filterSources")}
@@ -1369,6 +1403,15 @@ function MangaManageSheet({
           })}
         </div>
       )}
+      <Button onClick={() => setClearCacheOpen(true)} className="ios-settings-row text-left pressable w-full">
+        <div className="flex-1 min-w-0">
+          <div className="text-[14px] text-on">{tr("settings.clearCache")}</div>
+          <div className="text-[12px] text-mut">
+            {tr("manga.cacheHint", cacheBytes === null ? "…" : cacheBytes >= 1048576 ? `${(cacheBytes / 1048576).toFixed(1)} MB` : `${Math.round(cacheBytes / 1024)} KB`)}
+          </div>
+        </div>
+        <IChevR size={15} className="text-mut" />
+      </Button>
     </div>
   );
 
@@ -1385,6 +1428,22 @@ function MangaManageSheet({
       onConfirm={async () => {
         if (!confirmRemove) return;
         if (await doRemove(confirmRemove)) setConfirmRemove(null);
+      }}
+    />
+  );
+
+  const clearCacheConfirm = (
+    <ConfirmDialog
+      open={clearCacheOpen}
+      onClose={() => setClearCacheOpen(false)}
+      title={tr("settings.clearCache")}
+      body={<p>{tr("manga.cacheHint", cacheBytes === null ? "…" : `${(cacheBytes / 1048576).toFixed(1)} MB`)}</p>}
+      confirmLabel={tr("settings.clearCache")}
+      onConfirm={async () => {
+        await api.clearCache().catch(() => null);
+        setCacheBytes(0);
+        setClearCacheOpen(false);
+        toast(tr("manga.cacheCleared"), "ok");
       }}
     />
   );
@@ -1463,6 +1522,7 @@ function MangaManageSheet({
         {/* 照视频源 SourceManager embedded 容器 px-5 py-4，内容不贴卡边 */}
         <div className="px-5 py-4">{body}</div>
         {confirm}
+        {clearCacheConfirm}
         {groupsSheet}
       </>
     );
@@ -1476,6 +1536,7 @@ function MangaManageSheet({
       />
       <div className="scroll-y overflow-y-auto p-4">{body}</div>
       {confirm}
+      {clearCacheConfirm}
       {groupsSheet}
     </div>
   );
@@ -1707,6 +1768,7 @@ export function MangaReaderPage({
   const [err, setErr] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);
   const [pageIndex, setPageIndex] = useState(0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const saveTimerRef = useRef<number | undefined>(undefined);
   const restoredRef = useRef(false);
@@ -1831,6 +1893,20 @@ export function MangaReaderPage({
     return () => window.removeEventListener("keydown", onKey);
   }, [goPage, pageIndex, prefs.readerMode]);
 
+  /* 自动滚动：竖滑模式按速度档匀速下滚，到底停。 */
+  useEffect(() => {
+    if (!prefs.readerAutoScroll || prefs.readerMode !== "scroll" || !images) return;
+    const timer = window.setInterval(() => {
+      const el = scrollRef.current;
+      if (el) el.scrollTop += prefs.readerAutoSpeed;
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, [images, prefs.readerAutoScroll, prefs.readerAutoSpeed, prefs.readerMode]);
+
+  const tapPrev = () => (pageIndex > 0 ? goPage(pageIndex - 1) : goChapter(prevChapter));
+  const tapNext = () => (pageIndex < (images?.length ?? 1) - 1 ? goPage(pageIndex + 1) : goChapter(nextChapter));
+  const readerImgStyle = { filter: `brightness(${prefs.readerBrightness})` } as const;
+
   return (
     <div className="manga-root manga-reader">
       <header className="manga-subheader">
@@ -1857,6 +1933,9 @@ export function MangaReaderPage({
             {tr("manga.pageMode")}
           </Button>
         </div>
+        <Button className="manga-icon-btn" aria-label={tr("manga.readerSettings")} onClick={() => setSettingsOpen(true)}>
+          <ISettings size={20} />
+        </Button>
       </header>
 
       {images === null && !err ? (
@@ -1877,13 +1956,15 @@ export function MangaReaderPage({
         </div>
       ) : images && prefs.readerMode === "scroll" ? (
         <div className="manga-reader-scroll" ref={scrollRef} onScroll={onScroll}>
-          <div className="manga-reader-column">
+          <div className="manga-reader-column" style={{ gap: prefs.readerGap, maxWidth: prefs.readerWidth === "original" ? "none" : undefined }}>
             {images.map((url, index) => (
               <ReaderImage
                 key={`${current.id}-${index}`}
                 url={url}
                 pluginId={pluginId}
                 eager={index < 3}
+                style={readerImgStyle}
+                original={prefs.readerWidth === "original"}
               />
             ))}
             <div className="manga-reader-footer">
@@ -1910,17 +1991,17 @@ export function MangaReaderPage({
             pluginId={pluginId}
             eager
             page
+            style={readerImgStyle}
           />
           <Button
             className="manga-page-zone is-left"
-            aria-label={tr("manga.prevPage")}
-            onClick={() => (pageIndex > 0 ? goPage(pageIndex - 1) : goChapter(prevChapter))}
+            aria-label={prefs.readerTapDirection === "rtl" ? tr("manga.nextPage") : tr("manga.prevPage")}
+            onClick={prefs.readerTapDirection === "rtl" ? tapNext : tapPrev}
           />
           <Button
             className="manga-page-zone is-right"
-            aria-label={tr("manga.nextPage")}
-            onClick={() =>
-              pageIndex < images.length - 1 ? goPage(pageIndex + 1) : goChapter(nextChapter)}
+            aria-label={prefs.readerTapDirection === "rtl" ? tr("manga.prevPage") : tr("manga.nextPage")}
+            onClick={prefs.readerTapDirection === "rtl" ? tapPrev : tapNext}
           />
           <div className="manga-page-bar">
             <Button
@@ -1941,17 +2022,59 @@ export function MangaReaderPage({
           </div>
         </div>
       ) : null}
+      {settingsOpen && (
+        <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} label={tr("manga.readerSettings")}>
+          <DialogHeader title={tr("manga.readerSettings")} onClose={() => setSettingsOpen(false)} />
+          <div className="manga-reader-settings">
+            <div className="manga-setting-row">
+              <span>{tr("manga.readerWidth")}</span>
+              <div className="manga-tabs" role="group" aria-label={tr("manga.readerWidth")}>
+                <Button className={`manga-tab ${prefs.readerWidth === "fit" ? "is-active" : ""}`} aria-pressed={prefs.readerWidth === "fit"} onClick={() => setPrefs({ ...prefs, readerWidth: "fit" })}>{tr("manga.readerWidthFit")}</Button>
+                <Button className={`manga-tab ${prefs.readerWidth === "original" ? "is-active" : ""}`} aria-pressed={prefs.readerWidth === "original"} onClick={() => setPrefs({ ...prefs, readerWidth: "original" })}>{tr("manga.readerWidthOriginal")}</Button>
+              </div>
+            </div>
+            <label className="manga-setting-row">
+              <span>{tr("manga.readerBrightness")}</span>
+              <input type="range" min={0.4} max={1} step={0.05} value={prefs.readerBrightness}
+                onChange={(e) => setPrefs({ ...prefs, readerBrightness: Number(e.target.value) })} />
+            </label>
+            <label className="manga-setting-row">
+              <span>{tr("manga.readerGap")}</span>
+              <input type="range" min={0} max={32} step={2} value={prefs.readerGap}
+                onChange={(e) => setPrefs({ ...prefs, readerGap: Number(e.target.value) })} />
+            </label>
+            <div className="manga-setting-row">
+              <span>{tr("manga.readerAutoScroll")}</span>
+              <Toggle on={prefs.readerAutoScroll} onChange={(on) => setPrefs({ ...prefs, readerAutoScroll: on })} label={tr("manga.readerAutoScroll")} />
+            </div>
+            <label className="manga-setting-row">
+              <span>{tr("manga.readerAutoSpeed")}</span>
+              <input type="range" min={1} max={5} step={1} value={prefs.readerAutoSpeed}
+                onChange={(e) => setPrefs({ ...prefs, readerAutoSpeed: Number(e.target.value) })} />
+            </label>
+            <div className="manga-setting-row">
+              <span>{tr("manga.readerTapDirection")}</span>
+              <div className="manga-tabs" role="group" aria-label={tr("manga.readerTapDirection")}>
+                <Button className={`manga-tab ${prefs.readerTapDirection === "ltr" ? "is-active" : ""}`} aria-pressed={prefs.readerTapDirection === "ltr"} onClick={() => setPrefs({ ...prefs, readerTapDirection: "ltr" })}>{tr("manga.readerTapLtr")}</Button>
+                <Button className={`manga-tab ${prefs.readerTapDirection === "rtl" ? "is-active" : ""}`} aria-pressed={prefs.readerTapDirection === "rtl"} onClick={() => setPrefs({ ...prefs, readerTapDirection: "rtl" })}>{tr("manga.readerTapRtl")}</Button>
+              </div>
+            </div>
+          </div>
+        </Sheet>
+      )}
     </div>
   );
 }
 
 function ReaderImage({
-  url, pluginId, eager, page = false,
+  url, pluginId, eager, page = false, style, original = false,
 }: {
   url: string;
   pluginId: string;
   eager: boolean;
   page?: boolean;
+  style?: React.CSSProperties;
+  original?: boolean;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -1972,6 +2095,7 @@ function ReaderImage({
     <img
       key={attempt}
       className={page ? "manga-page-img" : "manga-reader-img"}
+      style={{ ...style, ...(original && !page ? { width: "auto", maxWidth: "none", margin: "0 auto" } : {}) }}
       src={cover(url, 0, pluginId)}
       alt=""
       loading={eager ? "eager" : "lazy"}
