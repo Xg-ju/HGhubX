@@ -232,6 +232,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
   });
   const [playState, setPlayState] = useState<"idle" | "loading" | "playing" | "error">("idle");
   const [playerCollapsed, setPlayerCollapsed] = useState(false);
+  const [showEpg, setShowEpg] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [renderLimit, setRenderLimit] = useState(120);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -274,6 +275,16 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
     const nowP = mine.find((p) => p.start <= now && (!p.stop || p.stop > now));
     const nextP = mine.find((p) => p.start > now);
     return nowP || nextP ? { nowP, nextP } : null;
+  }, [current, programmes]);
+
+  const epgDay = useMemo(() => {
+    if (!current) return [];
+    const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+    const dayEnd = dayStart.getTime() + 24 * 3600e3;
+    return programmes
+      .filter((prog) => (normalizeChannelName(prog.channel) === normalizeChannelName(current.tvgId || "") || normalizeChannelName(prog.channel) === normalizeChannelName(current.name))
+        && prog.start < dayEnd && (!prog.stop || prog.stop > dayStart.getTime()))
+      .sort((a, b) => a.start - b.start);
   }, [current, programmes]);
 
   useEffect(() => { save(STORAGE_KEY, playlists); }, [playlists]);
@@ -535,7 +546,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
             </div>
             <div className="mt-2 flex items-center gap-2">
               <div className="flex-1 min-w-0">
-                <div className="truncate text-[15px] font-semibold text-on">{current.name}</div>
+                <Button onClick={() => setShowEpg(true)} data-iptv-epg-open="" className="block max-w-full truncate text-left text-[15px] font-semibold text-on pressable">{current.name}</Button>
                 {epg?.nowP && <div className="truncate text-[12.5px] text-mut">{tr("iptv.epgNow", fmtTime(epg.nowP.start), epg.nowP.title)}</div>}
                 {epg?.nextP && <div className="truncate text-[12.5px] text-mut">{tr("iptv.epgNext", fmtTime(epg.nextP.start), epg.nextP.title)}</div>}
               </div>
@@ -679,6 +690,33 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
         {channels.length === 0 && <Empty icon={<ITv size={26} />} title={tr("iptv.empty")} />}
         </div>
       </div>
+      {showEpg && current && (
+        <div className="fixed inset-0 z-40 flex items-end" role="dialog" aria-label={tr("iptv.epgDay")}>
+          <div className="absolute inset-0 bg-black/55" onClick={() => setShowEpg(false)} />
+          <div className="relative flex max-h-[72%] w-full flex-col rounded-t-3xl bg-s1" data-iptv-epg-sheet="">
+            <div className="flex items-center gap-2 px-5 py-4">
+              <span className="flex-1 min-w-0 truncate text-[16px] font-semibold text-on">{current.name} · {tr("iptv.epgDay")}</span>
+              <Button aria-label={tr("common.close")} onClick={() => setShowEpg(false)} className="ios-icon-button shrink-0"><IClose size={16} /></Button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-8">
+              {epgDay.length === 0
+                ? <div className="py-10 text-center text-[13.5px] text-mut">{tr("iptv.epgEmpty")}</div>
+                : epgDay.map((prog, i) => {
+                    const now = Date.now();
+                    const isNow = prog.start <= now && (!prog.stop || prog.stop > now);
+                    return (
+                      <div key={`${prog.start}-${i}`} data-iptv-epg-now={isNow ? "" : undefined}
+                        className={`flex items-baseline gap-3 rounded-2xl px-3 py-2.5 ${isNow ? "bg-s3" : ""}`}>
+                        <span className={`shrink-0 text-[13px] tabular-nums ${isNow ? "font-semibold text-on" : "text-mut"}`}>{fmtTime(prog.start)}</span>
+                        <span className={`flex-1 min-w-0 text-[14px] ${isNow ? "font-semibold text-on" : "text-mut"}`}>{prog.title}</span>
+                        {isNow && <span className="shrink-0 text-[12px] font-medium" style={{ color: "rgb(127,212,156)" }}>{tr("iptv.epgNowTag")}</span>}
+                      </div>
+                    );
+                  })}
+            </div>
+          </div>
+        </div>
+      )}
       <ConfirmDialog
         open={pendingRemove !== null}
         onClose={() => setPendingRemove(null)}
