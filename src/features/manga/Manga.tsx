@@ -6,7 +6,7 @@ import { api, cover, hasBrowsableSourceOrigin, isMobile } from "../../shared/api
 import type { VideoCard } from "../../shared/api/types";
 import { useNavigationActions, useToast } from "../../shared/model/store";
 import { openSiteAccess } from "../../shared/model/quickOverlays";
-import { Button, SegmentedControl, Surface, TextArea } from "../../shared/ui/ios/controls";
+import { Button, Input, SegmentedControl, Surface, TextArea } from "../../shared/ui/ios/controls";
 import { Loader } from "../../shared/ui/ios/effects";
 import { ConfirmDialog, DialogHeader, Empty, Img, Modal, Sheet, ShelfSkeleton, Toggle } from "../../shared/ui/ui";
 import { MediaCard } from "../../shared/ui/cards";
@@ -15,12 +15,13 @@ import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
 import { LocalSearchInput } from "../../shared/ui/LocalSearchInput";
 import { SourceIconBadge } from "../../shared/ui/SourceIconBadge";
 import {
-  IAward, IBack, IBook, ICheck, IChevR, IChevronDown, IClipboard, IClock, IClose, IFileText, IFlame,
+  IAward, IBack, IBook, ICheck, IChevR, IChevronDown, IChevronUp, IClipboard, IClock, IClose, IFileText, IFlame,
   IHistory, ILayers, ILink, IMore, IRefresh, IScan, ISearch, ISettings, ISpark, IStar, IStarF,
 } from "../../shared/ui/icons";
 import { SourceSelect } from "../../shared/ui/SourceSelect";
 import { LanInterconnectIcon } from "../settings/lan/lanIcons";
-import { tr } from "../../shared/i18n";
+import SourceCheckbox from "../settings/SourceCheckbox";
+import { formatI18nList, tr } from "../../shared/i18n";
 import { CategoryHeroCarousel } from "../category/CategoryHeroCarousel";
 import type { CategoryHeroSlide } from "../category/categoryOverview";
 import {
@@ -162,6 +163,8 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
         ? await mangaCategory(activeId, categoryId, 1)
         : await mangaHome(activeId);
       if (loadSeqRef.current !== seq) return;
+      const loadedSource = shown.find((src) => src.id === activeId);
+      if (loadedSource) writeMangaCheck(loadedSource, "passed");
       setItems(result.items);
       setPage(1);
       setHasMore(result.hasMore);
@@ -704,7 +707,12 @@ export function MangaSourceSwitcher({
     if (!open) {
       setQuery("");
       setGroupFilter("all");
+      return;
     }
+    // 照视频源：打开默认选中当前启用源的首个分组，没有则「全部」。
+    const activeGroup = userGroups.find((g) => g.sourceIds.includes(activeId));
+    setGroupFilter(activeGroup?.id ?? "all");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const groups = userGroups;
@@ -718,7 +726,7 @@ export function MangaSourceSwitcher({
     const q = query.trim().toLowerCase();
     return !q || source.name.toLowerCase().includes(q);
   });
-  const recent = recentIds
+  const recent = (sources.length <= 3 || query.trim() ? [] : recentIds)
     .map((id) => sources.find((source) => source.id === id))
     .filter((source): source is MangaSourceInfo => source !== undefined && source.id !== activeId)
     .slice(0, 4);
@@ -808,7 +816,7 @@ export function MangaSourceSwitcher({
             >
               {filtered.map((source) => {
                 const isActive = source.id === activeId;
-                const labels = source.tags;
+                const labels = groups.filter((g) => g.sourceIds.includes(source.id)).map((g) => g.name);
                 /* 当前源右侧盾牌快捷入口，照 SourceQuickSwitcher showSiteAccessShortcut。 */
                 const showSiteAccessShortcut = isActive && hasBrowsableSourceOrigin(source.origins);
                 const rowButton = (
@@ -831,12 +839,14 @@ export function MangaSourceSwitcher({
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center gap-1.5 min-w-0">
                         {(() => {
+                          // 照视频源：只有检测过才显示状态点（绿=通过/红=未通过），未检测不显示灰点。
                           const check = mangaChecks[source.id];
                           const result = check?.version === source.version ? check.result : null;
-                          const label = result === "passed" ? tr("settings.checkPassed") : result === "failed" ? tr("settings.checkDidNotPass") : tr("manga.notChecked");
+                          if (!result) return null;
+                          const label = result === "passed" ? tr("settings.checkPassed") : tr("settings.checkDidNotPass");
                           return (<>
-                            <span data-source-health={result ?? "unchecked"} title={label} aria-hidden="true"
-                              className={`shrink-0 inline-block w-2 h-2 rounded-full ${result === "passed" ? "bg-mint" : result === "failed" ? "bg-danger" : "bg-dim"}`} />
+                            <span data-source-health={result} title={label} aria-hidden="true"
+                              className={`shrink-0 inline-block w-2 h-2 rounded-full ${result === "passed" ? "bg-mint" : "bg-danger"}`} />
                             <span className="sr-only">{label}</span>
                           </>);
                         })()}
@@ -913,6 +923,56 @@ export function MangaSourceSwitcher({
    体系，漫画侧无等价物，不放假按钮）、搜索已安装、分组下拉、源行
    启用/停用/测试/…菜单、导入卡只在展开或无源时出现且默认空不预填。
    漫画源不内置：包内无源包/订阅地址，只能用户自己粘贴导入。 */
+/* 导入分组选择：逐项照视频源 SourceGroupPicker（常显「分组 / 不指定」行、
+   展开多选已有分组 + 可新建分组名），数据换漫画 prefs.groups。 */
+function MangaGroupPicker({ groups, value, onChange, disabled }: {
+  groups: MangaPrefs["groups"];
+  value: { ids: readonly string[]; name: string };
+  onChange: (next: { ids: readonly string[]; name: string }) => void;
+  disabled?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const selected = new Set(value.ids);
+  const names = groups.filter((g) => selected.has(g.id)).map((g) => g.name);
+  if (value.name.trim()) names.push(value.name.trim());
+  const summary = formatI18nList(names);
+  const Chevron = expanded ? IChevronUp : IChevronDown;
+  return (
+    <div className="min-w-0 w-full text-[13px] text-on">
+      <Button type="button" className="flex min-h-11 w-full items-center gap-2 text-[13px]" disabled={disabled}
+        aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        <span className="shrink-0 font-medium">{tr("settings.group")}</span>
+        <span className="ml-auto min-w-0 truncate text-mut">{summary || tr("source.noGroupChange")}</span>
+        <Chevron size={15} />
+      </Button>
+      {expanded && (
+        <div className="grid min-w-0 grid-cols-1 gap-2 py-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 wrap-anywhere text-mut">{tr("source.importIntoGroupHint")}</span>
+            <Button type="button" className="shrink-0 min-h-11 text-primary" disabled={disabled || (!value.ids.length && !value.name)}
+              onClick={() => onChange({ ids: [], name: "" })}>{tr("common.clearShort")}</Button>
+          </div>
+          {groups.length > 0 && (
+            <div className="scroll-y max-h-44 overflow-y-auto grid grid-cols-1 gap-1 sm:grid-cols-2" role="group" aria-label={tr("settings.group")}>
+              {groups.map((g) => (
+                <label key={g.id} className="flex min-h-11 min-w-0 items-center gap-2 cursor-pointer rounded-(--r-sm) bg-s3 px-3 py-1.5">
+                  <SourceCheckbox checked={selected.has(g.id)} disabled={disabled} onChange={() => onChange({
+                    ...value, ids: selected.has(g.id) ? value.ids.filter((id) => id !== g.id) : [...value.ids, g.id],
+                  })} />
+                  <span className="min-w-0 wrap-anywhere">{g.name}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          <Input className="w-full min-w-0 min-h-11 rounded-(--r-sm) bg-s3 px-3 text-[14px]" disabled={disabled}
+            value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value })}
+            aria-label={tr("settings.newGroup")} placeholder={tr("source.newGroupOptional")} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 const MANGA_SOURCE_ACTION = isMobile ? "min-h-11 text-[13px] font-medium" : "min-h-[38px] text-[13px] font-medium";
 
 function MangaManageSheet({
@@ -941,7 +1001,7 @@ function MangaManageSheet({
   const [menuSourceId, setMenuSourceId] = useState<string | null>(null);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
-  const [importGroupId, setImportGroupId] = useState("");
+  const [importGroups, setImportGroups] = useState<{ ids: readonly string[]; name: string } | null>(null);
   const [checks, setChecks] = useState<Record<string, { state: "running" | "passed" | "failed"; ms?: number; count?: number; error?: string }>>({});
   const [checkingAll, setCheckingAll] = useState(false);
   const [cookieManagerOpen, setCookieManagerOpen] = useState(false);
@@ -951,6 +1011,31 @@ function MangaManageSheet({
   const fileRef = useRef<HTMLInputElement>(null);
 
   const showImportCard = sources.length === 0 || importExpanded || Boolean(draft.trim()) || Boolean(importErr) || importing;
+  // 照视频源 importSelection：在某分组筛选下导入默认进该分组，可改选/新建。
+  const importSelection = importGroups ?? (groupFilter !== "all" && prefs.groups.some((g) => g.id === groupFilter)
+    ? { ids: [groupFilter], name: "" }
+    : { ids: [] as readonly string[], name: "" });
+  const applyImportGroups = useCallback((base: MangaPrefs, importedIds: string[]): MangaPrefs => {
+    if (!importedIds.length || (!importSelection.ids.length && !importSelection.name.trim())) return base;
+    let groups = base.groups;
+    const ids = [...importSelection.ids];
+    const name = importSelection.name.trim().replace(/\s+/g, " ");
+    if (name) {
+      const existing = groups.find((g) => g.name.normalize("NFKC").toLowerCase() === name.normalize("NFKC").toLowerCase());
+      if (existing) ids.push(existing.id);
+      else {
+        const created = { id: `group-${Date.now().toString(36)}`, name, sourceIds: [] as string[] };
+        groups = [...groups, created];
+        ids.push(created.id);
+      }
+    }
+    return {
+      ...base,
+      groups: groups.map((g) => ids.includes(g.id)
+        ? { ...g, sourceIds: [...new Set([...g.sourceIds, ...importedIds])] }
+        : g),
+    };
+  }, [importSelection]);
   const activeId = sources.find((s) => s.id === prefs.activePluginId)?.id ?? sources[0]?.id ?? "";
 
   const doImport = useCallback(async () => {
@@ -960,18 +1045,14 @@ function MangaManageSheet({
     setImportErr("");
     try {
       const result = await importMangaSources(text);
-      if (importGroupId && result.imported.length > 0) {
-        onPrefs({
-          ...prefs,
-          groups: prefs.groups.map((g) => g.id === importGroupId
-            ? { ...g, sourceIds: [...new Set([...g.sourceIds, ...result.imported.map((src) => src.id)])] }
-            : g),
-        });
-      }
       markEnteredManga();
+      // 分组与订阅记录一次写入：此前两次 onPrefs 用同一旧 prefs 展开，
+      // URL 导入时后一次会覆盖分组分配。
+      let nextPrefs = applyImportGroups(prefs, result.imported.map((src) => src.id));
       if (/^https?:\/\//.test(text)) {
-        onPrefs({ ...prefs, lastImportUrl: text, subscriptionSourceIds: result.imported.map((src) => src.id) });
+        nextPrefs = { ...nextPrefs, lastImportUrl: text, subscriptionSourceIds: result.imported.map((src) => src.id) };
       }
+      if (nextPrefs !== prefs) onPrefs(nextPrefs);
       toast(tr("manga.importedCount", result.imported.length), "ok");
       setDraft("");
       setImportExpanded(false);
@@ -982,7 +1063,7 @@ function MangaManageSheet({
     } finally {
       setImporting(false);
     }
-  }, [draft, embedded, importGroupId, importing, onChanged, onClose, onPrefs, prefs, toast]);
+  }, [applyImportGroups, draft, embedded, importing, onChanged, onClose, onPrefs, prefs, toast]);
 
   const doRemove = useCallback(async (source: MangaSourceInfo) => {
     try {
@@ -1128,21 +1209,21 @@ function MangaManageSheet({
           <div className={`src-import-header ${isMobile ? "is-mobile" : ""}`}>
             <span className="text-[13px] font-semibold text-on">{tr("manga.importSources")}</span>
             <div className={`src-import-actions ${isMobile ? "is-mobile" : ""}`} data-count={isMobile ? 4 : 3}>
-              <Button variant="secondary" onClick={() => { setLanTarget(null); setLanOpen(true); }} className={`${MANGA_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
+              <Button variant="secondary" disabled={importing} onClick={() => { setLanTarget(null); setLanOpen(true); }} className={`${MANGA_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
                 <LanInterconnectIcon size={14} />
                 <span>{tr("lan.quickTransfer")}</span>
               </Button>
               {isMobile && (
-                <Button variant="secondary" onClick={() => setScanOpen(true)} className={`${MANGA_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
+                <Button variant="secondary" disabled={importing} onClick={() => setScanOpen(true)} className={`${MANGA_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
                   <IScan size={14} />
                   <span>{tr("source.scan")}</span>
                 </Button>
               )}
-              <Button variant="secondary" onClick={() => void pasteClipboard()} className={`${MANGA_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
+              <Button variant="secondary" disabled={importing} onClick={() => void pasteClipboard()} className={`${MANGA_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
                 <IClipboard size={14} />
                 <span>{tr("source.paste")}</span>
               </Button>
-              <Button variant="secondary" onClick={() => fileRef.current?.click()} className={`${MANGA_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
+              <Button variant="secondary" disabled={importing} onClick={() => fileRef.current?.click()} className={`${MANGA_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
                 <IFileText size={14} />
                 <span>{tr("source.file")}</span>
               </Button>
@@ -1159,19 +1240,12 @@ function MangaManageSheet({
               />
             </div>
           </div>
-          <p className="manga-field-hint">{tr("manga.importHint")}</p>
-          {prefs.groups.length > 0 && (
-            <SourceSelect
-              label={tr("manga.importGroup")}
-              value={importGroupId}
-              onChange={setImportGroupId}
-              className="w-full"
-              groups={[{ options: [
-                { value: "", label: tr("manga.noGroup") },
-                ...prefs.groups.map((g) => ({ value: g.id, label: g.name })),
-              ] }]}
-            />
-          )}
+          <MangaGroupPicker
+            groups={prefs.groups}
+            value={importSelection}
+            onChange={setImportGroups}
+            disabled={importing}
+          />
           <TextArea
             aria-label={tr("manga.importSources")}
             value={draft}
@@ -1443,9 +1517,6 @@ function MangaManageSheet({
                           <ICheck size={11} strokeWidth={2.4} /> {tr("common.active")}
                         </span>
                       )}
-                      {source.tags.map((tag) => (
-                        <span key={tag} className="src-badge src-badge-group">{tag}</span>
-                      ))}
                       {groupNames.map((g) => (
                         <span key={g.id} className="src-badge src-badge-group max-w-full">
                           <span className="truncate">{g.name}</span>
@@ -1589,7 +1660,7 @@ function MangaManageSheet({
         initialView="scan"
         onClose={() => setScanOpen(false)}
         onLanTarget={(raw) => { setScanOpen(false); setLanTarget(raw); setLanOpen(true); }}
-        onSuccess={() => onChanged()}
+        onSuccess={(importedIds) => { if (importedIds?.length) onPrefs(applyImportGroups(prefs, importedIds)); onChanged(); }}
         onSubscription={() => onChanged()}
       />
     </Suspense>
