@@ -7,6 +7,7 @@ export const SETTING_GROUP_TITLES = {
   content: N_("settings.group.content"),
   sources: N_("nav.sources"),
   mangaSources: N_("manga.sources"),
+  novelSources: N_("novel.sources"),
   lan: N_("lan.title"),
   network: N_("settings.group.network"),
   storage: N_("settings.group.storage"),
@@ -21,6 +22,7 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
   "content",
   "sources",
   "mangaSources",
+  "novelSources",
   "lan",
   "network",
   "storage",
@@ -37,7 +39,7 @@ export type SettingCluster = {
 
 export const SETTING_CLUSTERS: readonly SettingCluster[] = [
   { id: "basics", label: N_("settings.cluster.basics"), groups: ["general", "playback", "content"] },
-  { id: "sourcesNetwork", label: N_("settings.cluster.sourcesNetwork"), groups: ["sources", "mangaSources", "lan", "network"] },
+  { id: "sourcesNetwork", label: N_("settings.cluster.sourcesNetwork"), groups: ["sources", "mangaSources", "novelSources", "lan", "network"] },
   { id: "dataDiagnostics", label: N_("settings.cluster.dataDiagnostics"), groups: ["storage"] },
   { id: "app", label: N_("settings.cluster.app"), groups: ["about"] },
 ];
@@ -120,6 +122,13 @@ const BASE_KEYWORDS: Record<SettingGroup, KeywordSpec> = {
       N_("manga.sources"),
       N_("manga.manageSources"),
       N_("nav.manga"),
+    ],
+  },
+  novelSources: {
+    localized: [
+      N_("novel.sources"),
+      N_("novel.manageSources"),
+      N_("nav.novel"),
     ],
   },
   lan: {

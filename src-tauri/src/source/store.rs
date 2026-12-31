@@ -1122,6 +1122,9 @@ impl SourceStore {
         if pkg.manifest.is_manga() {
             return Err(crate::i18n_err::key("error.sourceIsManga"));
         }
+        if pkg.manifest.is_novel() {
+            return Err(crate::i18n_err::key("error.sourceIsNovel"));
+        }
         let _active_io = self.state.active_io_lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut g = self.state.inner.write().unwrap_or_else(|e| e.into_inner());
         let existing_rec = g.registry.records.get(&id);
@@ -1208,6 +1211,9 @@ impl SourceStore {
             }
             if pkg.manifest.is_manga() {
                 return Err(crate::i18n_err::key("error.sourceIsManga"));
+            }
+            if pkg.manifest.is_novel() {
+                return Err(crate::i18n_err::key("error.sourceIsNovel"));
             }
             let _ = pkg.code_sha256();
             if let Some(ref root_dir) = root {

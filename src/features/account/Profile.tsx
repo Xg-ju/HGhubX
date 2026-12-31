@@ -47,7 +47,7 @@ import { IBook, ICheck, IChevR, IChevronDown, IClock, IHeart, ILayers, ILogout, 
 import { ContinueWatchingRail, type ContinueWatchingItem } from "./ContinueWatchingRail";
 import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
 import { PULL_REFRESHING_HEIGHT, usePullToRefresh } from "./usePullToRefresh";
-import { formatI18nList, tr } from "../../shared/i18n";
+import { formatI18nList, N_, tr } from "../../shared/i18n";
 import { notifySourceChanged } from "../../shared/lib/sourceEvents";
 import { triggerHaptic } from "../../shared/lib/haptics";
 import { getFullscreenElement } from "../../shared/lib/fullscreen";
@@ -60,6 +60,11 @@ import {
 } from "../manga/storage";
 import { listMangaSources, type MangaSourceInfo } from "../manga/api";
 import { MangaSourceManageSheet, MangaSourceSwitcher } from "../manga/Manga";
+import {
+  clearNovelHistory, readNovelFavorites, readNovelHistory, readNovelPrefs, readNovelUpdates, reconcileNovelPrefs, removeNovelFavorite, removeNovelHistoryEntry, writeNovelPrefs,
+} from "../novel/storage";
+import { listNovelSources, type NovelSourceInfo } from "../novel/api";
+import { NovelSourceManageSheet, NovelSourceSwitcher } from "../novel/Novel";
 import { SourceIconBadge } from "../../shared/ui/SourceIconBadge";
 
 const TvQrSyncModal = lazy(() => import("../settings/TvQrSyncModal"));
@@ -86,6 +91,58 @@ type FilterMenuPlacement = {
   side: "bottom" | "top";
   ready: boolean;
 };
+
+/* 漫画/小说条件键静态标记，供 i18n 检查识别。 */
+export const PROFILE_BOOK_KEYS = [
+  N_("manga.bookmarkMangaOnDetail"),
+  N_("manga.continueReadingTitle"),
+  N_("manga.deleteSelectedReadingHistory"),
+  N_("manga.deleteSelectedReadingHistoryItems"),
+  N_("manga.deletedReadingHistoryItems"),
+  N_("manga.emptyResult"),
+  N_("manga.hasUpdate"),
+  N_("manga.localLibrary"),
+  N_("manga.localLibraryHint"),
+  N_("manga.noFavoriteMangaYet"),
+  N_("manga.noReadingHistoryYet"),
+  N_("manga.readMangaWillAppearHere"),
+  N_("manga.readTo"),
+  N_("manga.readingHistory"),
+  N_("manga.readingHistoryCleared"),
+  N_("manga.removeSelectedMangaFromFavorites"),
+  N_("manga.removedMangaFromFavorites"),
+  N_("manga.searchSummary"),
+  N_("manga.signInHint"),
+  N_("manga.sortByRecent"),
+  N_("manga.sortByTitle"),
+  N_("manga.sortFavorites"),
+  N_("manga.switchSourceCurrent"),
+  N_("manga.unfavoriteSelectedManga"),
+  N_("novel.bookmarkMangaOnDetail"),
+  N_("novel.continueReadingTitle"),
+  N_("novel.deleteSelectedReadingHistory"),
+  N_("novel.deleteSelectedReadingHistoryItems"),
+  N_("novel.deletedReadingHistoryItems"),
+  N_("novel.emptyResult"),
+  N_("novel.hasUpdate"),
+  N_("novel.localLibrary"),
+  N_("novel.localLibraryHint"),
+  N_("novel.noFavoriteMangaYet"),
+  N_("novel.noReadingHistoryYet"),
+  N_("novel.readMangaWillAppearHere"),
+  N_("novel.readTo"),
+  N_("novel.readingHistory"),
+  N_("novel.readingHistoryCleared"),
+  N_("novel.removeSelectedMangaFromFavorites"),
+  N_("novel.removedMangaFromFavorites"),
+  N_("novel.searchSummary"),
+  N_("novel.signInHint"),
+  N_("novel.sortByRecent"),
+  N_("novel.sortByTitle"),
+  N_("novel.sortFavorites"),
+  N_("novel.switchSourceCurrent"),
+  N_("novel.unfavoriteSelectedManga"),
+] as const;
 
 /* 切换源、账号或线路时同步重挂载 ProfileContent，重置局部状态与批量动作修订（不变量 #2）。 */
 export default function Profile({ wide, active = true }: { wide: boolean; active?: boolean }) {
@@ -115,12 +172,19 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   const [tab, setTab] = useState<"fav" | "history">("fav");
   const [scanOpen, setScanOpen] = useState(false);
   const scanMounted = useDelayedUnmount(scanOpen);
-  const [favKind, setFavKind] = useState<"video" | "post" | "manga">("video");
-  const [historyKind, setHistoryKind] = useState<"video" | "manga">("video");
+  const [favKind, setFavKind] = useState<"video" | "post" | "manga" | "novel">("video");
+  const [historyKind, setHistoryKind] = useState<"video" | "manga" | "novel">("video");
   /* 漫画收藏/阅读历史并入现成收藏/历史：同入口、类型 pills 分类，
      数据键与旧书架相同，原地生效不迁移。 */
   const [mangaFavs, setMangaFavs] = useState<MangaFavorite[]>(() => readMangaFavorites());
   const [mangaHistory, setMangaHistory] = useState<MangaProgress[]>(() => readMangaHistory());
+  const [novelFavs, setNovelFavs] = useState(() => readNovelFavorites());
+  const [novelHistory, setNovelHistory] = useState(() => readNovelHistory());
+  const [novelSources, setNovelSources] = useState<NovelSourceInfo[]>([]);
+  const [novelPrefs, setNovelPrefs] = useState(() => readNovelPrefs());
+  const [novelSwitchOpen, setNovelSwitchOpen] = useState(false);
+  const [novelManageOpen, setNovelManageOpen] = useState(false);
+  const activeNovelSource = novelSources.find((src) => src.id === novelPrefs.activePluginId) ?? novelSources[0] ?? null;
   /* 我的页接入全部源：右上胶囊随当前类型切换（照搜索页分段逻辑），
      漫画类型时显示当前漫画源，点开切换窄弹窗→管理宽弹窗。 */
   const [mangaSources, setMangaSources] = useState<MangaSourceInfo[]>([]);
@@ -134,6 +198,19 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     setMangaFavs(readMangaFavorites());
     setMangaHistory(readMangaHistory());
     let alive = true;
+    setNovelFavs(readNovelFavorites());
+    setNovelHistory(readNovelHistory());
+    void listNovelSources()
+      .then((list) => {
+        if (alive) {
+          setNovelSources(list);
+          const current = readNovelPrefs();
+          const fixed = reconcileNovelPrefs(current, list.map((src) => src.id));
+          if (fixed) writeNovelPrefs(fixed);
+          setNovelPrefs(fixed ?? current);
+        }
+      })
+      .catch(() => {});
     void listMangaSources()
       .then((list) => {
         if (alive) {
@@ -941,9 +1018,16 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   }, [anyPostsSupported, favKind]);
 
   const showingPosts = anyPostsSupported && tab === "fav" && favKind === "post";
-  const showingMangaFav = tab === "fav" && favKind === "manga";
-  const showingMangaHistory = tab === "history" && historyKind === "manga";
+  const showingNovel = (tab === "fav" && favKind === "novel") || (tab === "history" && historyKind === "novel");
+  const showingMangaFav = tab === "fav" && (favKind === "manga" || favKind === "novel");
+  const showingMangaHistory = tab === "history" && (historyKind === "manga" || historyKind === "novel");
   const showingManga = showingMangaFav || showingMangaHistory;
+  const bookFavs: MangaFavorite[] = showingNovel
+    ? novelFavs.map((fav) => ({ pluginId: fav.pluginId, mangaId: fav.novelId, title: fav.title, cover: fav.cover, addedAt: fav.addedAt }))
+    : mangaFavs;
+  const bookHistory: MangaProgress[] = showingNovel
+    ? novelHistory.map((entry) => ({ pluginId: entry.pluginId, mangaId: entry.novelId, title: entry.title, cover: entry.cover, chapterId: entry.chapterId, chapterTitle: entry.chapterTitle, scrollRatio: entry.scrollRatio, pageIndex: entry.pageIndex, updatedAt: entry.updatedAt }))
+    : mangaHistory;
   showingPostsRef.current = showingPosts;
   const refreshFavorites = tab === "fav" && !showingPosts && !showingMangaFav;
   const selectionMode = managing || selectedMangaKeys.length > 0 || (tab === "fav" ? selectedFavKeys.length > 0 : selectedIds.length > 0);
@@ -2007,8 +2091,8 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   const mangaFilteredKeys = (() => {
     const q = localQuery.trim().toLowerCase();
     return showingMangaFav
-      ? mangaFavs.filter((fav) => !q || fav.title.toLowerCase().includes(q)).map((fav) => `${fav.pluginId}|${fav.mangaId}`)
-      : mangaHistory.filter((entry) => !q || entry.title.toLowerCase().includes(q)).map((entry) => `${entry.pluginId}|${entry.mangaId}`);
+      ? bookFavs.filter((fav) => !q || fav.title.toLowerCase().includes(q)).map((fav) => `${fav.pluginId}|${fav.mangaId}`)
+      : bookHistory.filter((entry) => !q || entry.title.toLowerCase().includes(q)).map((entry) => `${entry.pluginId}|${entry.mangaId}`);
   })();
   const selectedMangaKeySet = new Set(selectedMangaKeys);
   const selectedCount = showingManga ? selectedMangaKeys.length : tab === "fav" ? selectedFavKeys.length : selectedIds.length;
@@ -2036,15 +2120,20 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         for (const key of targets) {
           const sep = key.indexOf("|");
           if (sep < 0) continue;
-          if (tab === "history") removeMangaHistoryEntry(key.slice(0, sep), key.slice(sep + 1));
+          if (showingNovel) {
+            if (tab === "history") removeNovelHistoryEntry(key.slice(0, sep), key.slice(sep + 1));
+            else removeNovelFavorite(key.slice(0, sep), key.slice(sep + 1));
+          } else if (tab === "history") removeMangaHistoryEntry(key.slice(0, sep), key.slice(sep + 1));
           else removeMangaFavorite(key.slice(0, sep), key.slice(sep + 1));
         }
         setMangaFavs(readMangaFavorites());
         setMangaHistory(readMangaHistory());
+        setNovelFavs(readNovelFavorites());
+        setNovelHistory(readNovelHistory());
         setManaging(false);
         setSelectedMangaKeys([]);
         setRemoveOpen(false);
-        toast(tab === "history" ? tr("manga.deletedReadingHistoryItems", targets.length) : tr("manga.removedMangaFromFavorites", targets.length), "info");
+        toast(tab === "history" ? tr(showingNovel ? "novel.deletedReadingHistoryItems" : "manga.deletedReadingHistoryItems", targets.length) : tr(showingNovel ? "novel.removedMangaFromFavorites" : "manga.removedMangaFromFavorites", targets.length), "info");
         return;
       }
       if (tab === "history") {
@@ -2172,7 +2261,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
       aria-label={tr("account.myLibrary")}
       activeIndex={tabIndex}
     >
-      {([["fav", tr("account.favorites")], ["history", showingManga ? tr("manga.readingHistory") : tr("account.watchHistory")]] as const).map(([k, l]) => (
+      {([["fav", tr("account.favorites")], ["history", showingManga ? tr(showingNovel ? "novel.readingHistory" : "manga.readingHistory") : tr("account.watchHistory")]] as const).map(([k, l]) => (
         <Button aria-pressed={tab === k} key={k} onClick={() => { setTab(k); setManaging(false); setSelectedIds([]); setSelectedFavKeys([]); setSelectedMangaKeys([]); setLocalQuery(""); }}>{l}</Button>
       ))}
     </SegmentedControl>
@@ -2181,24 +2270,27 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   /* 类型切换只在右上胶囊弹窗顶部分段（照搜索页分段样式），
      下方收藏/历史分段与卡片照官方原样，不再放视频/漫画小标签。
      分段只显示类型名，不带计数。 */
-  const switchKind = (kind: "video" | "post" | "manga") => {
+  const switchKind = (kind: "video" | "post" | "manga" | "novel") => {
     /* 类型是全局的：收藏/历史两份状态一次同步，切换分段不重置胶囊与类型。 */
     setFavKind(kind);
-    setHistoryKind(kind === "manga" ? "manga" : "video");
+    setHistoryKind(kind === "manga" || kind === "novel" ? kind : "video");
     setFavFilter("all"); setFavSeriesFilter("all");
     setManaging(false); setSelectedIds([]); setSelectedFavKeys([]); setSelectedMangaKeys([]); setLocalQuery("");
-    if (kind === "manga") { setVideoSwitchOpen(false); setMangaSwitchOpen(true); }
-    else { setMangaSwitchOpen(false); setVideoSwitchOpen(true); }
+    if (kind === "manga") { setVideoSwitchOpen(false); setNovelSwitchOpen(false); setMangaSwitchOpen(true); }
+    else if (kind === "novel") { setVideoSwitchOpen(false); setMangaSwitchOpen(false); setNovelSwitchOpen(true); }
+    else { setMangaSwitchOpen(false); setNovelSwitchOpen(false); setVideoSwitchOpen(true); }
   };
-  const kindOptions: { kind: "video" | "post" | "manga"; label: string }[] = tab === "fav"
+  const kindOptions: { kind: "video" | "post" | "manga" | "novel"; label: string }[] = tab === "fav"
     ? [
         { kind: "video", label: tr("common.video") },
         ...(anyPostsSupported ? [{ kind: "post" as const, label: tr("common.posts") }] : []),
         { kind: "manga", label: tr("nav.manga") },
+        { kind: "novel", label: tr("nav.novel") },
       ]
     : [
         { kind: "video", label: tr("common.video") },
         { kind: "manga", label: tr("nav.manga") },
+        { kind: "novel", label: tr("nav.novel") },
       ];
   const currentKind = tab === "fav" ? favKind : historyKind;
   const kindSegment = (
@@ -2221,9 +2313,9 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
 
   const mangaLibraryGrid = showingManga ? (() => {
     const q = localQuery.trim().toLowerCase();
-    const favItems = mangaFavs.filter((fav) => !q || fav.title.toLowerCase().includes(q))
+    const favItems = bookFavs.filter((fav) => !q || fav.title.toLowerCase().includes(q))
       .slice().sort((a, b) => mangaFavSort === "title" ? a.title.localeCompare(b.title) : (b.addedAt ?? 0) - (a.addedAt ?? 0));
-    const historyItems = mangaHistory.filter((entry) => !q || entry.title.toLowerCase().includes(q));
+    const historyItems = bookHistory.filter((entry) => !q || entry.title.toLowerCase().includes(q));
     if (showingMangaFav) {
       return favItems.length > 0 ? (
         <div className={`ios-media-grid manga-library-grid ${wide ? "is-wide" : ""}`}>
@@ -2235,15 +2327,15 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
               cover={fav.cover}
               coverSourceId={fav.pluginId}
               coverRole="post"
-              subtitle={readMangaUpdates()[`${fav.pluginId}|${fav.mangaId}`]?.hasUpdate ? tr("manga.hasUpdate") : undefined}
+              subtitle={(showingNovel ? readNovelUpdates() : readMangaUpdates())[`${fav.pluginId}|${fav.mangaId}`]?.hasUpdate ? tr(showingNovel ? "novel.hasUpdate" : "manga.hasUpdate") : undefined}
               selectionMode={selectionMode} selected={selectedMangaKeySet.has(`${fav.pluginId}|${fav.mangaId}`)}
               onLongPressKey={beginMangaSelectionKey}
-              onOpen={() => { if (selectionMode) { toggleMangaSelectionKey(`${fav.pluginId}|${fav.mangaId}`); return; } push({ kind: "mangaDetail", pluginId: fav.pluginId, mangaId: fav.mangaId, title: fav.title, cover: fav.cover }); }}
+              onOpen={() => { if (selectionMode) { toggleMangaSelectionKey(`${fav.pluginId}|${fav.mangaId}`); return; } push(showingNovel ? { kind: "novelDetail", pluginId: fav.pluginId, novelId: fav.mangaId, title: fav.title, cover: fav.cover } : { kind: "mangaDetail", pluginId: fav.pluginId, mangaId: fav.mangaId, title: fav.title, cover: fav.cover }); }}
             />
           ))}
         </div>
       ) : (
-        <Empty icon={<IStar size={24} />} title={tr("manga.noFavoriteMangaYet")} sub={tr("manga.bookmarkMangaOnDetail")} action={tr("account.explore")} onAction={() => setAppTab("manga")} />
+        <Empty icon={<IStar size={24} />} title={tr(showingNovel ? "novel.noFavoriteMangaYet" : "manga.noFavoriteMangaYet")} sub={tr(showingNovel ? "novel.bookmarkMangaOnDetail" : "manga.bookmarkMangaOnDetail")} action={tr("account.explore")} onAction={() => setAppTab(showingNovel ? "novel" : "manga")} />
       );
     }
     return historyItems.length > 0 ? (
@@ -2256,10 +2348,19 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
             cover={entry.cover}
             coverSourceId={entry.pluginId}
             coverRole="post"
-            subtitle={tr("manga.readTo", entry.chapterTitle)}
+            subtitle={tr(showingNovel ? "novel.readTo" : "manga.readTo", entry.chapterTitle)}
             selectionMode={selectionMode} selected={selectedMangaKeySet.has(`${entry.pluginId}|${entry.mangaId}`)}
             onLongPressKey={beginMangaSelectionKey}
-            onOpen={() => { if (selectionMode) { toggleMangaSelectionKey(`${entry.pluginId}|${entry.mangaId}`); return; } push({
+            onOpen={() => { if (selectionMode) { toggleMangaSelectionKey(`${entry.pluginId}|${entry.mangaId}`); return; } push(showingNovel ? {
+              kind: "novelReader",
+              pluginId: entry.pluginId,
+              novelId: entry.mangaId,
+              novelTitle: entry.title,
+              cover: entry.cover,
+              chapterId: entry.chapterId,
+              chapterTitle: entry.chapterTitle,
+              chapters: [{ id: entry.chapterId, title: entry.chapterTitle }],
+            } : {
               kind: "mangaReader",
               pluginId: entry.pluginId,
               mangaId: entry.mangaId,
@@ -2273,22 +2374,25 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         ))}
       </div>
     ) : (
-      <Empty icon={<IClock size={24} />} title={tr("manga.noReadingHistoryYet")} sub={tr("manga.readMangaWillAppearHere")} action={tr("account.explore")} onAction={() => setAppTab("manga")} />
+      <Empty icon={<IClock size={24} />} title={tr(showingNovel ? "novel.noReadingHistoryYet" : "manga.noReadingHistoryYet")} sub={tr(showingNovel ? "novel.readMangaWillAppearHere" : "manga.readMangaWillAppearHere")} action={tr("account.explore")} onAction={() => setAppTab(showingNovel ? "novel" : "manga")} />
     );
   })() : null;
 
 
   /* 漫画类型下继续阅读：照继续观看卡片样式，数据换漫画历史进度。 */
-  const mangaContinueRail = showingManga && mangaHistory.length > 0 ? (() => {
-    const items = mangaHistory.slice(0, MAX_CONTINUE_WATCHING);
+  const mangaContinueRail = showingManga && bookHistory.length > 0 ? (() => {
+    const items = bookHistory.slice(0, MAX_CONTINUE_WATCHING);
     const renderCard = (entry: MangaProgress, mode: "single" | "rail") => {
       const isSingle = mode === "single";
       return (
         <Button key={`${entry.pluginId}|${entry.mangaId}`} data-card="" data-continue-reading=""
-          onClick={() => push({ kind: "mangaReader", pluginId: entry.pluginId, mangaId: entry.mangaId,
+          onClick={() => push(showingNovel ? { kind: "novelReader", pluginId: entry.pluginId, novelId: entry.mangaId,
+            novelTitle: entry.title, cover: entry.cover, chapterId: entry.chapterId,
+            chapterTitle: entry.chapterTitle, chapters: [{ id: entry.chapterId, title: entry.chapterTitle }] }
+            : { kind: "mangaReader", pluginId: entry.pluginId, mangaId: entry.mangaId,
             mangaTitle: entry.title, cover: entry.cover, chapterId: entry.chapterId,
             chapterTitle: entry.chapterTitle, chapters: [{ id: entry.chapterId, title: entry.chapterTitle }] })}
-          aria-label={`${tr("manga.continueReadingTitle")} ${entry.title} ${tr("manga.readTo", entry.chapterTitle)}`}
+          aria-label={`${tr(showingNovel ? "novel.continueReadingTitle" : "manga.continueReadingTitle")} ${entry.title} ${tr(showingNovel ? "novel.readTo" : "manga.readTo", entry.chapterTitle)}`}
           className={`continue-card ${isSingle ? "is-single" : "is-rail"} pressable a-rise`}>
           <span className="continue-card-thumb">
             {entry.cover ? <Img src={entry.cover} sourceId={entry.pluginId} coverRole="post" alt="" eager />
@@ -2297,14 +2401,14 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
           <span className="continue-card-copy">
             {isSingle ? (<>
               <span className="continue-card-meta-row">
-                <span className="continue-card-tag">{tr("manga.continueReadingTitle")}</span>
+                <span className="continue-card-tag">{tr(showingNovel ? "novel.continueReadingTitle" : "manga.continueReadingTitle")}</span>
                 <span aria-hidden="true" className="continue-card-dot">·</span>
-                <span className="continue-card-progress">{tr("manga.readTo", entry.chapterTitle)}</span>
+                <span className="continue-card-progress">{tr(showingNovel ? "novel.readTo" : "manga.readTo", entry.chapterTitle)}</span>
               </span>
               <span className="continue-card-title is-single">{entry.title}</span>
             </>) : (<>
               <span className="continue-card-title">{entry.title}</span>
-              <span className="continue-card-progress">{tr("manga.readTo", entry.chapterTitle)}</span>
+              <span className="continue-card-progress">{tr(showingNovel ? "novel.readTo" : "manga.readTo", entry.chapterTitle)}</span>
             </>)}
           </span>
           {isSingle && <IChevR aria-hidden="true" size={16} className="continue-card-chev" />}
@@ -2313,12 +2417,12 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     };
     if (items.length === 1) return <div className={`${compactDesktop ? "mt-2.5" : "mt-4"} shrink-0`}>{renderCard(items[0], "single")}</div>;
     return (
-      <section className={`continue-watching-section ${compactDesktop ? "mt-3" : "mt-4"} shrink-0`} aria-label={tr("manga.continueReadingTitle")}>
+      <section className={`continue-watching-section ${compactDesktop ? "mt-3" : "mt-4"} shrink-0`} aria-label={tr(showingNovel ? "novel.continueReadingTitle" : "manga.continueReadingTitle")}>
         <div className="continue-watching-head">
-          <h2 className="continue-watching-title">{tr("manga.continueReadingTitle")}</h2>
+          <h2 className="continue-watching-title">{tr(showingNovel ? "novel.continueReadingTitle" : "manga.continueReadingTitle")}</h2>
           <span className="continue-watching-count">{items.length}</span>
         </div>
-        <HorizontalShelf label={tr("manga.continueReadingTitle")} active={active} itemCount={items.length}
+        <HorizontalShelf label={tr(showingNovel ? "novel.continueReadingTitle" : "manga.continueReadingTitle")} active={active} itemCount={items.length}
           bleed={isMobile} className="continue-watching-shelf" railClassName="continue-watching-rail">
           {items.map((entry) => renderCard(entry, "rail"))}
         </HorizontalShelf>
@@ -2434,19 +2538,19 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   /* 漫画收藏排序：照视频收藏右侧筛选图标位置，菜单照 ios-filter-menu。 */
   const mangaSortButton = (
     <div className="relative shrink-0">
-      <Button data-manga-fav-sort="" aria-label={tr("manga.sortFavorites")} aria-haspopup="menu" aria-expanded={mangaSortMenuOpen}
+      <Button data-manga-fav-sort="" aria-label={tr(showingNovel ? "novel.sortFavorites" : "manga.sortFavorites")} aria-haspopup="menu" aria-expanded={mangaSortMenuOpen}
         aria-pressed={mangaFavSort !== "recent"}
         className={`ios-filter-pill ${mangaFavSort === "recent" ? "is-icon" : "is-labeled"}`}
         onClick={() => setMangaSortMenuOpen((v) => !v)}>
-        {mangaFavSort !== "recent" && <span className="ios-filter-active-label">{tr("manga.sortByTitle")}</span>}
+        {mangaFavSort !== "recent" && <span className="ios-filter-active-label">{tr(showingNovel ? "novel.sortByTitle" : "manga.sortByTitle")}</span>}
         <IFilter size={19} strokeWidth={1.8} />
       </Button>
       {mangaSortMenuOpen && (
-        <div className="ios-filter-menu" role="menu" aria-label={tr("manga.sortFavorites")}
+        <div className="ios-filter-menu" role="menu" aria-label={tr(showingNovel ? "novel.sortFavorites" : "manga.sortFavorites")}
           style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 60 }}>
           <div className="ios-filter-menu-section">
-            <span className="ios-filter-menu-title">{tr("manga.sortFavorites")}</span>
-            {([["recent", tr("manga.sortByRecent")], ["title", tr("manga.sortByTitle")]] as const).map(([key, label]) => (
+            <span className="ios-filter-menu-title">{tr(showingNovel ? "novel.sortFavorites" : "manga.sortFavorites")}</span>
+            {([["recent", tr(showingNovel ? "novel.sortByRecent" : "manga.sortByRecent")], ["title", tr(showingNovel ? "novel.sortByTitle" : "manga.sortByTitle")]] as const).map(([key, label]) => (
               <Button key={key} role="menuitemradio" aria-checked={mangaFavSort === key}
                 onClick={() => { setMangaFavSort(key); setMangaSortMenuOpen(false); }}>
                 <span>{label}</span>
@@ -2481,9 +2585,19 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   );
 
   /* 右上胶囊：随当前类型显示视频/漫画源，点开弹窗顶部分段切类型。 */
-  const sourcePill = showingManga && activeMangaSource ? (
+  const sourcePill = showingNovel && activeNovelSource ? (
     <Button type="button" data-active-source-pill="header"
-      aria-label={tr("manga.switchSourceCurrent", activeMangaSource.name)} title={activeMangaSource.name}
+      aria-label={tr("novel.switchSourceCurrent", activeNovelSource.name)} title={activeNovelSource.name}
+      onClick={() => setNovelSwitchOpen(true)} className="ios-source-pill ios-profile-source-pill pressable">
+      <SourceIconBadge source={{ id: activeNovelSource.id, origins: activeNovelSource.origins }}
+        displayName={activeNovelSource.name} size="xs"
+        fallbackIcon={<ILayers size={14} strokeWidth={1.9} className="shrink-0 text-mut" />} />
+      <span className="truncate">{activeNovelSource.name}</span>
+      <IChevronDown size={13} className="shrink-0 text-mut" />
+    </Button>
+  ) : showingManga && activeMangaSource ? (
+    <Button type="button" data-active-source-pill="header"
+      aria-label={tr(showingNovel ? "novel.switchSourceCurrent" : "manga.switchSourceCurrent", activeMangaSource.name)} title={activeMangaSource.name}
       onClick={() => setMangaSwitchOpen(true)} className="ios-source-pill ios-profile-source-pill pressable">
       <SourceIconBadge source={{ id: activeMangaSource.id, origins: activeMangaSource.origins }}
         displayName={activeMangaSource.name} size="xs"
@@ -2644,7 +2758,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
               <Avatar size={isMobile ? 52 : 42} icon={<IUser size={isMobile ? 24 : 20} />} hue={220} ring />
               <div className="flex-1 min-w-0">
                 <div className="text-[15.5px] font-bold text-on truncate">{tr("account.notSignedIn")}</div>
-                <div className="text-[12px] text-mut truncate">{showingManga ? tr("manga.signInHint") : tr("account.signInToViewAccountFavorites")}</div>
+                <div className="text-[12px] text-mut truncate">{showingManga ? tr(showingNovel ? "novel.signInHint" : "manga.signInHint") : tr("account.signInToViewAccountFavorites")}</div>
               </div>
               <span className="inline-flex items-center justify-center gap-0.5 rounded-full bg-primary text-on-primary text-[12.5px] font-semibold shrink-0 min-h-9 h-9 pl-3.5 pr-2.5">{tr("account.signIn2")}<IChevR size={14} />
               </span>
@@ -2653,8 +2767,8 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
             <Surface className="ios-account-card shrink-0 w-full text-left flex items-center gap-3.5 !py-3.5 !px-4 a-rise">
               <Avatar size={isMobile ? 52 : 42} icon={<IUser size={isMobile ? 24 : 20} />} hue={220} ring />
               <div className="flex-1 min-w-0">
-                <div className="text-[15.5px] font-bold text-on truncate">{showingManga ? tr("manga.localLibrary") : tr("account.localLibrary")}</div>
-                <div className="text-[12px] text-mut truncate">{showingManga ? tr("manga.localLibraryHint") : tr("account.currentSourceSupportsLocalFavoritesAnd")}</div>
+                <div className="text-[15.5px] font-bold text-on truncate">{showingManga ? tr(showingNovel ? "novel.localLibrary" : "manga.localLibrary") : tr("account.localLibrary")}</div>
+                <div className="text-[12px] text-mut truncate">{showingManga ? tr(showingNovel ? "novel.localLibraryHint" : "manga.localLibraryHint") : tr("account.currentSourceSupportsLocalFavoritesAnd")}</div>
               </div>
             </Surface>
           )
@@ -2723,7 +2837,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
             {segmentedTabs}
             {favSourceSelect}
             <div className="ml-auto flex flex-wrap items-center gap-2">
-              {((tab === "fav" && !favoriteStateUnknown && (hasActiveFavItems || (showingMangaFav && mangaFavs.length > 0))) || (tab === "history" && (history.length > 0 || (showingMangaHistory && mangaHistory.length > 0)))) && (
+              {((tab === "fav" && !favoriteStateUnknown && (hasActiveFavItems || (showingMangaFav && bookFavs.length > 0))) || (tab === "history" && (history.length > 0 || (showingMangaHistory && bookHistory.length > 0)))) && (
                 <LocalSearchInput
                   ref={localSearchRef}
                   value={localQuery}
@@ -2740,13 +2854,13 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
                   {showFavKindBar && filterControl}
                   {desktopRefreshButton}
                   {showingMangaFav && mangaFavs.length > 0 && mangaSortButton}
-                  {showFavKindBar && (hasActiveFavItems || (showingMangaFav && mangaFavs.length > 0)) && manageButton}
+                  {showFavKindBar && (hasActiveFavItems || (showingMangaFav && bookFavs.length > 0)) && manageButton}
                 </>
               )}
               {tab === "history" && showingMangaHistory && mangaHistory.length > 0 && (
-                <div className="flex items-center gap-1.5 shrink-0" role="toolbar" aria-label={tr("manga.readingHistory")}>
+                <div className="flex items-center gap-1.5 shrink-0" role="toolbar" aria-label={tr(showingNovel ? "novel.readingHistory" : "manga.readingHistory")}>
                   {manageButton}
-                  <Button className="ios-filter-pill is-toolbar-action shrink-0" onClick={() => { clearMangaHistory(); setMangaHistory([]); toast(tr("manga.readingHistoryCleared"), "info"); }}>
+                  <Button className="ios-filter-pill is-toolbar-action shrink-0" onClick={() => { if (showingNovel) { clearNovelHistory(); setNovelHistory([]); } else { clearMangaHistory(); setMangaHistory([]); } toast(tr(showingNovel ? "novel.readingHistoryCleared" : "manga.readingHistoryCleared"), "info"); }}>
                     {tr("common.clear")}
                   </Button>
                 </div>
@@ -2806,7 +2920,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
               </div>
             )}
             {tab === "history" && showingMangaHistory && mangaHistory.length > 0 && (
-              <div className="mt-2.5 shrink-0 flex flex-wrap items-center gap-2" role="toolbar" aria-label={tr("manga.readingHistory")}>
+              <div className="mt-2.5 shrink-0 flex flex-wrap items-center gap-2" role="toolbar" aria-label={tr(showingNovel ? "novel.readingHistory" : "manga.readingHistory")}>
                 <LocalSearchInput
                   ref={localSearchRef}
                   value={localQuery}
@@ -2819,7 +2933,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
                 />
                 <div className="flex items-center gap-1.5 shrink-0">
                   {manageButton}
-                  <Button className="ios-filter-pill is-toolbar-action shrink-0" onClick={() => { clearMangaHistory(); setMangaHistory([]); toast(tr("manga.readingHistoryCleared"), "info"); }}>
+                  <Button className="ios-filter-pill is-toolbar-action shrink-0" onClick={() => { if (showingNovel) { clearNovelHistory(); setNovelHistory([]); } else { clearMangaHistory(); setMangaHistory([]); } toast(tr(showingNovel ? "novel.readingHistoryCleared" : "manga.readingHistoryCleared"), "info"); }}>
                     {tr("common.clear")}
                   </Button>
                 </div>
@@ -3076,12 +3190,12 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
       <ConfirmDialog
         open={removeOpen}
         onClose={() => { if (!removalPending.current) setRemoveOpen(false); }}
-        title={showingManga ? (tab === "history" ? tr("manga.deleteSelectedReadingHistory") : tr("manga.unfavoriteSelectedManga")) : tab === "history" ? tr("account.deleteSelectedWatchHistory") : tr("account.unfavoriteSelectedItems")}
+        title={showingManga ? (tab === "history" ? tr(showingNovel ? "novel.deleteSelectedReadingHistory" : "manga.deleteSelectedReadingHistory") : tr(showingNovel ? "novel.unfavoriteSelectedManga" : "manga.unfavoriteSelectedManga")) : tab === "history" ? tr("account.deleteSelectedWatchHistory") : tr("account.unfavoriteSelectedItems")}
         label={tr("account.batchRemove")}
         body={
           <p className="text-[14px] text-mut">
             {showingManga
-              ? (tab === "history" ? tr("manga.deleteSelectedReadingHistoryItems", selectedCount) : tr("manga.removeSelectedMangaFromFavorites", selectedCount))
+              ? (tab === "history" ? tr(showingNovel ? "novel.deleteSelectedReadingHistoryItems" : "manga.deleteSelectedReadingHistoryItems", selectedCount) : tr(showingNovel ? "novel.removeSelectedMangaFromFavorites" : "manga.removeSelectedMangaFromFavorites", selectedCount))
               : tab === "history"
                 ? tr("account.deleteSelectedWatchHistoryItems", selectedCount)
                 : tr("account.removeSelectedItemsFromFavoritesWatch", selectedCount)}
@@ -3191,6 +3305,24 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
       )}
       {mangaManageOpen && (
         <MangaSourceManageSheet open={mangaManageOpen} onClose={() => setMangaManageOpen(false)} />
+      )}
+      <NovelSourceSwitcher
+        headerExtra={kindSegment}
+        open={novelSwitchOpen}
+        onClose={() => setNovelSwitchOpen(false)}
+        sources={novelSources}
+        activeId={activeNovelSource?.id ?? ""}
+        recentIds={novelPrefs.recentPluginIds}
+        userGroups={novelPrefs.groups}
+        onSelect={(source) => {
+          const next = { ...novelPrefs, activePluginId: source.id,
+            recentPluginIds: [source.id, ...novelPrefs.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8) };
+          setNovelPrefs(next); writeNovelPrefs(next); setNovelSwitchOpen(false);
+        }}
+        onManage={() => { setNovelSwitchOpen(false); setNovelManageOpen(true); }}
+      />
+      {novelManageOpen && (
+        <NovelSourceManageSheet open={novelManageOpen} onClose={() => setNovelManageOpen(false)} />
       )}
       {isMobile && scanMounted && (
         <Suspense fallback={null}>

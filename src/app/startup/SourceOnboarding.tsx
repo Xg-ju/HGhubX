@@ -30,11 +30,13 @@ export default function SourceOnboarding({
   onChanged,
   onOpenSettings,
   onEnterManga,
+  onEnterNovel,
 }: {
   state: SourceStateSnapshot;
   onChanged: () => void;
   onOpenSettings: () => void;
   onEnterManga?: () => void;
+  onEnterNovel?: () => void;
 }) {
   const toast = useToast();
   const sourceOrganization = useSourceOrganization();
@@ -353,6 +355,22 @@ export default function SourceOnboarding({
                 className={isMobile ? "shrink-0 min-h-11 px-3.5 py-2 rounded-(--r-ctl) bg-s3 text-[12.5px] font-medium text-on pressable disabled:opacity-50" : "shrink-0 h-8 min-h-0 px-3.5 rounded-(--r-ctl) bg-s3 text-[12px] font-medium text-on pressable disabled:opacity-50"}
               >
                 {tr("manga.enterManga")}
+              </Button>
+            </Surface>
+          )}
+
+          {onEnterNovel && (
+            <Surface className="rounded-(--r-lg) bg-s2 border border-[var(--ios-edge)] p-3.5 flex items-center justify-between gap-3">
+              <div className="min-w-0 flex items-center gap-2.5">
+                <IBook size={19} />
+                <div className="text-[13.5px] font-semibold text-on">{tr("nav.novel")}</div>
+              </div>
+              <Button
+                disabled={busy}
+                onClick={onEnterNovel}
+                className={isMobile ? "shrink-0 min-h-11 px-3.5 py-2 rounded-(--r-ctl) bg-s3 text-[12.5px] font-medium text-on pressable disabled:opacity-50" : "shrink-0 h-8 min-h-0 px-3.5 rounded-(--r-ctl) bg-s3 text-[12px] font-medium text-on pressable disabled:opacity-50"}
+              >
+                {tr("novel.enterNovel")}
               </Button>
             </Surface>
           )}

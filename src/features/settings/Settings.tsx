@@ -50,6 +50,7 @@ const LinePicker = lazy(() => import("./LinePicker"));
 const ProxySettings = lazy(() => import("./ProxySettings"));
 const SourceManager = lazy(() => import("./SourceManager"));
 const MangaSourceManageSheet = lazy(() => import("../manga/Manga").then((m) => ({ default: m.MangaSourceManageSheet })));
+const NovelSourceManageSheet = lazy(() => import("../novel/Novel").then((m) => ({ default: m.NovelSourceManageSheet })));
 const SiteCookieManagerModal = lazy(() => import("./SiteCookieManagerModal"));
 const LanInterconnect = lazy(() => import("./LanInterconnect"));
 import { EngineChoice } from "../playback/native/EngineChoice";
@@ -199,6 +200,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
     ...(capabilities.search ? [["search", tr("common.search")] as const] : []),
     ...(canCategory ? [["category", tr("nav.video")] as const] : []),
     ["manga", tr("nav.manga")] as const,
+    ["novel", tr("nav.novel")] as const,
     ["profile", tr("nav.profile")] as const,
   ]);
   const [about, setAbout] = useState(false);
@@ -221,6 +223,18 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
       .catch(() => setMangaSourceHint(""));
   }, []);
   useEffect(() => { refreshMangaSourceCount(); }, [refreshMangaSourceCount]);
+  const [novelSourceOpen, setNovelSourceOpen] = useState(false);
+  const [novelSourceHint, setNovelSourceHint] = useState("");
+  const refreshNovelSourceCount = useCallback(() => {
+    Promise.all([import("../novel/api"), import("../novel/storage")])
+      .then(([api, storage]) => api.listNovelSources().then((list) => {
+        const prefs = storage.readNovelPrefs();
+        const current = list.find((src) => src.id === prefs.activePluginId) ?? list[0];
+        setNovelSourceHint(current ? `${current.name} v${current.version}` : "");
+      }))
+      .catch(() => setNovelSourceHint(""));
+  }, []);
+  useEffect(() => { refreshNovelSourceCount(); }, [refreshNovelSourceCount]);
   const [lanOpen, setLanOpen] = useState(false);
   const [sourcesGroupVisited, setSourcesGroupVisited] = useState(false);
   const [lanGroupVisited, setLanGroupVisited] = useState(false);
@@ -464,6 +478,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
     : tr("settings.favoritesWatchHistoryItems", favs.length, history.length);
   const sourceSummary = sourceHint || tr("common.notSet");
   const mangaSourceSummary = mangaSourceHint || tr("common.notSet");
+  const novelSourceSummary = novelSourceHint || tr("common.notSet");
   const lanSummary = pairedCount > 0 ? tr("settings.paired", pairedCount) : undefined;
   const networkSummary = strictSecurityReady
     ? (strictSecurity ? tr("settings.strictSecurityMode") : tr("settings.compatibilityMode"))
@@ -491,6 +506,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
         content: contentSummary,
         sources: sourceSummary,
         mangaSources: mangaSourceSummary,
+        novelSources: novelSourceSummary,
         lan: lanSummary,
         network: networkSummary,
         storage: `${storageSummary} ${diagSummary}`,
@@ -499,7 +515,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
     ),
     [
       normalizedSearch, locale, capabilities.lines, hasPictureEnhance, hasAmbientGlow, hasBalanceVolume, hasAutoPip,
-      generalSummary, playbackSummary, contentSummary, sourceSummary, mangaSourceSummary, lanSummary, networkSummary, storageSummary, diagSummary, aboutSummary,
+      generalSummary, playbackSummary, contentSummary, sourceSummary, mangaSourceSummary, novelSourceSummary, lanSummary, networkSummary, storageSummary, diagSummary, aboutSummary,
     ],
   );
   const visibleGroupSet = useMemo(() => new Set(visibleGroups), [visibleGroups]);
@@ -559,6 +575,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
     content: <IFilter size={16} />,
     sources: <ILayers size={16} />,
     mangaSources: <IBook size={16} />,
+    novelSources: <IFileText size={16} />,
     lan: <LanInterconnectIcon size={16} />,
     network: <ILink size={16} />,
     storage: <IBroom size={16} />,
@@ -969,6 +986,21 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
               <div className="flex-1 min-w-0">
                 <div className="text-[14px] text-on">{tr("manga.sources")}</div>
                 <div className="text-[12px] text-mut truncate">{mangaSourceSummary}</div>
+              </div>
+              <IChevR size={15} className="text-mut" />
+            </Button>
+          )), clustered);
+      case "novelSources":
+        return section("novelSources", novelSourceSummary, () => (wideDesktop ? (
+            <Suspense fallback={<div className="flex justify-center py-8"><Loader className="w-6 h-6" /></div>}>
+              <NovelSourceManageSheet embedded open={false} onClose={() => {}} />
+            </Suspense>
+          ) : (
+            <Button onClick={() => setNovelSourceOpen(true)} className="ios-settings-row text-left pressable">
+              <span className="ios-setting-icon"><IFileText size={16} /></span>
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] text-on">{tr("novel.sources")}</div>
+                <div className="text-[12px] text-mut truncate">{novelSourceSummary}</div>
               </div>
               <IChevR size={15} className="text-mut" />
             </Button>
@@ -1387,6 +1419,14 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
           <MangaSourceManageSheet
             open={mangaSourceOpen}
             onClose={() => { setMangaSourceOpen(false); refreshMangaSourceCount(); }}
+          />
+        </Suspense>
+      )}
+      {novelSourceOpen && (
+        <Suspense fallback={null}>
+          <NovelSourceManageSheet
+            open={novelSourceOpen}
+            onClose={() => { setNovelSourceOpen(false); refreshNovelSourceCount(); }}
           />
         </Suspense>
       )}

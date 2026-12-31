@@ -55,7 +55,7 @@ import { DuoSeatedDeckContext, HomeNavIdleContext, type HomeNavIdle } from "../f
 import { Empty, ToastHost } from "../shared/ui/ui";
 import ErrorBoundary from "../shared/ui/ErrorBoundary";
 import { tracePlayback } from "../shared/diagnostics/playbackDiagnostics";
-import { IBack, IBook, IBookF, IClose, IGrid, IGridF, IHome, IHomeF, ISearch, ISearchF, IUser, IUserF } from "../shared/ui/icons";
+import { IBack, IBook, IBookF, IFileText, IClose, IGrid, IGridF, IHome, IHomeF, ISearch, ISearchF, IUser, IUserF } from "../shared/ui/icons";
 import {
   blurMobileSearchDockInput,
   changeMobileSearchDock,
@@ -101,6 +101,10 @@ const loadManga = () => import("../features/manga/Manga");
 const LazyManga = lazy(loadManga);
 const MangaDetailPage = lazy(() => loadManga().then(module => ({ default: module.MangaDetailPage })));
 const MangaReaderPage = lazy(() => loadManga().then(module => ({ default: module.MangaReaderPage })));
+const loadNovel = () => import("../features/novel/Novel");
+const LazyNovel = lazy(loadNovel);
+const NovelDetailPage = lazy(() => loadNovel().then(module => ({ default: module.NovelDetailPage })));
+const NovelReaderPage = lazy(() => loadNovel().then(module => ({ default: module.NovelReaderPage })));
 const LazySettingsPage = lazy(loadSettings);
 const IptvPage = lazy(() => import("../features/iptv/Iptv"));
 
@@ -214,6 +218,7 @@ function useAvailableTabs(): readonly Tab[] {
     if (canSearch) tabs.push("search");
     if (canCategory) tabs.push("category");
     tabs.push("manga");
+    tabs.push("novel");
     tabs.push("profile");
     return tabs;
   }, [canHome, canSearch, canCategory]);
@@ -284,6 +289,7 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", retur
     { key: "search", label: tr("common.search"), Icon: ISearch, Active: ISearchF },
     { key: "category", label: tr("nav.video"), Icon: IGrid, Active: IGridF },
     { key: "manga", label: tr("nav.manga"), Icon: IBook, Active: IBookF },
+    { key: "novel", label: tr("nav.novel"), Icon: IFileText, Active: IFileText },
     { key: "profile", label: tr("nav.profile"), Icon: IUser, Active: IUserF },
   ] as const;
   const duoVertical = duoEdge === "right" || duoEdge === "left";
@@ -1152,6 +1158,8 @@ function StackPageContent({ page, onBack, wide, top, bottomInset, overlayOpen, i
   if (page.kind === "iptv") return <IptvPage wide={wide} />;
   if (page.kind === "mangaDetail") return <MangaDetailPage pluginId={page.pluginId} mangaId={page.mangaId} title={page.title} cover={page.cover} onBack={onBack} wide={wide} />;
   if (page.kind === "mangaReader") return <MangaReaderPage pluginId={page.pluginId} mangaId={page.mangaId} mangaTitle={page.mangaTitle} cover={page.cover} chapterId={page.chapterId} chapterTitle={page.chapterTitle} chapters={page.chapters} onBack={onBack} wide={wide} />;
+  if (page.kind === "novelDetail") return <NovelDetailPage pluginId={page.pluginId} novelId={page.novelId} title={page.title} cover={page.cover} onBack={onBack} wide={wide} />;
+  if (page.kind === "novelReader") return <NovelReaderPage pluginId={page.pluginId} novelId={page.novelId} novelTitle={page.novelTitle} cover={page.cover} chapterId={page.chapterId} chapterTitle={page.chapterTitle} chapters={page.chapters} onBack={onBack} wide={wide} />;
   return null;
 }
 
@@ -1466,6 +1474,19 @@ const MangaTabPane = memo(function MangaTabPane({ active, wide, onHome }: {
   );
 });
 
+const NovelTabPane = memo(function NovelTabPane({ active, wide, onHome }: {
+  active: boolean;
+  wide: boolean;
+  locale: string;
+  onHome?: () => void;
+}) {
+  return (
+    <ErrorBoundary name="tab:novel" edition="standard" onHome={onHome}>
+      <Suspense fallback={<PageLoading />}><LazyNovel active={active} wide={wide} /></Suspense>
+    </ErrorBoundary>
+  );
+});
+
 /* ============ 应用主体 ============ */
 const MainTabs = memo(function MainTabs({ wide, pageActive, covered, bottomInset, swipe }: {
   wide: boolean;
@@ -1740,7 +1761,7 @@ const MainTabs = memo(function MainTabs({ wide, pageActive, covered, bottomInset
 
   useEffect(() => {
     const cleanups: (() => void)[] = [];
-    for (const key of ["search", "category", "manga", "profile"] as const) {
+    for (const key of ["search", "category", "manga", "novel", "profile"] as const) {
       const pane = localPaneElsRef.current[key];
       if (!pane) continue;
       const onScroll = (e: Event) => {
@@ -1787,7 +1808,7 @@ const MainTabs = memo(function MainTabs({ wide, pageActive, covered, bottomInset
       }
       prewarmTimersRef.current.clear();
     }
-    for (const key of ["home", "search", "category", "manga", "profile"] as const) {
+    for (const key of ["home", "search", "category", "manga", "novel", "profile"] as const) {
       const el = panes[key];
       if (!el) continue;
       const shouldBeInert = covered || (tab !== key && !warmTabsRef.current.has(key) && !inSwipe.includes(key));
@@ -1875,6 +1896,7 @@ const MainTabs = memo(function MainTabs({ wide, pageActive, covered, bottomInset
     search: (node) => { localPaneElsRef.current.search = node; if (swipeRef.current) swipeRef.current.panesRef.current.search = node; },
     category: (node) => { localPaneElsRef.current.category = node; if (swipeRef.current) swipeRef.current.panesRef.current.category = node; },
     manga: (node) => { localPaneElsRef.current.manga = node; if (swipeRef.current) swipeRef.current.panesRef.current.manga = node; },
+    novel: (node) => { localPaneElsRef.current.novel = node; if (swipeRef.current) swipeRef.current.panesRef.current.novel = node; },
     profile: (node) => { localPaneElsRef.current.profile = node; if (swipeRef.current) swipeRef.current.panesRef.current.profile = node; },
   }), []);
 
@@ -1920,6 +1942,7 @@ const MainTabs = memo(function MainTabs({ wide, pageActive, covered, bottomInset
       <div ref={paneRefs.search} data-tab-pane="search" data-visited={visited.has("search") ? "true" : undefined} data-tab-enter={paneEnterAttr("search")} data-tab-exit={paneExitAttr("search")} onAnimationEnd={(e) => handlePaneAnimationEnd("search", e)} className={`${paneClass("search")} duo-page-safe-pad`} inert={covered || (tab !== "search" && !isWarmPane("search"))} aria-hidden={!pageActive || tab !== "search"}>{mounted("search") && <SearchTabPane sourceScope={sourceScope} active={pageActive && tab === "search" && !swiping} wide={wide} locale={locale} onHome={defaultTab !== "search" ? goDefaultTab : undefined} />}</div>
       <div ref={paneRefs.category} data-tab-pane="category" data-visited={visited.has("category") ? "true" : undefined} data-tab-enter={paneEnterAttr("category")} data-tab-exit={paneExitAttr("category")} onAnimationEnd={(e) => handlePaneAnimationEnd("category", e)} className={`${paneClass("category")} duo-page-safe-pad`} inert={covered || (tab !== "category" && !isWarmPane("category"))} aria-hidden={!pageActive || tab !== "category"}>{mounted("category") && <CategoryTabPane sourceScope={sourceScope} active={pageActive && tab === "category" && !swiping} wide={wide} locale={locale} onHome={defaultTab !== "category" ? goDefaultTab : undefined} />}</div>
       <div ref={paneRefs.manga} data-tab-pane="manga" data-visited={visited.has("manga") ? "true" : undefined} data-tab-enter={paneEnterAttr("manga")} data-tab-exit={paneExitAttr("manga")} onAnimationEnd={(e) => handlePaneAnimationEnd("manga", e)} className={`${paneClass("manga")} duo-page-safe-pad`} inert={covered || (tab !== "manga" && !isWarmPane("manga"))} aria-hidden={!pageActive || tab !== "manga"}>{mounted("manga") && <MangaTabPane active={pageActive && tab === "manga" && !swiping} wide={wide} locale={locale} onHome={defaultTab !== "manga" ? goDefaultTab : undefined} />}</div>
+      <div ref={paneRefs.novel} data-tab-pane="novel" data-visited={visited.has("novel") ? "true" : undefined} data-tab-enter={paneEnterAttr("novel")} data-tab-exit={paneExitAttr("novel")} onAnimationEnd={(e) => handlePaneAnimationEnd("novel", e)} className={`${paneClass("novel")} duo-page-safe-pad`} inert={covered || (tab !== "novel" && !isWarmPane("novel"))} aria-hidden={!pageActive || tab !== "novel"}>{mounted("novel") && <NovelTabPane active={pageActive && tab === "novel" && !swiping} wide={wide} locale={locale} onHome={defaultTab !== "novel" ? goDefaultTab : undefined} />}</div>
       <div ref={paneRefs.profile} data-tab-pane="profile" data-visited={visited.has("profile") ? "true" : undefined} data-tab-enter={paneEnterAttr("profile")} data-tab-exit={paneExitAttr("profile")} onAnimationEnd={(e) => handlePaneAnimationEnd("profile", e)} className={`${paneClass("profile")} duo-page-safe-pad`} inert={covered || (tab !== "profile" && !isWarmPane("profile"))} aria-hidden={!pageActive || tab !== "profile"}>{mounted("profile") && <ProfileTabPane sourceScope={sourceScope} active={pageActive && tab === "profile" && !swiping} wide={wide} locale={locale} onHome={defaultTab !== "profile" ? goDefaultTab : undefined} />}</div>
     </LayerBox>
   );

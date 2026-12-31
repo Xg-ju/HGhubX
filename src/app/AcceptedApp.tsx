@@ -17,6 +17,7 @@ import { ToastHost } from "../shared/ui/ui";
 import ErrorBoundary from "../shared/ui/ErrorBoundary";
 import { initAutoLine, setAutoLineSupported } from "../shared/network/autoLine";
 import { hasEnteredManga, markEnteredManga } from "../features/manga/storage";
+import { hasEnteredNovel, markEnteredNovel } from "../features/novel/storage";
 import { probeNativeCapabilities } from "../features/playback/native/engine";
 
 const DesktopWindowBar = lazy(() => import("./shell/DesktopWindowBar").then((module) => ({ default: module.DesktopWindowBar })));
@@ -127,6 +128,7 @@ function PreSourceShell({
   refreshSourceState,
   hasPendingImport,
   onEnterManga,
+  onEnterNovel,
 }: {
   sourceState: SourceStateSnapshot;
   readyForApp: boolean;
@@ -135,6 +137,7 @@ function PreSourceShell({
   refreshSourceState: () => void;
   hasPendingImport: boolean;
   onEnterManga: () => void;
+  onEnterNovel: () => void;
 }) {
   const [wide, setWide] = useState(() => window.innerWidth >= 600);
   const updateDialogOpen = useAppUpdateDialog() !== null;
@@ -208,6 +211,7 @@ function PreSourceShell({
                   onChanged={refreshSourceState}
                   onOpenSettings={() => setSettingsOpen(true)}
                   onEnterManga={onEnterManga}
+                  onEnterNovel={onEnterNovel}
                 />
               </Suspense>
             </div>
@@ -245,6 +249,11 @@ function SourceGate() {
     markEnteredManga();
     setMangaEntered(true);
   }, []);
+  const [novelEntered, setNovelEntered] = useState(() => hasEnteredNovel());
+  const enterNovel = useCallback(() => {
+    markEnteredNovel();
+    setNovelEntered(true);
+  }, []);
   const [pendingDeepLink, clearPendingDeepLink] = usePendingDeepLink();
   const [pendingSourceFile, clearPendingSourceFile] = usePendingSourceFile();
 
@@ -257,6 +266,7 @@ function SourceGate() {
   const readyForApp =
     sourceState === "unsupported" ||
     mangaEntered ||
+    novelEntered ||
     (sourceState !== null && Boolean(sourceState.activeSourceId));
   const showPreSource = sourceState !== null && sourceState !== "unsupported" && (!readyForApp || settingsOpen);
 
@@ -283,6 +293,7 @@ function SourceGate() {
           refreshSourceState={refreshSourceState}
           hasPendingImport={Boolean(pendingDeepLink || pendingSourceFile)}
           onEnterManga={enterManga}
+          onEnterNovel={enterNovel}
         />
       ) : (
         <ErrorBoundary name="app-shell" edition="standard">

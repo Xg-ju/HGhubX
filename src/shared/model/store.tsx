@@ -49,10 +49,10 @@ export { getHistorySnapshot, useHistory };
 export type Platform = "android" | "ios" | "windows" | "macos" | "linux" | "harmony";
 export type Theme = "dark" | "light";
 export type ThemePreference = Theme | "system";
-export type Tab = "home" | "search" | "category" | "manga" | "profile";
+export type Tab = "home" | "search" | "category" | "manga" | "novel" | "profile";
 export type RailBucket = "ranks" | "settings";
 export type NavBucket = Tab | RailBucket;
-export const NAV_BUCKETS: readonly NavBucket[] = ["home", "search", "category", "manga", "profile", "ranks", "settings"];
+export const NAV_BUCKETS: readonly NavBucket[] = ["home", "search", "category", "manga", "novel", "profile", "ranks", "settings"];
 
 function limitNavStack(bucket: NavBucket, pages: Page[]): Page[] {
   if (pages.length <= 8) return pages;
@@ -63,7 +63,7 @@ function limitNavStack(bucket: NavBucket, pages: Page[]): Page[] {
 }
 
 function createEmptyNavStacks(): Record<NavBucket, Page[]> {
-  return { home: [], search: [], category: [], manga: [], profile: [], ranks: [], settings: [] };
+  return { home: [], search: [], category: [], manga: [], novel: [], profile: [], ranks: [], settings: [] };
 }
 
 /** 播放页上下文：ids 是来源列表，index 是当前条目。 */
@@ -96,7 +96,9 @@ export type Page =
   | { kind: "user"; key: string; id: number; name?: string }
   | { kind: "iptv"; key: string }
   | { kind: "mangaDetail"; key: string; pluginId: string; mangaId: string; title: string; cover?: string }
-  | { kind: "mangaReader"; key: string; pluginId: string; mangaId: string; mangaTitle: string; cover?: string; chapterId: string; chapterTitle: string; chapters: { id: string; title: string }[] };
+  | { kind: "mangaReader"; key: string; pluginId: string; mangaId: string; mangaTitle: string; cover?: string; chapterId: string; chapterTitle: string; chapters: { id: string; title: string }[] }
+  | { kind: "novelDetail"; key: string; pluginId: string; novelId: string; title: string; cover?: string }
+  | { kind: "novelReader"; key: string; pluginId: string; novelId: string; novelTitle: string; cover?: string; chapterId: string; chapterTitle: string; chapters: { id: string; title: string }[] };
 
 export type PageInput =
   | { kind: "feed"; videoIds: number[]; index: number; title: string; source?: string; feedKind?: "video" | "post"; startEp?: number; startTime?: number }
@@ -114,7 +116,9 @@ export type PageInput =
   | { kind: "user"; id: number; name?: string }
   | { kind: "iptv" }
   | { kind: "mangaDetail"; pluginId: string; mangaId: string; title: string; cover?: string }
-  | { kind: "mangaReader"; pluginId: string; mangaId: string; mangaTitle: string; cover?: string; chapterId: string; chapterTitle: string; chapters: { id: string; title: string }[] };
+  | { kind: "mangaReader"; pluginId: string; mangaId: string; mangaTitle: string; cover?: string; chapterId: string; chapterTitle: string; chapters: { id: string; title: string }[] }
+  | { kind: "novelDetail"; pluginId: string; novelId: string; title: string; cover?: string }
+  | { kind: "novelReader"; pluginId: string; novelId: string; novelTitle: string; cover?: string; chapterId: string; chapterTitle: string; chapters: { id: string; title: string }[] };
 
 /** Player picture-enhancement mode. CAS only sharpens; detail is the FSRCNNX 2x path. */
 export type EnhanceMode = "off" | "fsr" | "cas" | "detail";
@@ -319,7 +323,7 @@ function loadPersistWithMeta(): LoadedPersist {
       }
     } catch { /* ignore */ }
     const fsIdleSecs = [0, 3, 5, 10].includes(p.fsIdleSecs) ? p.fsIdleSecs : DEFAULTS.fsIdleSecs;
-    const startupTab: Tab = (["home", "search", "category", "manga", "profile"] as Tab[]).includes(p.startupTab) ? p.startupTab : "home";
+    const startupTab: Tab = (["home", "search", "category", "manga", "novel", "profile"] as Tab[]).includes(p.startupTab) ? p.startupTab : "home";
     const ambientGlow = p.ambientGlow === true;
     const balanceVolume = p.balanceVolume === true;
     const enhanceMode = normalizeEnhanceMode(p.enhanceMode) ?? "off";
@@ -1613,7 +1617,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setP((s) => ({ ...s, idleControlsTransparency: normalizeIdleControlsTransparency(percent) }));
   }, []);
   const setStartupTab = useCallback((t: Tab) => {
-    setP((s) => ({ ...s, startupTab: (["home", "search", "category", "manga", "profile"] as Tab[]).includes(t) ? t : "home" }));
+    setP((s) => ({ ...s, startupTab: (["home", "search", "category", "manga", "novel", "profile"] as Tab[]).includes(t) ? t : "home" }));
   }, []);
   const setAmbientGlow = useCallback((on: boolean) => {
     setP((s) => ({ ...s, ambientGlow: on }));

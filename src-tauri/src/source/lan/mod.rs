@@ -3018,6 +3018,7 @@ mod tests {
                     },
                     posts: false,
                     manga: false,
+                    novel: false,
                     account: false,
                     lines: false,
                 },

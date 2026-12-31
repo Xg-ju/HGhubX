@@ -50,6 +50,9 @@ import { useRankings, type RankKind } from "./useRankings";
 import { listMangaSources, mangaErrorText, mangaSearch, type MangaItem, type MangaSourceInfo } from "../manga/api";
 import { readMangaPrefs, writeMangaPrefs } from "../manga/storage";
 import { MangaSourceManageSheet, MangaSourceSwitcher } from "../manga/Manga";
+import { listNovelSources, novelErrorText, novelSearch, type NovelSourceInfo } from "../novel/api";
+import { readNovelPrefs, writeNovelPrefs } from "../novel/storage";
+import { NovelSourceManageSheet, NovelSourceSwitcher } from "../novel/Novel";
 import { SourceIconBadge } from "../../shared/ui/SourceIconBadge";
 import { SearchTags } from "./SearchTags";
 import { SearchAuthors } from "../authors/SearchAuthors";
@@ -187,6 +190,19 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
       .catch(() => { if (alive) setMangaSources([]); });
     return () => { alive = false; };
   }, [active]);
+  const [novelSources, setNovelSources] = useState<NovelSourceInfo[]>([]);
+  useEffect(() => {
+    if (!active) return;
+    let alive = true;
+    void listNovelSources()
+      .then((list) => { if (alive) setNovelSources(list); })
+      .catch(() => { if (alive) setNovelSources([]); });
+    return () => { alive = false; };
+  }, [active]);
+  const [novelPrefs, setNovelPrefs] = useState(() => readNovelPrefs());
+  const [novelSwitchOpen, setNovelSwitchOpen] = useState(false);
+  const [novelManageOpen, setNovelManageOpen] = useState(false);
+  const activeNovelSource = novelSources.find((src) => src.id === novelPrefs.activePluginId) ?? novelSources[0] ?? null;
   const [mangaPrefs, setMangaPrefs] = useState(() => readMangaPrefs());
   const [mangaSwitchOpen, setMangaSwitchOpen] = useState(false);
   const [mangaManageOpen, setMangaManageOpen] = useState(false);
@@ -197,18 +213,20 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     groups: { source: MangaSourceInfo; items: MangaItem[]; error: string }[];
   }>({ keyword: "", loading: false, groups: [] });
   const mangaSearchSeq = useRef(0);
-  const runMangaSearch = useCallback((keyword: string) => {
+  const runMangaSearch = useCallback((keyword: string, kind: "manga" | "novel" = "manga") => {
     const seq = ++mangaSearchSeq.current;
     setMangaSearchState({ keyword, loading: true, groups: [] });
     void (async () => {
       const groups: { source: MangaSourceInfo; items: MangaItem[]; error: string }[] = [];
-      for (const source of mangaSources) {
+      for (const source of (kind === "novel" ? novelSources : mangaSources)) {
         if (mangaSearchSeq.current !== seq) return;
         try {
-          const result = await mangaSearch(source.id, keyword, 1);
+          const result = kind === "novel"
+            ? await novelSearch(source.id, keyword, 1)
+            : await mangaSearch(source.id, keyword, 1);
           groups.push({ source, items: result.items, error: "" });
         } catch (e) {
-          groups.push({ source, items: [], error: mangaErrorText(e) });
+          groups.push({ source, items: [], error: kind === "novel" ? novelErrorText(e) : mangaErrorText(e) });
         }
         if (mangaSearchSeq.current !== seq) return;
         setMangaSearchState({ keyword, loading: true, groups: [...groups] });
@@ -217,14 +235,14 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
         setMangaSearchState({ keyword, loading: false, groups });
       }
     })();
-  }, [mangaSources]);
-  const canSwitchResultType = (isCrossMode ? hasAnyCrossPostSource : (capabilities.posts && !postsOnlySource)) || mangaSources.length > 0;
+  }, [mangaSources, novelSources]);
+  const canSwitchResultType = (isCrossMode ? hasAnyCrossPostSource : (capabilities.posts && !postsOnlySource)) || mangaSources.length > 0 || novelSources.length > 0;
   const sourceIdentity = activeSource ? `${activeSource.id}@${activeSource.version}@${activeSource.installedAt}` : "";
   const prevSourceIdentityRef = useRef(sourceIdentity);
   const filtering = !preferences.paused && (preferences.blockedTags.length > 0 || preferences.hideUntagged);
   const [q, setQ] = useState("");
   const [submitted, setSubmitted] = useState("");
-  const [tab, setTab] = useState<"video" | "post" | "manga">(() => defaultTab);
+  const [tab, setTab] = useState<"video" | "post" | "manga" | "novel">(() => defaultTab);
   const [scrolled, setScrolled] = useState(false);
   const scrolledRef = useRef(false);
   const handleSearchScroll = useCallback((e: UIEvent<HTMLDivElement>) => {
@@ -344,12 +362,12 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     if (sourceChanged) {
       prevSourceIdentityRef.current = sourceIdentity;
       if (!submitted) {
-        setTab(tab === "manga" ? "manga" : isCrossMode ? "video" : defaultTab);
+        setTab(tab === "manga" || tab === "novel" ? tab : isCrossMode ? "video" : defaultTab);
         return;
       }
     }
-    if (tab === "manga") {
-      if (mangaSources.length === 0 && submitted) setTab("video");
+    if (tab === "manga" || tab === "novel") {
+      if ((tab === "manga" ? mangaSources.length : novelSources.length) === 0 && submitted) setTab("video");
     } else if (!isCrossMode && postsOnlySource && tab !== "post") {
       setTab("post");
     } else if (!isCrossMode && !capabilities.posts && tab === "post") {
@@ -357,18 +375,19 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     } else if (isCrossMode && !hasAnyCrossPostSource && tab === "post") {
       setTab("video");
     }
-  }, [sourceIdentity, submitted, isCrossMode, defaultTab, postsOnlySource, capabilities.posts, hasAnyCrossPostSource, tab, mangaSources.length]);
+  }, [sourceIdentity, submitted, isCrossMode, defaultTab, postsOnlySource, capabilities.posts, hasAnyCrossPostSource, tab, mangaSources.length, novelSources.length]);
 
-  const changeTab = (next: "video" | "post" | "manga") => {
+  const changeTab = (next: "video" | "post" | "manga" | "novel") => {
     if (next === tab) return;
     if (!isCrossMode && postsOnlySource && next === "video") return;
     if (next === "post" && !(isCrossMode ? hasAnyCrossPostSource : capabilities.posts)) return;
     if (next === "manga" && mangaSources.length === 0) return;
+    if (next === "novel" && novelSources.length === 0) return;
     setTab(next);
     setResultSourceFilter("all");
     if (!submitted) return;
-    if (next === "manga") {
-      runMangaSearch(submitted);
+    if (next === "manga" || next === "novel") {
+      runMangaSearch(submitted, next);
     } else if (isCrossMode) {
       const targets = resolveCrossSearchTargets(effectiveSearchScope, installedSources, activeSource?.id, organization, recentIds, next);
       crossSearch.search(submitted, next, targets);
@@ -380,8 +399,8 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
   const selectSearchScope = (nextScope: CrossSearchScope) => {
     setGroupSheetOpen(false);
     if (nextScope === effectiveSearchScope && nextScope === searchScope) return;
-    const nextTab: "video" | "post" | "manga" = tab === "manga"
-      ? "manga"
+    const nextTab: "video" | "post" | "manga" | "novel" = tab === "manga" || tab === "novel"
+      ? tab
       : nextScope === "current"
         ? (postsOnlySource ? "post" : !capabilities.posts ? "video" : tab)
         : (hasAnyCrossPostSource ? tab : "video");
@@ -390,7 +409,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     setGroupSheetOpen(false);
     if (nextTab !== tab) setTab(nextTab);
     setResultSourceFilter("all");
-    if (!submitted || nextTab === "manga") return;
+    if (!submitted || nextTab === "manga" || nextTab === "novel") return;
     if (nextScope === "current") {
       crossSearch.clear();
       results.search(submitted, nextTab, true);
@@ -408,8 +427,8 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     setSubmitted(k);
     setResultSourceFilter("all");
     addSearch(k);
-    if (tab === "manga") {
-      runMangaSearch(k);
+    if (tab === "manga" || tab === "novel") {
+      runMangaSearch(k, tab);
     } else if (isCrossMode) {
       const targets = resolveCrossSearchTargets(effectiveSearchScope, installedSources, activeSource?.id, organization, recentIds, tab);
       crossSearch.search(k, tab, targets);
@@ -444,7 +463,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
   const tabSwipe = useTabSwipe<HTMLDivElement>({
     rootRef: scrollRef,
     tabIndex: querying && canSwitchResultType && tab === "post" ? 1 : 0,
-    tabCount: querying && canSwitchResultType && tab !== "manga" ? 2 : 1,
+    tabCount: querying && canSwitchResultType && tab === "video" || tab === "post" ? 2 : 1,
     onTabChange: index => { if (canSwitchResultType) changeTab(index === 0 ? "video" : "post"); },
   });
   const currentHotTags = hotTagState.scope === hotScope ? hotTagState.tags : {};
@@ -549,7 +568,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     }
     return { total, bySource };
   }, [isCrossMode, tab, crossSearch.state.posts, crossSearch.state.videos, preferences]);
-  const crossCount = tab === "manga" ? mangaSearchState.groups.reduce((n, g) => n + g.items.length, 0) : tab === "post" ? crossVisiblePosts.length : crossVisibleVideos.length;
+  const crossCount = tab === "manga" || tab === "novel" ? mangaSearchState.groups.reduce((n, g) => n + g.items.length, 0) : tab === "post" ? crossVisiblePosts.length : crossVisibleVideos.length;
   const crossScopedCount = tab === "post" ? crossScopedPosts.length : crossScopedVideos.length;
   const crossShownVideosRef = useRef<CrossSearchVideoItem[]>(crossVisibleVideos);
   const crossShownPostsRef = useRef<CrossSearchPostItem[]>(crossVisiblePosts);
@@ -688,6 +707,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
 
   const searchPlaceholder = useMemo(() => {
     if (tab === "manga") return tr("search.searchWithValue", tr("nav.manga"));
+    if (tab === "novel") return tr("search.searchWithValue", tr("nav.novel"));
     if (isCrossMode && activeScopeOption) {
       if (activeScopeOption.kind === "all") {
         return tr("search.placeholderAllSources", activeScopeOption.count ?? searchableNonArchived.length);
@@ -762,13 +782,23 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
             <h1 className="ios-page-title">{tr("common.search")}</h1>
             {isMobile && (
               <div className="flex items-center gap-2 shrink-0">
-                {dockHosted && tab !== "manga" && capabilities.catalog.rankings && (
+                {dockHosted && tab !== "manga" && tab !== "novel" && capabilities.catalog.rankings && (
                   <Button onClick={() => push({ kind: "ranks" })} aria-label={tr("app.rankings")}
                     className="ios-icon-button ios-search-shortcut is-header-action">
                     <ITrophy size={18} />
                   </Button>
                 )}
-                {tab === "manga" && activeMangaSource ? (
+                {tab === "novel" && activeNovelSource ? (
+                  <Button type="button" data-active-source-pill="header"
+                    aria-label={tr("novel.switchSourceCurrent", activeNovelSource.name)} title={activeNovelSource.name}
+                    onClick={() => setNovelSwitchOpen(true)} className="ios-source-pill pressable">
+                    <SourceIconBadge source={{ id: activeNovelSource.id, origins: activeNovelSource.origins }}
+                      displayName={activeNovelSource.name} size="xs"
+                      fallbackIcon={<ILayers size={14} strokeWidth={1.9} className="shrink-0 text-mut" />} />
+                    <span className="truncate">{activeNovelSource.name}</span>
+                    <IChevronDown size={13} className="shrink-0 text-mut" />
+                  </Button>
+                ) : tab === "manga" && activeMangaSource ? (
                   <Button type="button" data-active-source-pill="header"
                     aria-label={tr("manga.switchSourceCurrent", activeMangaSource.name)} title={activeMangaSource.name}
                     onClick={() => setMangaSwitchOpen(true)} className="ios-source-pill pressable">
@@ -799,7 +829,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                 className={`flex-1 min-w-0 bg-transparent ${isMobile ? "text-[16px]" : "text-[16px] sm:text-[14px]"} text-on placeholder-dim outline-none`} />
               {(q || submitted) && <Button aria-label={tr("common.clearSearch")} type="button" onClick={() => resetSearch()} className="ios-icon-button ios-search-clear"><IClose size={16} /></Button>}
             </Form>
-            {isMobile && tab !== "manga" && capabilities.catalog.rankings && (
+            {isMobile && tab !== "manga" && tab !== "novel" && capabilities.catalog.rankings && (
               <Button onClick={() => push({ kind: "ranks" })} aria-label={tr("app.rankings")}
                 className="ios-icon-button ios-search-shortcut">
                 <ITrophy size={19} />
@@ -807,7 +837,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
             )}
           </div>
         )}
-        {scopeOptions.length > 1 && tab !== "manga" && (
+        {scopeOptions.length > 1 && tab !== "manga" && tab !== "novel" && (
           <div
             role="group"
             aria-label={tr("search.searchScope")}
@@ -876,17 +906,18 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
         {!querying ? (
           <>
             {canSwitchResultType && (
-              <SegmentedControl className={`mt-1 mb-3 ${!isMobile ? "is-compact" : ""}`.trim()} aria-label={tr("search.searchResultType")} activeIndex={tab === "video" ? 0 : tab === "post" ? 1 : (isCrossMode ? hasAnyCrossPostSource : capabilities.posts && !postsOnlySource) ? 2 : 1}>
+              <SegmentedControl className={`mt-1 mb-3 ${!isMobile ? "is-compact" : ""}`.trim()} aria-label={tr("search.searchResultType")} activeIndex={tab === "video" ? 0 : tab === "post" ? 1 : tab === "manga" ? ((isCrossMode ? hasAnyCrossPostSource : capabilities.posts && !postsOnlySource) ? 2 : 1) : ((isCrossMode ? hasAnyCrossPostSource : capabilities.posts && !postsOnlySource) ? 2 : 1) + (mangaSources.length > 0 ? 1 : 0)}>
                 {([
                   ["video", tr("common.video")],
                   ...(((isCrossMode ? hasAnyCrossPostSource : capabilities.posts && !postsOnlySource)) ? [["post", tr("common.posts")]] as const : []),
                   ...(mangaSources.length > 0 ? [["manga", tr("nav.manga")]] as const : []),
+                  ...(novelSources.length > 0 ? [["novel", tr("nav.novel")]] as const : []),
                 ] as const).map(([k, label]) => (
                   <Button aria-pressed={tab === k} key={k} style={tab === k ? undefined : { color: "var(--p-on)" }} onClick={() => changeTab(k)}>{label}</Button>
                 ))}
               </SegmentedControl>
             )}
-            {tab !== "manga" && capabilities.catalog.rankings && (
+            {tab !== "manga" && tab !== "novel" && capabilities.catalog.rankings && (
               <Surface role="region" aria-label={tr("search.trendingSearches")} className="mt-1 rounded-(--r-md) bg-s2 p-3.5 a-rise">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -941,29 +972,30 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
               </Surface>
             )}
 
-            {capabilities.catalog.tags && <div style={{ display: tab === "manga" ? "none" : "contents" }}><SearchTags key={JSON.stringify([lineEpoch, accountScope])} active={discoveryActive && tab !== "manga"} /></div>}
+            {capabilities.catalog.tags && <div style={{ display: tab === "manga" || tab === "novel" ? "none" : "contents" }}><SearchTags key={JSON.stringify([lineEpoch, accountScope])} active={discoveryActive && tab !== "manga" && tab !== "novel"} /></div>}
 
-            {capabilities.catalog.authors && <div style={{ display: tab === "manga" ? "none" : "contents" }}><SearchAuthors key={JSON.stringify([lineEpoch, accountScope])} active={discoveryActive && tab !== "manga"} /></div>}
+            {capabilities.catalog.authors && <div style={{ display: tab === "manga" || tab === "novel" ? "none" : "contents" }}><SearchAuthors key={JSON.stringify([lineEpoch, accountScope])} active={discoveryActive && tab !== "manga" && tab !== "novel"} /></div>}
           </>
         ) : (
           <>
             {canSwitchResultType && (
-              <SegmentedControl className={`mt-1 mb-3 ${!isMobile ? "is-compact" : ""}`.trim()} aria-label={tr("search.searchResultType")} activeIndex={tab === "video" ? 0 : tab === "post" ? 1 : (isCrossMode ? hasAnyCrossPostSource : capabilities.posts && !postsOnlySource) ? 2 : 1}>
+              <SegmentedControl className={`mt-1 mb-3 ${!isMobile ? "is-compact" : ""}`.trim()} aria-label={tr("search.searchResultType")} activeIndex={tab === "video" ? 0 : tab === "post" ? 1 : tab === "manga" ? ((isCrossMode ? hasAnyCrossPostSource : capabilities.posts && !postsOnlySource) ? 2 : 1) : ((isCrossMode ? hasAnyCrossPostSource : capabilities.posts && !postsOnlySource) ? 2 : 1) + (mangaSources.length > 0 ? 1 : 0)}>
                 {([
                   ["video", tr("common.video")],
                   ...(((isCrossMode ? hasAnyCrossPostSource : capabilities.posts && !postsOnlySource)) ? [["post", tr("common.posts")]] as const : []),
                   ...(mangaSources.length > 0 ? [["manga", tr("nav.manga")]] as const : []),
+                  ...(novelSources.length > 0 ? [["novel", tr("nav.novel")]] as const : []),
                 ] as const).map(([k, label]) => (
                   <Button aria-pressed={tab === k} key={k} style={tab === k ? undefined : { color: "var(--p-on)" }} onClick={() => changeTab(k)}>{label}</Button>
                 ))}
               </SegmentedControl>
             )}
-            {tab === "manga" ? (
+            {tab === "manga" || tab === "novel" ? (
               <section aria-label={tr("search.searchResults")} aria-busy={mangaSearchState.loading}>
                 <div role="status" className="text-[12px] text-mut mb-2.5" aria-live="polite">
                   {mangaSearchState.loading
                     ? tr("search.searchingWithValue", submitted)
-                    : tr("manga.searchSummary", mangaSearchState.groups.reduce((n, g) => n + g.items.length, 0), mangaSources.length)}
+                    : tr(tab === "novel" ? "novel.searchSummary" : "manga.searchSummary", mangaSearchState.groups.reduce((n, g) => n + g.items.length, 0), (tab === "novel" ? novelSources : mangaSources).length)}
                 </div>
                 {mangaSearchState.groups.map((group) => (
                   <div key={group.source.id} className="mb-6">
@@ -978,7 +1010,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                     {group.error ? (
                       <p role="status" className="text-[13px] text-mut px-1 py-2">{group.error}</p>
                     ) : group.items.length === 0 ? (
-                      <p role="status" className="text-[13px] text-mut px-1 py-2">{tr("manga.emptyResult")}</p>
+                      <p role="status" className="text-[13px] text-mut px-1 py-2">{tr(tab === "novel" ? "novel.emptyResult" : "manga.emptyResult")}</p>
                     ) : (
                       <div className={`ios-media-grid ${wide ? "is-wide" : ""}`}>
                         {group.items.map((item) => (
@@ -993,7 +1025,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                             episode={item.remarks || undefined}
                             progress={item.hot || undefined}
                             subtitle={item.author || item.category || (item.tags.length > 0 ? item.tags.join(" · ") : undefined)}
-                            onOpen={() => push({ kind: "mangaDetail", pluginId: group.source.id, mangaId: item.id, title: item.title, cover: item.cover })}
+                            onOpen={() => push(tab === "novel" ? { kind: "novelDetail", pluginId: group.source.id, novelId: item.id, title: item.title, cover: item.cover } : { kind: "mangaDetail", pluginId: group.source.id, mangaId: item.id, title: item.title, cover: item.cover })}
                           />
                         ))}
                       </div>
@@ -1104,6 +1136,23 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
       />
       {mangaManageOpen && (
         <MangaSourceManageSheet open={mangaManageOpen} onClose={() => setMangaManageOpen(false)} />
+      )}
+      <NovelSourceSwitcher
+        open={novelSwitchOpen}
+        onClose={() => setNovelSwitchOpen(false)}
+        sources={novelSources}
+        activeId={activeNovelSource?.id ?? ""}
+        recentIds={novelPrefs.recentPluginIds}
+        userGroups={novelPrefs.groups}
+        onSelect={(source) => {
+          const next = { ...novelPrefs, activePluginId: source.id,
+            recentPluginIds: [source.id, ...novelPrefs.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8) };
+          setNovelPrefs(next); writeNovelPrefs(next); setNovelSwitchOpen(false);
+        }}
+        onManage={() => { setNovelSwitchOpen(false); setNovelManageOpen(true); }}
+      />
+      {novelManageOpen && (
+        <NovelSourceManageSheet open={novelManageOpen} onClose={() => setNovelManageOpen(false)} />
       )}
       {groupSheetOpen && (
         <Sheet open={groupSheetOpen} onClose={() => setGroupSheetOpen(false)} label={tr("search.searchScope")}>

@@ -140,6 +140,9 @@ pub struct SourceCapabilities {
     /// 漫画源核心能力：`detail` 返回章节表、`pages` 返回章节图片列表。
     #[serde(default, skip_serializing_if = "is_false")]
     pub manga: bool,
+    /// 小说源核心能力：`detail` 返回章节表、`pages` 返回章节正文。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub novel: bool,
     #[serde(default)]
     pub account: bool,
     #[serde(default)]
@@ -572,6 +575,13 @@ impl SourceManifest {
             .as_deref()
             .map(str::trim)
             .is_some_and(|kind| kind.eq_ignore_ascii_case("manga"))
+    }
+
+    pub fn is_novel(&self) -> bool {
+        self.kind
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|kind| kind.eq_ignore_ascii_case("novel"))
     }
 }
 
@@ -1636,7 +1646,7 @@ pub fn validate_package(pkg: &SourcePackage) -> Result<(), String> {
     }
     if let Some(raw_kind) = pkg.manifest.kind.as_deref() {
         let kind = raw_kind.trim();
-        if !kind.eq_ignore_ascii_case("video") && !kind.eq_ignore_ascii_case("manga") {
+        if !kind.eq_ignore_ascii_case("video") && !kind.eq_ignore_ascii_case("manga") && !kind.eq_ignore_ascii_case("novel") {
             return Err(crate::i18n_err::fmt1(
                 "error.sourceManifestInvalidField",
                 "kind",
@@ -1662,7 +1672,8 @@ pub fn validate_package(pkg: &SourcePackage) -> Result<(), String> {
         && pkg.manifest.network.publish_origins.is_empty();
     let has_video_core = caps.detail.episodes && (has_playback || offline_demo);
     let has_manga_core = pkg.manifest.is_manga() && caps.manga;
-    if !caps.search || (!has_video_core && !caps.posts && !has_manga_core) {
+    let has_novel_core = pkg.manifest.is_novel() && caps.novel;
+    if !caps.search || (!has_video_core && !caps.posts && !has_manga_core && !has_novel_core) {
         return Err(crate::i18n_err::key("error.sourceMissingCoreCapabilities"));
     }
     if pkg.code.trim().is_empty() {

@@ -12,6 +12,7 @@ pub(crate) mod file_import;
 pub(crate) mod icon;
 pub(crate) mod lan;
 pub(crate) mod manga;
+pub(crate) mod novel;
 pub(crate) mod manifest;
 pub(crate) mod peer_store;
 pub(crate) mod runtime;
@@ -40,6 +41,7 @@ pub(crate) fn peer_store_arc() -> Arc<PeerStore> {
 pub fn bind(app_data_dir: &Path) {
     STORE.bind(app_data_dir);
     manga::bind(app_data_dir);
+    novel::bind(app_data_dir);
     PEER_STORE.bind(app_data_dir);
     clearance::bind(app_data_dir);
     icon::bind(app_data_dir);
@@ -55,12 +57,14 @@ pub(crate) fn source_media_policy_cached(source_id: &str) -> Option<Arc<store::S
     store_arc()
         .media_policy_cached(source_id)
         .or_else(|| manga::media_policy(source_id))
+        .or_else(|| novel::media_policy(source_id))
 }
 
 pub(crate) fn source_media_policy(source_id: &str) -> Option<Arc<store::SourceMediaPolicy>> {
     store_arc()
         .media_policy_for(source_id)
         .or_else(|| manga::media_policy(source_id))
+        .or_else(|| novel::media_policy(source_id))
 }
 
 #[allow(unused_imports)]
@@ -148,6 +152,7 @@ mod tests {
                     },
                     posts: false,
                     manga: false,
+                    novel: false,
                     account: false,
                     lines: false,
                 },

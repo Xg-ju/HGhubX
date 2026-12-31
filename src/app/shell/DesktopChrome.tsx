@@ -10,7 +10,7 @@ import { Avatar } from "../../shared/ui/ui";
 import { ActiveSourcePill } from "../../shared/ui/ActiveSourcePill";
 import AppUpdateDot from "../../shared/ui/AppUpdateDot";
 import {
-  IBook, IBookF, IGrid, IGridF, IHome, IHomeF, IMoon, IPortraitDock, IPortraitDockExit, ISearch, ISettings, ISidebar,
+  IBook, IBookF, IFileText, IGrid, IGridF, IHome, IHomeF, IMoon, IPortraitDock, IPortraitDockExit, ISearch, ISettings, ISidebar,
   ISun, ITrophy, IUser, IUserF,
 } from "../../shared/ui/icons";
 import { tr } from "../../shared/i18n";
@@ -206,6 +206,7 @@ export const DesktopRail = memo(function DesktopRail({ collapsed, onOpenSourceSw
     ...(capabilities.home ? [{ key: "home" as const, label: tr("nav.home"), Icon: IHome, Filled: IHomeF }] : []),
     ...(canCategory ? [{ key: "category" as const, label: tr("nav.video"), Icon: IGrid, Filled: IGridF }] : []),
     { key: "manga" as const, label: tr("nav.manga"), Icon: IBook, Filled: IBookF },
+    { key: "novel" as const, label: tr("nav.novel"), Icon: IFileText, Filled: IFileText },
   ];
   const profileSelected = onTab("profile");
   const profileAncestor = onOriginTab("profile");

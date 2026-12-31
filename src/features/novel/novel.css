@@ -1,0 +1,540 @@
+/* 小说：发现/书架/源切换版式全部套用视频分类页与视频源组件，
+   这里只留小说独有部分（标题行右侧切换、分类行、管理表单、详情、阅读器）。 */
+/* 我的页小说收藏/历史：竖卡与视频网格同列数，封面铺满不留黑边
+   （不受视频源封面比例投票影响）。 */
+.novel-library-grid {
+  --poster-aspect: 3/4;
+  --poster-aspect-pad: 133.333333%;
+  --poster-grid-min: 164px;
+}
+.novel-library-grid .ios-image[data-cover-fit="contain"] .ios-image-fg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: 0;
+}
+.novel-root {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--p-bg);
+  color: var(--p-on);
+}
+.novel-reader {
+  background: #000;
+  color: #fff;
+}
+.novel-subheader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 10px;
+  flex-shrink: 0;
+}
+.novel-subtitle {
+  flex: 1;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.novel-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.novel-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: 32px;
+}
+.novel-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.novel-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--p-s2);
+}
+.novel-tab {
+  min-height: 30px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--p-mut);
+  white-space: nowrap;
+}
+.novel-tab.is-active {
+  background: var(--p-s1);
+  color: var(--p-on);
+  font-weight: 600;
+}
+.novel-reader .novel-tabs {
+  background: rgba(255, 255, 255, 0.14);
+}
+.novel-reader .novel-tab {
+  color: rgba(255, 255, 255, 0.72);
+}
+.novel-reader .novel-tab.is-active {
+  background: rgba(255, 255, 255, 0.92);
+  color: #111;
+}
+.novel-search-row {
+  padding: 8px 0 2px;
+}
+.novel-category-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 16px 12px;
+  scrollbar-width: none;
+}
+.novel-category-row::-webkit-scrollbar {
+  display: none;
+}
+.novel-category-row .ios-filter-pill[aria-pressed="true"] {
+  background: var(--p-pc);
+  color: var(--p-on-pc);
+}
+.novel-center {
+  display: flex;
+  justify-content: center;
+  padding: 64px 0;
+}
+.novel-load-more {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0 8px;
+}
+.novel-primary-btn,
+.novel-secondary-btn {
+  min-height: 40px;
+  padding: 8px 20px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.novel-primary-btn {
+  background: var(--p-primary);
+  color: var(--p-on-primary);
+}
+.novel-primary-btn:disabled,
+.novel-secondary-btn:disabled {
+  opacity: 0.5;
+}
+.novel-secondary-btn {
+  background: var(--p-s2);
+  color: var(--p-on);
+}
+.novel-text-btn {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--p-mut);
+  white-space: nowrap;
+}
+.novel-text-btn:disabled {
+  opacity: 0.45;
+}
+.novel-manage {
+  display: flex;
+  flex-direction: column;
+}
+/* 工具行两半同宽（对照视频源工具行） */
+.novel-tool-half {
+  flex: 1 1 0;
+}
+.novel-field-label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--p-on);
+}
+.novel-field-hint {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--p-mut);
+}
+.novel-error-text {
+  font-size: 12.5px;
+  color: var(--p-danger);
+  overflow-wrap: anywhere;
+}
+.novel-source-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.novel-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.novel-detail {
+  padding: 16px 16px 32px;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+/* iPad 横屏铺满：放宽内容栏、章节多列，避免居中窄栏右侧大片空白。 */
+@media (min-width: 900px) {
+  .novel-detail {
+    padding: 20px 32px 40px;
+    max-width: 1280px;
+  }
+}
+.novel-detail-head {
+  display: flex;
+  gap: 18px;
+  align-items: stretch;
+}
+
+/* 海报比例不变、放大尺寸容纳右侧（标题/作者/状态/标签/开始阅读），
+   高度随右侧列拉伸，底边与开始阅读按钮对齐。 */
+.novel-detail-cover {
+  position: relative;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 132px;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--r-md, 20px);
+  overflow: hidden;
+  background: var(--p-s2);
+}
+
+@media (min-width: 900px) {
+  .novel-detail-cover {
+    min-width: 176px;
+  }
+}
+
+.novel-detail-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.novel-detail-meta h2 {
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.3;
+  margin: 2px 0 0;
+}
+
+.novel-detail-meta p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--p-mut);
+}
+
+.novel-tag-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
+}
+.novel-tag-row::-webkit-scrollbar { display: none; }
+.novel-tag-row > * { flex: 0 0 auto; }
+
+.novel-tag {
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: var(--r-ctl, 999px);
+  background: var(--p-s2);
+  color: var(--p-mut);
+}
+
+.novel-continue-btn {
+  align-self: flex-start;
+  margin-top: auto;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.novel-detail-desc {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--p-mut);
+  margin: 18px 0 0;
+  white-space: pre-wrap;
+}
+
+.novel-chapters-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 26px 0 12px;
+}
+
+.novel-chapters-head h3 {
+  font-size: 16px;
+  font-weight: 750;
+  margin: 0;
+}
+
+.novel-chapter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+@media (min-width: 600px) {
+  .novel-chapter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+
+.novel-chapter-btn {
+  padding: 11px 12px;
+  border-radius: var(--r-sm, 12px);
+  background: var(--p-s2);
+  color: var(--p-on);
+  font-size: 13.5px;
+  font-weight: 600;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.novel-chapter-btn.is-current {
+  background: var(--p-primary);
+  color: var(--p-on-primary);
+}
+
+/* 阅读器 */
+
+.novel-reader-heading {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.novel-reader-heading .novel-subtitle {
+  flex: none;
+}
+
+.novel-reader-novel {
+  font-size: 12px;
+  color: var(--p-mut);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.novel-reader-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: #000;
+}
+
+.novel-reader-column {
+  max-width: 860px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.novel-reader-img {
+  width: 100%;
+  height: auto;
+  display: block;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1200px;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.novel-image-failed {
+  width: 100%;
+  min-height: 220px;
+  display: grid;
+  place-items: center;
+  background: var(--p-s2);
+  color: var(--p-mut);
+  font-size: 14px;
+  border: 0;
+  cursor: pointer;
+}
+
+.novel-reader-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  padding: 30px 18px calc(var(--sab, 0px) + 34px);
+}
+
+.novel-reader-end {
+  color: var(--p-mut);
+  font-size: 14px;
+  padding: 11px 0;
+}
+
+.novel-reader-page {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+}
+
+.novel-page-img {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.novel-reader-page .novel-image-failed {
+  flex: 1;
+}
+
+.novel-page-zone {
+  position: absolute;
+  top: 0;
+  bottom: 52px;
+  width: 34%;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.novel-page-zone.is-left {
+  left: 0;
+}
+
+.novel-page-zone.is-right {
+  right: 0;
+}
+
+.novel-page-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px calc(var(--sab, 0px) + 10px);
+  color: var(--p-mut);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 频道标签永远一行横滑（全 App 分类行规则），不换行不跨行；
+   视频侧 .ios-category-links 默认 wrap，小说侧在此覆盖。 */
+.ios-collection-links.ios-category-links.novel-channel-links {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  justify-content: flex-start;
+  scrollbar-width: none;
+}
+/* 与视频分类页一致居中：能放下时居中，超出一行横滑时不裁左端。 */
+.ios-collection-links.ios-category-links.novel-channel-links > .ios-collection-link:first-child {
+  margin-left: auto;
+}
+.ios-collection-links.ios-category-links.novel-channel-links > .ios-collection-link:last-child {
+  margin-right: auto;
+}
+.ios-collection-links.ios-category-links.novel-channel-links {
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
+}
+.ios-collection-links.ios-category-links.novel-channel-links::-webkit-scrollbar {
+  display: none;
+}
+.ios-collection-links.ios-category-links.novel-channel-links > .ios-collection-link {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.ios-collection-links.ios-category-links.novel-channel-links .ios-collection-title {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.novel-channel-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 4px;
+  font-size: 13px;
+  color: var(--p-mut);
+}
+.novel-end-note {
+  text-align: center;
+  font-size: 12px;
+  color: var(--p-dim);
+  padding: 4px 0 12px;
+}
+
+@media (min-width: 900px) {
+  .novel-chapter-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* 阅读设置（套现有 Sheet/设置行组织） */
+.novel-reader-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 16px 20px;
+}
+.novel-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  font-size: 14px;
+  color: var(--p-on);
+}
+.novel-setting-row input[type="range"] {
+  flex: 1;
+  max-width: 240px;
+  accent-color: var(--p-primary);
+}
+.novel-update-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--p-primary);
+  color: var(--p-on-primary);
+  white-space: nowrap;
+}
+
+/* 小说文字阅读器 */
+.novel-reader { background: var(--p-bg); color: var(--p-on); }
+.novel-reader-text { max-width: 760px; margin: 0 auto; padding: 12px 22px 48px; }
+.novel-reader-chapter-title { font-size: 1.35em; font-weight: 750; line-height: 1.4; margin: 8px 0 1.2em; }
+.novel-reader-text p { margin: 0 0 1em; text-indent: 2em; word-break: break-word; }
