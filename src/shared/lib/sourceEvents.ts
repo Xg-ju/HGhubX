@@ -2,6 +2,26 @@ import { bumpSourceChangeEpoch, type SourceStateSnapshot, type SourceUpdateOutco
 
 export const SOURCE_CATALOG_CHANGED_EVENT = "hg:source-catalog-changed";
 
+/* 漫画/小说源变更广播：管理组件在任何入口（本页/我的/搜索/设置）变更源后
+   统一发出，对应 tab 监听后重拉 home 并清分区预览缓存。tab 保活不卸载，
+   没有这条广播时别处更新订阅、首页会一直停在更新前的旧状态。 */
+export const LIBRARY_SOURCE_CHANGED_EVENT = "hg:library-source-changed";
+
+export type LibrarySourceKind = "manga" | "novel";
+
+export function notifyLibrarySourceChanged(kind: LibrarySourceKind): void {
+  window.dispatchEvent(new CustomEvent(LIBRARY_SOURCE_CHANGED_EVENT, { detail: { kind } }));
+}
+
+export function onLibrarySourceChanged(kind: LibrarySourceKind, handler: () => void): () => void {
+  const listener = (event: Event) => {
+    const detail = (event as CustomEvent<{ kind?: unknown } | undefined>).detail;
+    if (detail?.kind === kind) handler();
+  };
+  window.addEventListener(LIBRARY_SOURCE_CHANGED_EVENT, listener);
+  return () => window.removeEventListener(LIBRARY_SOURCE_CHANGED_EVENT, listener);
+}
+
 export type SourceChangedDetail = {
   snapshot?: SourceStateSnapshot;
 };

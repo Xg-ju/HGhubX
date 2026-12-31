@@ -24,6 +24,7 @@ import { SourceSelect } from "../../shared/ui/SourceSelect";
 import { LanInterconnectIcon } from "../settings/lan/lanIcons";
 import SourceCheckbox from "../settings/SourceCheckbox";
 import { formatI18nList, tr } from "../../shared/i18n";
+import { notifyLibrarySourceChanged, onLibrarySourceChanged } from "../../shared/lib/sourceEvents";
 import { CategoryHeroCarousel } from "../category/CategoryHeroCarousel";
 import type { CategoryHeroSlide } from "../category/categoryOverview";
 import {
@@ -426,6 +427,20 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
     previewQueueRef.current = [];
   }, [activeId]);
 
+  /* 源在任何入口被更新/导入/移除后广播到这里：重拉 home 并清分区预览，
+     不再停在更新前的旧分类/旧条目（tab 保活，state 不会自己刷新）。 */
+  useEffect(() => onLibrarySourceChanged("novel", () => {
+    previewLoadedRef.current.clear();
+    previewQueueRef.current = [];
+    setPreviews(new Map());
+    setCategories([]);
+    setSections([]);
+    setCategoryId(null);
+    setSectionView(null);
+    void refreshSources();
+    setReloadSeq((n) => n + 1);
+  }), [refreshSources]);
+
   useEffect(() => {
     if (browsing || channels.length === 0) return;
     /* 首屏分区不等观察器：串行队列先拉前几个，避免骨架久等像加载不出来。 */
@@ -566,7 +581,7 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
                       item={item}
                       
                       pluginId={activeId}
-                      onOpen={() => openItem(activeId, item)}
+                      onOpenItem={openItem}
                     />
                   ))}
                 </div>
@@ -665,7 +680,7 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
                             item={item}
                             
                             pluginId={activeId}
-                            onOpen={() => openItem(activeId, item)}
+                            onOpenItem={openItem}
                           />
                         </div>
                       ))}
@@ -705,7 +720,6 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
         onPrefs={setPrefs}
         onChanged={() => {
           void refreshSources();
-          setReloadSeq((n) => n + 1);
         }}
       />
     </div>
@@ -713,16 +727,22 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
 }
 
 const NovelCard = memo(function NovelCard({
-  item, pluginId, onOpen, coverVariant,
+  item, pluginId, onOpenItem, coverVariant,
 }: {
   item: NovelItem;
   pluginId: string;
-  onOpen: () => void;
+  onOpenItem: (pluginId: string, item: NovelItem) => void;
   coverVariant?: number;
 }) {
   useNovelCustomMap();
   const displayTitle = novelDisplayTitle(pluginId, item.id, item.title);
   const customCover = getNovelCustom(pluginId, item.id)?.cover;
+  /* 稳定引用保住 MediaCard 的 memo：内联对象/闭包会让整列卡片陪跑重渲染 */
+  const fallbackCover = useMemo(
+    () => ({ title: displayTitle, author: item.author || undefined, force: true, variant: coverVariant, customSrc: customCover }),
+    [displayTitle, item.author, coverVariant, customCover],
+  );
+  const onOpen = useCallback(() => onOpenItem(pluginId, item), [onOpenItem, pluginId, item]);
   return (
     <MediaCard
       title={displayTitle}
@@ -730,7 +750,7 @@ const NovelCard = memo(function NovelCard({
       coverSourceId={pluginId}
       coverRole="post"
       coverVote={false}
-      fallbackCover={{ title: displayTitle, author: item.author || undefined, force: true, variant: coverVariant, customSrc: customCover }}
+      fallbackCover={fallbackCover}
       score={item.score}
       subtitle={item.author || undefined}
       onOpen={onOpen}
@@ -1066,7 +1086,7 @@ function SystemCoverRow() {
 }
 
 function NovelManageSheet({
-  open, onClose, sources, prefs, onPrefs, onChanged, embedded = false,
+  open, onClose, sources, prefs, onPrefs, onChanged: onChangedProp, embedded = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -1077,6 +1097,12 @@ function NovelManageSheet({
   embedded?: boolean;
 }) {
   const toast = useToast();
+  /* 所有入口共用本组件：源变更在此统一广播，对应 tab 重拉 home，
+     不靠各入口自己记得通知（此前我的/搜索/设置入口更新后首页停旧数据）。 */
+  const onChanged = useCallback(() => {
+    onChangedProp();
+    notifyLibrarySourceChanged("novel");
+  }, [onChangedProp]);
   const [draft, setDraft] = useState("");
   const [importExpanded, setImportExpanded] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -1277,9 +1303,10 @@ function NovelManageSheet({
       });
       onChanged();
       setImportExpanded(false);
+      const versionList = formatI18nList(result.imported.map((src) => `${src.name} v${src.version}`));
       toast(removed.length > 0
-        ? tr("novel.subscriptionSynced", result.imported.length, removed.length)
-        : tr("novel.importedCount", result.imported.length), "ok");
+        ? tr("novel.subscriptionSyncedVersions", result.imported.length, versionList, removed.length)
+        : tr("novel.subscriptionUpdatedVersions", result.imported.length, versionList), "ok");
     } catch (e) {
       toast(novelErrorText(e), "info");
     } finally {

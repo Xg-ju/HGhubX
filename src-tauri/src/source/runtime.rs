@@ -745,6 +745,16 @@ async fn host_http_request_raw(
     Err("NET_REDIRECT_ABORTED".into())
 }
 
+/// 防缓存请求头：订阅/导入/检查更新拉源文件时统一带上，避免 CDN 或中间
+/// 代理按 max-age 把旧源文件喂回来（更新订阅却装上旧版）。只加头不改 URL，
+/// 签名链接不受影响。
+pub(crate) fn no_cache_headers() -> HashMap<String, String> {
+    HashMap::from([
+        ("Cache-Control".to_string(), "no-cache".to_string()),
+        ("Pragma".to_string(), "no-cache".to_string()),
+    ])
+}
+
 /// Strictly validated HTTP fetch shared by `host.fetch` and `source_import` / `source_check_update`.
 pub(crate) async fn host_http_request(
     method: &str,

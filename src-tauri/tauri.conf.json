@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "HGhubX",
-  "version": "3.10.40",
+  "version": "3.10.41",
   "identifier": "com.hghubx.app",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -44,7 +44,7 @@
     ],
     "android": {
       "minSdkVersion": 24,
-      "versionCode": 3010040
+      "versionCode": 3010041
     },
     "iOS": {
       "frameworks": [

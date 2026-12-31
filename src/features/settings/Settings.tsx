@@ -16,7 +16,7 @@ import ContentPreferencesSettings from "./ContentPreferencesSettings";
 import BackupRestore from "./BackupRestore";
 import CustomBackgroundSetting from "./CustomBackgroundSetting";
 import BgmSetting from "./BgmSetting";
-import { setSeasonParticles, useSeasonParticles } from "../../shared/ui/seasonParticles";
+import { setHomeSeasonParticles, setReaderSeasonParticles, setSeasonParticles, setVideoSeasonParticles, useHomeSeasonParticles, useReaderSeasonParticles, useSeasonParticles, useVideoSeasonParticles } from "../../shared/ui/seasonParticles";
 import SettingsSection from "./SettingsSection";
 import SettingsDisclosure from "./SettingsDisclosure";
 import AppUpdateSettings from "./AppUpdateSettings";
@@ -62,15 +62,44 @@ const UsageAgreementText = lazy(() => import("../../shared/ui/UsageAgreement").t
 
 function SeasonParticlesSetting() {
   const on = useSeasonParticles();
+  const homeOn = useHomeSeasonParticles();
+  const videoOn = useVideoSeasonParticles();
+  const readerOn = useReaderSeasonParticles();
   return (
-    <div className="ios-settings-row">
-      <span className="ios-setting-icon"><ISpark size={16} /></span>
-      <div className="flex-1 min-w-0">
-        <div className="text-[14px] text-on">{tr("settings.seasonParticles")}</div>
-        <div className="text-[12px] text-mut">{tr("settings.seasonParticlesDesc")}</div>
+    <>
+      <div className="ios-settings-row">
+        <span className="ios-setting-icon"><ISpark size={16} /></span>
+        <div className="flex-1 min-w-0">
+          <div className="text-[14px] text-on">{tr("settings.seasonParticles")}</div>
+          <div className="text-[12px] text-mut">{tr("settings.seasonParticlesDesc")}</div>
+        </div>
+        <Toggle desktop on={on} onChange={setSeasonParticles} label={tr("settings.seasonParticles")} />
       </div>
-      <Toggle desktop on={on} onChange={setSeasonParticles} label={tr("settings.seasonParticles")} />
-    </div>
+      <div className="ios-settings-row">
+        <span className="ios-setting-icon"><ISpark size={16} /></span>
+        <div className="flex-1 min-w-0">
+          <div className="text-[14px] text-on">{tr("settings.seasonParticlesHome")}</div>
+          <div className="text-[12px] text-mut">{tr("settings.seasonParticlesHomeDesc")}</div>
+        </div>
+        <Toggle desktop on={homeOn} disabled={!on} onChange={setHomeSeasonParticles} label={tr("settings.seasonParticlesHome")} />
+      </div>
+      <div className="ios-settings-row">
+        <span className="ios-setting-icon"><ISpark size={16} /></span>
+        <div className="flex-1 min-w-0">
+          <div className="text-[14px] text-on">{tr("settings.seasonParticlesVideo")}</div>
+          <div className="text-[12px] text-mut">{tr("settings.seasonParticlesVideoDesc")}</div>
+        </div>
+        <Toggle desktop on={videoOn} disabled={!on} onChange={setVideoSeasonParticles} label={tr("settings.seasonParticlesVideo")} />
+      </div>
+      <div className="ios-settings-row">
+        <span className="ios-setting-icon"><ISpark size={16} /></span>
+        <div className="flex-1 min-w-0">
+          <div className="text-[14px] text-on">{tr("settings.seasonParticlesReader")}</div>
+          <div className="text-[12px] text-mut">{tr("settings.seasonParticlesReaderDesc")}</div>
+        </div>
+        <Toggle desktop on={readerOn} disabled={!on} onChange={setReaderSeasonParticles} label={tr("settings.seasonParticlesReader")} />
+      </div>
+    </>
   );
 }
 

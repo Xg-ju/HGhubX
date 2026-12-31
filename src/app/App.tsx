@@ -68,7 +68,7 @@ import {
 import { isNativePipActive, subscribeNativePip } from "../features/playback/nativePip";
 import { isVideoInWebPip, subscribeWebPip } from "../features/playback/webPip";
 import AppUpdateDot from "../shared/ui/AppUpdateDot";
-import { SeasonParticles } from "../shared/ui/seasonParticles";
+import { SeasonParticles, useHomeSeasonParticles, useReaderSeasonParticles, useVideoSeasonParticles } from "../shared/ui/seasonParticles";
 import { useAppUpdate, useAppUpdateDialog, useAppUpdatePromptVisible } from "../shared/model/appUpdater";
 import { formatUserError } from "../shared/api/errorFormat";
 import { N_, tr, useLocale } from "../shared/i18n";
@@ -2843,6 +2843,32 @@ const LanBackgroundSyncBridge = memo(function LanBackgroundSyncBridge({
   return null;
 });
 
+/* 季节粒子宿主：单独订阅 tab（不拖根 App 重渲染）。首页视频流播放时
+   粒子保留（用户喜欢），只降密度/帧率保流畅；「首页粒子」开关关掉时
+   只首页不飘，其他页面照常。 */
+const SeasonParticlesHost = memo(function SeasonParticlesHost({ active }: { active: boolean }) {
+  const { tab, stack } = useNavigation();
+  const homeOn = useHomeSeasonParticles();
+  const videoOn = useVideoSeasonParticles();
+  const readerOn = useReaderSeasonParticles();
+  const topKind = stack[stack.length - 1]?.kind;
+  const onHome = tab === "home" && stack.length === 0;
+  const onVideo = topKind === "feed";
+  const onReader = topKind === "mangaReader" || topKind === "novelReader";
+  const contextOn = onHome ? homeOn : onVideo ? videoOn : onReader ? readerOn : true;
+  /* 切页瞬间冻结粒子 260ms：过渡期全屏画布重绘会加重重影与掉帧 */
+  const [switchFrozen, setSwitchFrozen] = useState(false);
+  const firstRef = useRef(true);
+  useEffect(() => {
+    if (firstRef.current) { firstRef.current = false; return; }
+    setSwitchFrozen(true);
+    const t = window.setTimeout(() => setSwitchFrozen(false), 260);
+    return () => window.clearTimeout(t);
+  }, [tab, stack.length]);
+  /* 首页/视频/阅读飘时降密度降帧保流畅，画布不挡操作（pointer-events none） */
+  return <SeasonParticles active={active && contextOn} lite={onHome || onVideo || onReader} paused={switchFrozen} />;
+});
+
 /** Zero-UI tab side-effect bridge so root App() never subscribes to `tab` changes. */
 const TabEffectsBridge = memo(function TabEffectsBridge({
   availableTabs,
@@ -3219,9 +3245,9 @@ const App = memo(function App() {
     topStackKind === "post";
   /* 季节粒子全页面飘（板块/我的/搜索/详情/设置等），阅读器与播放页不飘；
      弹窗/登录/源切换等覆盖层打开时停，画布层级在页面之上、弹窗之下。 */
+  /* 首页/视频页/阅读页是否飘由各自开关在 SeasonParticlesHost 里决定 */
   const seasonParticlesActive =
-    !fs && !clean && !locked && !loginOpen && !rootOverlayOpen && !updateDialogOpen
-    && topStackKind !== "feed" && topStackKind !== "mangaReader" && topStackKind !== "novelReader";
+    !fs && !clean && !locked && !loginOpen && !rootOverlayOpen && !updateDialogOpen;
 
   /* iOS keeps player gestures free of selection handles while inputs and reading text
      retain native selection/copy. Pointer targeting also handles non-focusable articles. */
@@ -3290,7 +3316,7 @@ const App = memo(function App() {
       {isMobile
         ? <MobileShell sourceOverlayOpen={rootOverlayOpen} updatePromptSuppressed={updatePromptSuppressed} onOpenSourceSwitcher={sourceSwitchAvailable ? openSourceSwitcher : undefined} />
         : <DesktopShell sourceOverlayOpen={rootOverlayOpen} updatePromptSuppressed={updatePromptSuppressed} langBarSuppressed={langBarSuppressed} onOpenSourceSwitcher={sourceSwitchAvailable ? openSourceSwitcher : undefined} />}
-      <SeasonParticles active={seasonParticlesActive} />
+      <SeasonParticlesHost active={seasonParticlesActive} />
       {capabilities.account && <LoginModalHost />}
       {sourceSwitchAvailable && (sourceSwitcherVisited || sourceSwitcherOpen) && (
         <Suspense fallback={sourceSwitcherOpen ? <OverlayLoading label={tr("common.switchSource")} /> : null}>

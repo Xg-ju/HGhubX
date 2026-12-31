@@ -8,7 +8,7 @@ use super::manifest::{
     SHARE_CODE_PREFIX,
 };
 use super::runtime::{
-    attempt_timeout_secs, check_candidate_origins, host_http_request,
+    attempt_timeout_secs, check_candidate_origins, host_http_request, no_cache_headers,
     invoke_source_for_check_origin, invoke_source_init, is_non_retryable_origin_error,
 };
 use super::share_link::emit_transfer_progress;
@@ -234,7 +234,7 @@ async fn resolve_raw_input_with_progress(
             match host_http_request(
                 "GET",
                 &url,
-                &HashMap::new(),
+                &no_cache_headers(),
                 None,
                 None,
                 MAX_IMPORT_PAYLOAD_BYTES,

@@ -76,10 +76,10 @@ a { text-underline-offset:3px; }
 @keyframes motion-page-in { 0%{transform:translate3d(100%,0,0)} 100%{transform:none} }
 @keyframes motion-win-page-in { 0%{opacity:0;transform:translate3d(0,18px,0) scale(.992)} 100%{opacity:1;transform:none} }
 @keyframes motion-layer-reveal { 0%{transform:translate3d(-12px,0,0)} 100%{transform:none} }
-@keyframes motion-tab-in { 0%{opacity:.45;transform:translate3d(0,10px,0)} 100%{opacity:1;transform:none} }
-@keyframes motion-tab-in-forward { 0%{opacity:.68;transform:translate3d(24px,0,0)} 100%{opacity:1;transform:none} }
-@keyframes motion-tab-in-backward { 0%{opacity:.68;transform:translate3d(-24px,0,0)} 100%{opacity:1;transform:none} }
-@keyframes motion-tab-in-fade { 0%{opacity:.55} 100%{opacity:1} }
+@keyframes motion-tab-in { 0%{transform:translate3d(0,10px,0)} 100%{transform:none} }
+@keyframes motion-tab-in-forward { 0%{transform:translate3d(24px,0,0)} 100%{transform:none} }
+@keyframes motion-tab-in-backward { 0%{transform:translate3d(-24px,0,0)} 100%{transform:none} }
+@keyframes motion-tab-in-fade { 0%{transform:translate3d(0,6px,0)} 100%{transform:none} }
 @keyframes motion-tab-out-forward { 0%{transform:none} 100%{transform:translate3d(-12px,0,0)} }
 @keyframes motion-tab-out-backward { 0%{transform:none} 100%{transform:translate3d(12px,0,0)} }
 @keyframes motion-dialog-in { from{opacity:0;transform:translate3d(0,12px,0) scale(.975)} to{opacity:1;transform:none} }
@@ -182,6 +182,8 @@ html[data-cover-aspect="square"] .ios-image[data-cover-fit="contain"] .ios-image
 .ios-default-cover.is-dark .ios-default-cover-author { text-shadow:0 1px 4px rgb(0 0 0 / .4); }
 .ios-image-error { position:absolute; inset:0; z-index:2; display:grid; place-items:center; background:var(--p-s3); color:var(--p-dim); font-size:24px; font-weight:var(--hg-fw-600, 600); letter-spacing:2px; }
 .ios-media-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px 14px; align-items:start; }
+/* 长网格屏外卡片跳过渲染（封面 SVG 节点多）；不支持的 WebView 自动忽略 */
+.ios-media-grid>* { content-visibility:auto; contain-intrinsic-size:auto 300px; }
 .ios-media-grid.is-wide { grid-template-columns:repeat(auto-fill,minmax(var(--poster-grid-min,164px),1fr)); gap:24px 18px; }
 .ios-poster { display:flex; flex-direction:column; align-items:stretch; text-align:left; padding:0; width:100%; min-width:0; background:none; border:0; border-radius:0; }
 .ios-poster.has-long-press { -webkit-user-select:none; user-select:none; }
@@ -610,14 +612,14 @@ html.theme-light .ios-settings-range::-moz-range-thumb { background:#fff; border
 html.theme-light .a-page-in { box-shadow:-4px 0 12px rgb(16 22 36 / .08); }
 .win-page-in { animation:motion-win-page-in .22s var(--motion-glide) both; will-change:transform,opacity; }
 .ios-layer-reveal { animation:motion-layer-reveal .20s var(--motion-glide) both; will-change:transform; }
-.ios-tab-active { animation:motion-tab-in .22s var(--motion-glide) both; }
+.ios-tab-active { animation:motion-tab-in .16s var(--motion-glide) both; }
 [data-tab-pane][data-visited="true"].ios-tab-active:not([data-tab-enter]) { animation:none; }
-[data-tab-pane][data-tab-enter="forward"] { z-index:2; contain:layout style paint; animation:motion-tab-in-forward .21s var(--motion-glide) both; will-change:transform,opacity; }
-[data-tab-pane][data-tab-enter="backward"] { z-index:2; contain:layout style paint; animation:motion-tab-in-backward .21s var(--motion-glide) both; will-change:transform,opacity; }
-[data-tab-pane][data-tab-enter="fade"] { z-index:2; contain:layout style paint; animation:motion-tab-in-fade .18s ease-out both; will-change:opacity; }
+[data-tab-pane][data-tab-enter="forward"] { z-index:2; contain:layout style paint; animation:motion-tab-in-forward .16s var(--motion-glide) both; will-change:transform; }
+[data-tab-pane][data-tab-enter="backward"] { z-index:2; contain:layout style paint; animation:motion-tab-in-backward .16s var(--motion-glide) both; will-change:transform; }
+[data-tab-pane][data-tab-enter="fade"] { z-index:2; contain:layout style paint; animation:motion-tab-in-fade .14s ease-out both; will-change:transform; }
 .ios-tab-pane-exiting { z-index:1; contain:layout style paint; will-change:transform; }
-.ios-tab-pane-exiting[data-tab-exit="forward"] { animation:motion-tab-out-forward .21s var(--motion-glide) both; }
-.ios-tab-pane-exiting[data-tab-exit="backward"] { animation:motion-tab-out-backward .21s var(--motion-glide) both; }
+.ios-tab-pane-exiting[data-tab-exit="forward"] { animation:motion-tab-out-forward .16s var(--motion-glide) both; }
+.ios-tab-pane-exiting[data-tab-exit="backward"] { animation:motion-tab-out-backward .16s var(--motion-glide) both; }
 .ios-tab-pane-warm { animation:none!important; transform:translate3d(-200%,0,0); contain:strict; z-index:0; }
 .ios-tab-pane-hidden,
 .ios-layer-hidden { visibility:hidden; content-visibility:hidden; contain:strict; pointer-events:none; z-index:0; }

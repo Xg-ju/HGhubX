@@ -1410,6 +1410,8 @@ html.hg-custom-bg body::before {
   inset: 0;
   z-index: 0;
   pointer-events: none;
+  /* 提升为独立合成层：滚动内容时大图不跟着重绘 */
+  transform: translateZ(0);
   background-image:
     linear-gradient(rgb(4 6 10 / var(--hg-custom-bg-transparency, 0.55)), rgb(4 6 10 / var(--hg-custom-bg-transparency, 0.55))),
     var(--hg-custom-bg-image);
@@ -1443,4 +1445,19 @@ html.hg-custom-bg .ios-shelf-wrap,
 html.hg-custom-bg .continue-watching-shelf.is-contained::after { --shelf-fade-bg: transparent; }
 html.hg-custom-bg .video-details-panel .ios-shelf-wrap { --shelf-fade-bg: var(--p-s1); }
 html.hg-custom-bg .sticky.bg-bg { background-color: var(--glass-bg-strong) !important; }
+/* 卡片透明度（默认 0=官方不透明）：只透内容卡片/设置组表面露出背景，
+   纯色混合不用 backdrop blur；弹窗内与底栏恢复不透明保可读。 */
+html.hg-custom-bg .ios-surface,
+html.hg-custom-bg .ios-setting-group,
+html.hg-custom-bg .ios-account-card,
+html.hg-custom-bg .bg-s1 {
+  background-color: color-mix(in srgb, var(--p-s1) calc((1 - var(--hg-card-transparency, 0)) * 100%), transparent) !important;
+}
+html.hg-custom-bg .bg-s2 {
+  background-color: color-mix(in srgb, var(--p-s2) calc((1 - var(--hg-card-transparency, 0)) * 100%), transparent) !important;
+}
+html.hg-custom-bg .ios-dialog .ios-surface,
+html.hg-custom-bg .ios-dialog .ios-setting-group,
+html.hg-custom-bg .ios-dialog .bg-s1 { background-color: var(--p-s1) !important; }
+html.hg-custom-bg .ios-dialog .bg-s2 { background-color: var(--p-s2) !important; }
 

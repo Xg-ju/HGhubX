@@ -33,6 +33,9 @@ const DURABLE_KEYS = new Set([
   "hghubx_iptv_recent_v1",
   "hghubx_custom_background_v1", // 自定义背景图/压暗/开关
   "hghubx_season_particles_v1",
+  "hghubx_season_particles_home_v1",
+  "hghubx_season_particles_video_v1",
+  "hghubx_season_particles_reader_v1",
   "hghubx_bgm_v1", // 背景音乐开关/选曲/音量（导入音频本体不镜像）
 ]);
 
@@ -52,9 +55,12 @@ function flushPending() {
 
 function queueMirror(key: string, value: string | null) {
   pending.set(key, value);
-  // 合并同一 tick 的连续写（如阅读滚动进度），但窗口极短，杀后台前基本已落盘
+  // 合并同一 tick 的连续写（如阅读滚动进度），但窗口极短，杀后台前基本已落盘。
+  // 大值（如自定义背景图 data URL）原子写+fsync 贵，合并窗口放宽到 800ms，
+  // pagehide/切后台仍立即 flush，不丢数据。
+  const delay = value && value.length > 65536 ? 800 : 50;
   if (flushTimer === undefined) {
-    flushTimer = window.setTimeout(flushPending, 50);
+    flushTimer = window.setTimeout(flushPending, delay);
   }
 }
 

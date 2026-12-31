@@ -3,7 +3,7 @@
    按书名哈希取模轮换，同一本书在所有页面都是同一张。
    书名印顶部、作者名印底部；长书名分行/缩小/截断规则见 splitTitle。 */
 
-import { useSyncExternalStore } from "react";
+import { memo, useSyncExternalStore } from "react";
 
 /* 「统一系统封面」开关：默认开。开=小说全部用系统封面；
    关=恢复源站封面图，无图/加载失败仍用系统封面兜底。
@@ -367,7 +367,7 @@ export function coverVariantForTitle(title: string): number {
   return hashTitle(title) % VARIANTS.length;
 }
 
-export function DefaultCover({ title, author, variant }: { title: string; author?: string; variant?: number }) {
+export const DefaultCover = memo(function DefaultCover({ title, author, variant }: { title: string; author?: string; variant?: number }) {
   const variantIndex = variant !== undefined ? ((variant % VARIANTS.length) + VARIANTS.length) % VARIANTS.length : coverVariantForTitle(title);
   const v = VARIANTS[variantIndex];
   const lines = splitCoverTitle(title);
@@ -407,4 +407,4 @@ export function DefaultCover({ title, author, variant }: { title: string; author
       {cleanAuthor && <div className="ios-default-cover-author">{cleanAuthor}</div>}
     </div>
   );
-}
+});

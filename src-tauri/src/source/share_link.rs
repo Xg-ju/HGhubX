@@ -11,7 +11,7 @@
 use super::manifest::{
     encode_share_bundle_index, MAX_IMPORT_PAYLOAD_BYTES, MAX_SHARE_LINK_PAYLOAD_BYTES,
 };
-use super::runtime::{host_http_request, host_http_request_with_body_limit};
+use super::runtime::{host_http_request, host_http_request_with_body_limit, no_cache_headers};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -290,7 +290,7 @@ pub(crate) async fn fetch_share_part(
     let resp = host_http_request(
         "GET",
         &safe_url,
-        &HashMap::new(),
+        &no_cache_headers(),
         None,
         Some(&allowed),
         MAX_IMPORT_PAYLOAD_BYTES,

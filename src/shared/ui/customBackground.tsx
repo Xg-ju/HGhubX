@@ -12,6 +12,11 @@ export const CUSTOM_BG_KEY = "hghubx_custom_background_v1";
 export const CUSTOM_BG_TRANSPARENCY_DEFAULT = 0.55;
 export const CUSTOM_BG_TRANSPARENCY_MIN = 0.15;
 export const CUSTOM_BG_TRANSPARENCY_MAX = 0.9;
+/* 卡片透明度：0=官方不透明（默认），上限 0.7 保文字可读；只透内容卡片/
+ * 设置组表面，弹窗与底栏不透。无自定义背景时调了也无害（规则只在背景开启时生效）。 */
+export const CUSTOM_CARD_TRANSPARENCY_DEFAULT = 0;
+export const CUSTOM_CARD_TRANSPARENCY_MIN = 0;
+export const CUSTOM_CARD_TRANSPARENCY_MAX = 0.7;
 
 export interface CustomBackgroundState {
   /** 是否启用（默认关；上传图片后自动开，关掉保留图片可再开）。 */
@@ -20,12 +25,19 @@ export interface CustomBackgroundState {
   image: string;
   /** 背景透明度 0.15–0.9，越大越淡（保证文字可读下限）。 */
   transparency: number;
+  /** 卡片透明度 0–0.7，0 为官方不透明。 */
+  cardTransparency: number;
 }
 
-const DEFAULT_STATE: CustomBackgroundState = { on: false, image: "", transparency: CUSTOM_BG_TRANSPARENCY_DEFAULT };
+const DEFAULT_STATE: CustomBackgroundState = { on: false, image: "", transparency: CUSTOM_BG_TRANSPARENCY_DEFAULT, cardTransparency: CUSTOM_CARD_TRANSPARENCY_DEFAULT };
 
 let state: CustomBackgroundState | null = null;
 const listeners = new Set<() => void>();
+
+function clampCardTransparency(value: number): number {
+  if (!Number.isFinite(value)) return CUSTOM_CARD_TRANSPARENCY_DEFAULT;
+  return Math.min(CUSTOM_CARD_TRANSPARENCY_MAX, Math.max(CUSTOM_CARD_TRANSPARENCY_MIN, value));
+}
 
 function clampTransparency(value: number): number {
   if (!Number.isFinite(value)) return CUSTOM_BG_TRANSPARENCY_DEFAULT;
@@ -43,6 +55,7 @@ export function customBackgroundState(): CustomBackgroundState {
           on: parsed.on === true && typeof parsed.image === "string" && parsed.image.startsWith("data:image/"),
           image: typeof parsed.image === "string" && parsed.image.startsWith("data:image/") ? parsed.image : "",
           transparency: clampTransparency(Number(parsed.transparency ?? parsed.dim)),
+          cardTransparency: clampCardTransparency(Number(parsed.cardTransparency)),
         };
       }
     } catch { /* 损坏数据按默认关处理，不挡启动 */ }
@@ -56,23 +69,57 @@ function applyToDocument(next: CustomBackgroundState) {
     root.classList.add("hg-custom-bg");
     root.style.setProperty("--hg-custom-bg-image", `url("${next.image}")`);
     root.style.setProperty("--hg-custom-bg-transparency", String(clampTransparency(next.transparency)));
+    root.style.setProperty("--hg-card-transparency", String(clampCardTransparency(next.cardTransparency)));
   } else {
     root.classList.remove("hg-custom-bg");
     root.style.removeProperty("--hg-custom-bg-image");
     root.style.removeProperty("--hg-custom-bg-transparency");
+    root.style.removeProperty("--hg-card-transparency");
+  }
+}
+
+let persistTimer: number | undefined;
+let pendingPersist: CustomBackgroundState | null = null;
+
+function persistNow(next: CustomBackgroundState): boolean {
+  try {
+    localStorage.setItem(CUSTOM_BG_KEY, JSON.stringify(next));
+    return true;
+  } catch {
+    return false;
   }
 }
 
 function commit(next: CustomBackgroundState): boolean {
-  try {
-    localStorage.setItem(CUSTOM_BG_KEY, JSON.stringify(next));
-  } catch {
-    return false;
-  }
+  if (!persistNow(next)) return false;
+  pendingPersist = null;
   state = next;
   applyToDocument(next);
   listeners.forEach((fn) => fn());
   return true;
+}
+
+/* 透明度滑杆拖动时每格都触发：整份状态含背景图 data URL，逐格
+ * JSON.stringify+写盘+durable 镜像 fsync 会卡手。先即时上屏，
+ * 落盘合并到停手 400ms 后一次；切后台由 pagehide 兜底 flush。 */
+function commitDebounced(next: CustomBackgroundState): boolean {
+  state = next;
+  applyToDocument(next);
+  listeners.forEach((fn) => fn());
+  pendingPersist = next;
+  if (persistTimer === undefined) {
+    persistTimer = window.setTimeout(() => {
+      persistTimer = undefined;
+      if (pendingPersist) { persistNow(pendingPersist); pendingPersist = null; }
+    }, 400);
+  }
+  return true;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    if (pendingPersist) { persistNow(pendingPersist); pendingPersist = null; }
+  });
 }
 
 export function useCustomBackground(): CustomBackgroundState {
@@ -98,9 +145,14 @@ export function setCustomBackgroundOn(on: boolean): boolean {
   return commit({ ...current, on });
 }
 
+export function setCustomCardTransparency(cardTransparency: number): boolean {
+  const current = customBackgroundState();
+  return commitDebounced({ ...current, cardTransparency: clampCardTransparency(cardTransparency) });
+}
+
 export function setCustomBackgroundTransparency(transparency: number): boolean {
   const current = customBackgroundState();
-  return commit({ ...current, transparency: clampTransparency(transparency) });
+  return commitDebounced({ ...current, transparency: clampTransparency(transparency) });
 }
 
 /** 上传新图并自动开启。 */

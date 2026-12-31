@@ -9,10 +9,15 @@ import { Toggle } from "../../shared/ui/ui";
 import { ILayers } from "../../shared/ui/icons";
 import {
   clearCustomBackground,
+  CUSTOM_BG_TRANSPARENCY_DEFAULT,
   CUSTOM_BG_TRANSPARENCY_MAX,
   CUSTOM_BG_TRANSPARENCY_MIN,
+  CUSTOM_CARD_TRANSPARENCY_DEFAULT,
+  CUSTOM_CARD_TRANSPARENCY_MAX,
+  CUSTOM_CARD_TRANSPARENCY_MIN,
   fileToBackgroundDataUrl,
   setCustomBackgroundTransparency,
+  setCustomCardTransparency,
   setCustomBackgroundImage,
   setCustomBackgroundOn,
   useCustomBackground,
@@ -84,9 +89,13 @@ export default function CustomBackgroundSetting() {
         />
       </div>
       {bg.image && (
-        <>
         <label className="ios-settings-row">
-          <span className="text-[14px] text-on shrink-0">{tr("settings.customBackground.transparency")}</span>
+          <button
+            type="button"
+            className="text-[14px] text-on shrink-0 cursor-pointer"
+            data-custom-bg-transparency-reset=""
+            onClick={(e) => { e.preventDefault(); setCustomBackgroundTransparency(CUSTOM_BG_TRANSPARENCY_DEFAULT); }}
+          >{tr("settings.customBackground.transparency")}</button>
           <input
             type="range"
             className="hg-range flex-1 min-w-0"
@@ -100,11 +109,27 @@ export default function CustomBackgroundSetting() {
           />
           <span className="text-[12px] text-mut shrink-0 tabular-nums">{Math.round(bg.transparency * 100)}%</span>
         </label>
-        <div className="ios-settings-row">
-          <span className="text-[12px] text-mut">{tr("settings.customBackground.transparencyHint")}</span>
-        </div>
-        </>
       )}
+      <label className="ios-settings-row">
+        <button
+          type="button"
+          className="text-[14px] text-on shrink-0 cursor-pointer"
+          data-custom-card-transparency-reset=""
+          onClick={(e) => { e.preventDefault(); setCustomCardTransparency(CUSTOM_CARD_TRANSPARENCY_DEFAULT); }}
+        >{tr("settings.customBackground.cardTransparency")}</button>
+        <input
+          type="range"
+          className="hg-range flex-1 min-w-0"
+          min={CUSTOM_CARD_TRANSPARENCY_MIN}
+          max={CUSTOM_CARD_TRANSPARENCY_MAX}
+          step={0.05}
+          value={bg.cardTransparency}
+          aria-label={tr("settings.customBackground.cardTransparency")}
+          data-custom-card-transparency=""
+          onChange={(e) => setCustomCardTransparency(Number(e.target.value))}
+        />
+        <span className="text-[12px] text-mut shrink-0 tabular-nums">{Math.round(bg.cardTransparency * 100)}%</span>
+      </label>
     </>
   );
 }

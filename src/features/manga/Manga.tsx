@@ -23,6 +23,7 @@ import { SourceSelect } from "../../shared/ui/SourceSelect";
 import { LanInterconnectIcon } from "../settings/lan/lanIcons";
 import SourceCheckbox from "../settings/SourceCheckbox";
 import { formatI18nList, tr } from "../../shared/i18n";
+import { notifyLibrarySourceChanged, onLibrarySourceChanged } from "../../shared/lib/sourceEvents";
 import { CategoryHeroCarousel } from "../category/CategoryHeroCarousel";
 import type { CategoryHeroSlide } from "../category/categoryOverview";
 import {
@@ -409,6 +410,20 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
     previewQueueRef.current = [];
   }, [activeId]);
 
+  /* 源在任何入口被更新/导入/移除后广播到这里：重拉 home 并清分区预览，
+     不再停在更新前的旧分类/旧条目（tab 保活，state 不会自己刷新）。 */
+  useEffect(() => onLibrarySourceChanged("manga", () => {
+    previewLoadedRef.current.clear();
+    previewQueueRef.current = [];
+    setPreviews(new Map());
+    setCategories([]);
+    setSections([]);
+    setCategoryId(null);
+    setSectionView(null);
+    void refreshSources();
+    setReloadSeq((n) => n + 1);
+  }), [refreshSources]);
+
   useEffect(() => {
     if (browsing || channels.length === 0) return;
     /* 首屏分区不等观察器：串行队列先拉前几个，避免骨架久等像加载不出来。 */
@@ -548,7 +563,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
                       key={item.id}
                       item={item}
                       pluginId={activeId}
-                      onOpen={() => openItem(activeId, item)}
+                      onOpenItem={openItem}
                     />
                   ))}
                 </div>
@@ -646,7 +661,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
                           <MangaCard
                             item={item}
                             pluginId={activeId}
-                            onOpen={() => openItem(activeId, item)}
+                            onOpenItem={openItem}
                           />
                         </div>
                       ))}
@@ -686,7 +701,6 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
         onPrefs={setPrefs}
         onChanged={() => {
           void refreshSources();
-          setReloadSeq((n) => n + 1);
         }}
       />
     </div>
@@ -694,12 +708,22 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
 }
 
 const MangaCard = memo(function MangaCard({
-  item, pluginId, onOpen,
+  item, pluginId, onOpenItem,
 }: {
   item: MangaItem;
   pluginId: string;
-  onOpen: () => void;
+  onOpenItem: (pluginId: string, item: MangaItem) => void;
 }) {
+  /* 稳定引用保住 MediaCard 的 memo，理由同 NovelCard */
+  const fallbackCover = useMemo(
+    () => ({ title: item.title, author: item.author || undefined }),
+    [item.title, item.author],
+  );
+  const cornerBadges = useMemo(
+    () => (item.status ? [{ label: item.status === "completed" ? tr("manga.completed") : item.status === "ongoing" ? tr("manga.ongoing") : item.status, tone: "update" as const }] : undefined),
+    [item.status],
+  );
+  const onOpen = useCallback(() => onOpenItem(pluginId, item), [onOpenItem, pluginId, item]);
   return (
     <MediaCard
       title={item.title}
@@ -707,8 +731,8 @@ const MangaCard = memo(function MangaCard({
       coverSourceId={pluginId}
       coverRole="post"
       coverVote={false}
-      fallbackCover={{ title: item.title, author: item.author || undefined }}
-      cornerBadges={item.status ? [{ label: item.status === "completed" ? tr("manga.completed") : item.status === "ongoing" ? tr("manga.ongoing") : item.status, tone: "update" as const }] : undefined}
+      fallbackCover={fallbackCover}
+      cornerBadges={cornerBadges}
       score={item.score}
       episode={item.remarks || undefined}
       subtitle={item.author || item.category || (item.tags.length > 0 ? item.tags.join(" · ") : undefined)}
@@ -1031,7 +1055,7 @@ function MangaGroupPicker({ groups, value, onChange, disabled }: {
 const MANGA_SOURCE_ACTION = isMobile ? "min-h-11 text-[13px] font-medium" : "min-h-[38px] text-[13px] font-medium";
 
 function MangaManageSheet({
-  open, onClose, sources, prefs, onPrefs, onChanged, embedded = false,
+  open, onClose, sources, prefs, onPrefs, onChanged: onChangedProp, embedded = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -1042,6 +1066,12 @@ function MangaManageSheet({
   embedded?: boolean;
 }) {
   const toast = useToast();
+  /* 所有入口共用本组件：源变更在此统一广播，对应 tab 重拉 home，
+     不靠各入口自己记得通知（此前我的/搜索/设置入口更新后首页停旧数据）。 */
+  const onChanged = useCallback(() => {
+    onChangedProp();
+    notifyLibrarySourceChanged("manga");
+  }, [onChangedProp]);
   const [draft, setDraft] = useState("");
   const [importExpanded, setImportExpanded] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -1242,9 +1272,10 @@ function MangaManageSheet({
       });
       onChanged();
       setImportExpanded(false);
+      const versionList = formatI18nList(result.imported.map((src) => `${src.name} v${src.version}`));
       toast(removed.length > 0
-        ? tr("manga.subscriptionSynced", result.imported.length, removed.length)
-        : tr("manga.importedCount", result.imported.length), "ok");
+        ? tr("manga.subscriptionSyncedVersions", result.imported.length, versionList, removed.length)
+        : tr("manga.subscriptionUpdatedVersions", result.imported.length, versionList), "ok");
     } catch (e) {
       toast(mangaErrorText(e), "info");
     } finally {

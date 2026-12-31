@@ -12,7 +12,7 @@ use super::manifest::{
     decode_package_input, is_safe_id, validate_package, SourcePackage,
     MAX_IMPORT_PAYLOAD_BYTES,
 };
-use super::runtime::{host_http_request, invoke_source_with_ctx};
+use super::runtime::{host_http_request, invoke_source_with_ctx, no_cache_headers};
 use super::store::SourceMediaPolicy;
 use super::store_arc;
 use once_cell::sync::Lazy;
@@ -152,7 +152,7 @@ async fn fetch_text(url: &str) -> Result<String, String> {
     let resp = host_http_request(
         "GET",
         url,
-        &HashMap::new(),
+        &no_cache_headers(),
         None,
         None,
         MAX_IMPORT_PAYLOAD_BYTES,
