@@ -94,8 +94,18 @@ export function setBgmTrack(track: BgmTrack): boolean {
   return commit({ ...bgmState(), track });
 }
 
+let volumePersistTimer: number | undefined;
 export function setBgmVolume(volume: number): boolean {
-  return commit({ ...bgmState(), volume: Math.min(1, Math.max(0, volume)) });
+  /* 音量拖动：即时调增益，不逐格写盘/通知 React，停手 400ms 落盘。 */
+  state = { ...bgmState(), volume: Math.min(1, Math.max(0, volume)) };
+  engine.applyVolume(state.volume);
+  if (volumePersistTimer === undefined) {
+    volumePersistTimer = window.setTimeout(() => {
+      volumePersistTimer = undefined;
+      try { localStorage.setItem(BGM_KEY, JSON.stringify(bgmState())); } catch { /* ignore */ }
+    }, 400);
+  }
+  return true;
 }
 
 /* 导入音频本体存 IndexedDB（Blob 原样存，不占 localStorage 配额，
@@ -246,6 +256,7 @@ interface Engine {
   /** 视频页/切后台等外部暂停原因。 */
   suspended: boolean;
   sync: () => void;
+  applyVolume: (volume: number) => void;
   setSuspended: (suspended: boolean) => void;
 }
 
@@ -326,6 +337,12 @@ const engine: Engine = {
     engine.stopCurrent?.();
     engine.stopCurrent = startSynth(current.track, current.volume);
     engine.playingTrack = current.track;
+  },
+  applyVolume(volume: number) {
+    if (engine.audioEl) engine.audioEl.volume = volume;
+    if (engine.master && engine.ctx) {
+      engine.master.gain.setTargetAtTime(volume * 0.9, engine.ctx.currentTime, 0.03);
+    }
   },
   setSuspended(suspended: boolean) {
     if (engine.suspended === suspended) return;

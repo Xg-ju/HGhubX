@@ -12,11 +12,16 @@ export const CUSTOM_BG_KEY = "hghubx_custom_background_v1";
 export const CUSTOM_BG_TRANSPARENCY_DEFAULT = 0.55;
 export const CUSTOM_BG_TRANSPARENCY_MIN = 0.15;
 export const CUSTOM_BG_TRANSPARENCY_MAX = 0.9;
-/* 卡片透明度：0=官方不透明（默认），上限 0.7 保文字可读；只透内容卡片/
- * 设置组表面，弹窗与底栏不透。无自定义背景时调了也无害（规则只在背景开启时生效）。 */
+/* 卡片透明度：0=官方不透明（默认），上限 1 全透；透所有内容表面
+ * （含设置侧边栏），弹窗与阅读/播放内恢复不透明保可读。
+ * 胶囊透明度独立一档：源/分类/标签/底栏胶囊统一跟随，默认 0。
+ * 无自定义背景时调了也无害（规则只在背景开启时生效）。 */
 export const CUSTOM_CARD_TRANSPARENCY_DEFAULT = 0;
 export const CUSTOM_CARD_TRANSPARENCY_MIN = 0;
-export const CUSTOM_CARD_TRANSPARENCY_MAX = 0.7;
+export const CUSTOM_CARD_TRANSPARENCY_MAX = 1;
+export const CUSTOM_CAPSULE_TRANSPARENCY_DEFAULT = 0;
+export const CUSTOM_CAPSULE_TRANSPARENCY_MIN = 0;
+export const CUSTOM_CAPSULE_TRANSPARENCY_MAX = 1;
 
 export interface CustomBackgroundState {
   /** 是否启用（默认关；上传图片后自动开，关掉保留图片可再开）。 */
@@ -25,11 +30,13 @@ export interface CustomBackgroundState {
   image: string;
   /** 背景透明度 0.15–0.9，越大越淡（保证文字可读下限）。 */
   transparency: number;
-  /** 卡片透明度 0–0.7，0 为官方不透明。 */
+  /** 卡片透明度 0–1，0 为官方不透明。 */
   cardTransparency: number;
+  /** 胶囊透明度 0–1，0 为官方不透明。 */
+  capsuleTransparency: number;
 }
 
-const DEFAULT_STATE: CustomBackgroundState = { on: false, image: "", transparency: CUSTOM_BG_TRANSPARENCY_DEFAULT, cardTransparency: CUSTOM_CARD_TRANSPARENCY_DEFAULT };
+const DEFAULT_STATE: CustomBackgroundState = { on: false, image: "", transparency: CUSTOM_BG_TRANSPARENCY_DEFAULT, cardTransparency: CUSTOM_CARD_TRANSPARENCY_DEFAULT, capsuleTransparency: CUSTOM_CAPSULE_TRANSPARENCY_DEFAULT };
 
 let state: CustomBackgroundState | null = null;
 const listeners = new Set<() => void>();
@@ -37,6 +44,11 @@ const listeners = new Set<() => void>();
 function clampCardTransparency(value: number): number {
   if (!Number.isFinite(value)) return CUSTOM_CARD_TRANSPARENCY_DEFAULT;
   return Math.min(CUSTOM_CARD_TRANSPARENCY_MAX, Math.max(CUSTOM_CARD_TRANSPARENCY_MIN, value));
+}
+
+function clampCapsuleTransparency(value: number): number {
+  if (!Number.isFinite(value)) return CUSTOM_CAPSULE_TRANSPARENCY_DEFAULT;
+  return Math.min(CUSTOM_CAPSULE_TRANSPARENCY_MAX, Math.max(CUSTOM_CAPSULE_TRANSPARENCY_MIN, value));
 }
 
 function clampTransparency(value: number): number {
@@ -56,6 +68,7 @@ export function customBackgroundState(): CustomBackgroundState {
           image: typeof parsed.image === "string" && parsed.image.startsWith("data:image/") ? parsed.image : "",
           transparency: clampTransparency(Number(parsed.transparency ?? parsed.dim)),
           cardTransparency: clampCardTransparency(Number(parsed.cardTransparency)),
+          capsuleTransparency: clampCapsuleTransparency(Number(parsed.capsuleTransparency)),
         };
       }
     } catch { /* 损坏数据按默认关处理，不挡启动 */ }
@@ -70,11 +83,13 @@ function applyToDocument(next: CustomBackgroundState) {
     root.style.setProperty("--hg-custom-bg-image", `url("${next.image}")`);
     root.style.setProperty("--hg-custom-bg-transparency", String(clampTransparency(next.transparency)));
     root.style.setProperty("--hg-card-transparency", String(clampCardTransparency(next.cardTransparency)));
+    root.style.setProperty("--hg-capsule-transparency", String(clampCapsuleTransparency(next.capsuleTransparency)));
   } else {
     root.classList.remove("hg-custom-bg");
     root.style.removeProperty("--hg-custom-bg-image");
     root.style.removeProperty("--hg-custom-bg-transparency");
     root.style.removeProperty("--hg-card-transparency");
+    root.style.removeProperty("--hg-capsule-transparency");
   }
 }
 
@@ -102,10 +117,17 @@ function commit(next: CustomBackgroundState): boolean {
 /* 透明度滑杆拖动时每格都触发：整份状态含背景图 data URL，逐格
  * JSON.stringify+写盘+durable 镜像 fsync 会卡手。先即时上屏，
  * 落盘合并到停手 400ms 后一次；切后台由 pagehide 兜底 flush。 */
+let applyRaf = 0;
 function commitDebounced(next: CustomBackgroundState): boolean {
+  /* 滑杆拖动：只更新 CSS 变量（rAF 合并一帧一次），不通知 React
+   * 订阅者重渲染；滑杆行自己维护本地显示值。落盘仍合并。 */
   state = next;
-  applyToDocument(next);
-  listeners.forEach((fn) => fn());
+  if (!applyRaf) {
+    applyRaf = window.requestAnimationFrame(() => {
+      applyRaf = 0;
+      if (state) applyToDocument(state);
+    });
+  }
   pendingPersist = next;
   if (persistTimer === undefined) {
     persistTimer = window.setTimeout(() => {
@@ -148,6 +170,11 @@ export function setCustomBackgroundOn(on: boolean): boolean {
 export function setCustomCardTransparency(cardTransparency: number): boolean {
   const current = customBackgroundState();
   return commitDebounced({ ...current, cardTransparency: clampCardTransparency(cardTransparency) });
+}
+
+export function setCustomCapsuleTransparency(capsuleTransparency: number): boolean {
+  const current = customBackgroundState();
+  return commitDebounced({ ...current, capsuleTransparency: clampCapsuleTransparency(capsuleTransparency) });
 }
 
 export function setCustomBackgroundTransparency(transparency: number): boolean {

@@ -1,7 +1,7 @@
 /* 设置「自定义背景」：外观组内，照季节粒子行与备份行样式。
  * 上传图片后自动开启并套到所有页面（阅读器/播放页除外），
  * 透明度可调，恢复官方一键清掉。默认关。 */
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useToast } from "../../shared/model/store";
 import { tr } from "../../shared/i18n";
 import { Button } from "../../shared/ui/ios/controls";
@@ -15,13 +15,54 @@ import {
   CUSTOM_CARD_TRANSPARENCY_DEFAULT,
   CUSTOM_CARD_TRANSPARENCY_MAX,
   CUSTOM_CARD_TRANSPARENCY_MIN,
+  CUSTOM_CAPSULE_TRANSPARENCY_DEFAULT,
+  CUSTOM_CAPSULE_TRANSPARENCY_MAX,
+  CUSTOM_CAPSULE_TRANSPARENCY_MIN,
   fileToBackgroundDataUrl,
   setCustomBackgroundTransparency,
   setCustomCardTransparency,
+  setCustomCapsuleTransparency,
   setCustomBackgroundImage,
   setCustomBackgroundOn,
   useCustomBackground,
 } from "../../shared/ui/customBackground";
+
+
+/* 滑杆行本地状态：拖动只更新本行显示 + CSS 变量，不触发父级/全页重渲染；
+ * 点标签恢复默认。外部值变化（恢复官方等）时同步。 */
+function TransparencyRow({ label, value, min, max, defaultValue, dataAttr, onChange }: {
+  label: string; value: number; min: number; max: number; defaultValue: number;
+  dataAttr: string; onChange: (v: number) => void;
+}) {
+  const [local, setLocal] = useState(value);
+  const dragging = useRef(false);
+  useEffect(() => { if (!dragging.current) setLocal(value); }, [value]);
+  const apply = (v: number) => { setLocal(v); onChange(v); };
+  return (
+    <label className="ios-settings-row">
+      <button
+        type="button"
+        className="text-[14px] text-on shrink-0 cursor-pointer"
+        {...{ [`${dataAttr}-reset`]: "" }}
+        onClick={(e) => { e.preventDefault(); apply(defaultValue); }}
+      >{label}</button>
+      <input
+        type="range"
+        className="hg-range flex-1 min-w-0"
+        min={min}
+        max={max}
+        step={0.05}
+        value={local}
+        aria-label={label}
+        {...{ [dataAttr]: "" }}
+        onPointerDown={() => { dragging.current = true; }}
+        onPointerUp={() => { dragging.current = false; }}
+        onChange={(e) => apply(Number(e.target.value))}
+      />
+      <span className="text-[12px] text-mut shrink-0 tabular-nums">{Math.round(local * 100)}%</span>
+    </label>
+  );
+}
 
 export default function CustomBackgroundSetting() {
   const toast = useToast();
@@ -89,47 +130,34 @@ export default function CustomBackgroundSetting() {
         />
       </div>
       {bg.image && (
-        <label className="ios-settings-row">
-          <button
-            type="button"
-            className="text-[14px] text-on shrink-0 cursor-pointer"
-            data-custom-bg-transparency-reset=""
-            onClick={(e) => { e.preventDefault(); setCustomBackgroundTransparency(CUSTOM_BG_TRANSPARENCY_DEFAULT); }}
-          >{tr("settings.customBackground.transparency")}</button>
-          <input
-            type="range"
-            className="hg-range flex-1 min-w-0"
-            min={CUSTOM_BG_TRANSPARENCY_MIN}
-            max={CUSTOM_BG_TRANSPARENCY_MAX}
-            step={0.05}
-            value={bg.transparency}
-            aria-label={tr("settings.customBackground.transparency")}
-            data-custom-bg-transparency=""
-            onChange={(e) => setCustomBackgroundTransparency(Number(e.target.value))}
-          />
-          <span className="text-[12px] text-mut shrink-0 tabular-nums">{Math.round(bg.transparency * 100)}%</span>
-        </label>
-      )}
-      <label className="ios-settings-row">
-        <button
-          type="button"
-          className="text-[14px] text-on shrink-0 cursor-pointer"
-          data-custom-card-transparency-reset=""
-          onClick={(e) => { e.preventDefault(); setCustomCardTransparency(CUSTOM_CARD_TRANSPARENCY_DEFAULT); }}
-        >{tr("settings.customBackground.cardTransparency")}</button>
-        <input
-          type="range"
-          className="hg-range flex-1 min-w-0"
-          min={CUSTOM_CARD_TRANSPARENCY_MIN}
-          max={CUSTOM_CARD_TRANSPARENCY_MAX}
-          step={0.05}
-          value={bg.cardTransparency}
-          aria-label={tr("settings.customBackground.cardTransparency")}
-          data-custom-card-transparency=""
-          onChange={(e) => setCustomCardTransparency(Number(e.target.value))}
+        <TransparencyRow
+          label={tr("settings.customBackground.transparency")}
+          value={bg.transparency}
+          min={CUSTOM_BG_TRANSPARENCY_MIN}
+          max={CUSTOM_BG_TRANSPARENCY_MAX}
+          defaultValue={CUSTOM_BG_TRANSPARENCY_DEFAULT}
+          dataAttr="data-custom-bg-transparency"
+          onChange={setCustomBackgroundTransparency}
         />
-        <span className="text-[12px] text-mut shrink-0 tabular-nums">{Math.round(bg.cardTransparency * 100)}%</span>
-      </label>
+      )}
+      <TransparencyRow
+        label={tr("settings.customBackground.cardTransparency")}
+        value={bg.cardTransparency}
+        min={CUSTOM_CARD_TRANSPARENCY_MIN}
+        max={CUSTOM_CARD_TRANSPARENCY_MAX}
+        defaultValue={CUSTOM_CARD_TRANSPARENCY_DEFAULT}
+        dataAttr="data-custom-card-transparency"
+        onChange={setCustomCardTransparency}
+      />
+      <TransparencyRow
+        label={tr("settings.customBackground.capsuleTransparency")}
+        value={bg.capsuleTransparency}
+        min={CUSTOM_CAPSULE_TRANSPARENCY_MIN}
+        max={CUSTOM_CAPSULE_TRANSPARENCY_MAX}
+        defaultValue={CUSTOM_CAPSULE_TRANSPARENCY_DEFAULT}
+        dataAttr="data-custom-capsule-transparency"
+        onChange={setCustomCapsuleTransparency}
+      />
     </>
   );
 }

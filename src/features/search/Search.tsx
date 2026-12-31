@@ -223,52 +223,69 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     const seq = ++mangaSearchSeq.current;
     setMangaSearchState({ keyword, loading: true, groups: [] });
     void (async () => {
-      const groups: { source: MangaSourceInfo; items: MangaItem[]; error: string; page: number; hasMore: boolean; loadingMore: boolean }[] = [];
-      for (const source of (kind === "novel" ? novelSources : mangaSources)) {
-        if (mangaSearchSeq.current !== seq) return;
-        try {
-          const result = kind === "novel"
-            ? await novelSearch(source.id, keyword, 1)
-            : await mangaSearch(source.id, keyword, 1);
-          let items = result.items;
-          if (kind === "novel") {
-            /* 自定义书名源站搜不到：本地自定义过的书按自定义名/原名/标签
-               命中时注入结果（去重），原名搜索照常走源站。 */
-            const kw = keyword.trim().toLowerCase();
-            const seen = new Set(items.map((item) => item.id));
-            const local = Object.entries(readNovelCustomMap())
-              .filter(([key, book]) => key.startsWith(`${source.id}|`) && book.snapshot?.title)
-              .filter(([key, book]) => {
-                const novelId = key.slice(source.id.length + 1);
-                if (seen.has(novelId)) return false;
-                return Boolean(book.title?.toLowerCase().includes(kw)
-                  || book.snapshot?.title.toLowerCase().includes(kw)
-                  || book.tags?.some((tag) => tag.toLowerCase().includes(kw)));
-              })
-              .map(([key, book]) => ({
-                id: key.slice(source.id.length + 1),
-                title: book.snapshot?.title ?? "",
-                cover: book.snapshot?.cover ?? "",
-                remarks: "",
-                author: book.snapshot?.author ?? "",
-                desc: "",
-                status: "",
-                score: 0,
-                hot: "",
-                category: "",
-                tags: book.tags ?? [],
-              }));
-            items = [...local, ...items];
+      /* 多源并行 3 路：不同源在 Rust 侧是不同串行锁，串行逐源搜会让
+         后面的源干等前面全部完成。结果按源顺序占位发布，不乱序跳动。 */
+      type SearchGroup = { source: MangaSourceInfo; items: MangaItem[]; error: string; page: number; hasMore: boolean; loadingMore: boolean };
+      const sources = kind === "novel" ? novelSources : mangaSources;
+      const slots: (SearchGroup | null)[] = sources.map(() => null);
+      let cursor = 0;
+      const worker = async () => {
+        while (cursor < sources.length) {
+          if (mangaSearchSeq.current !== seq) return;
+          const index = cursor;
+          cursor += 1;
+          const source = sources[index];
+          try {
+            const result = kind === "novel"
+              ? await novelSearch(source.id, keyword, 1)
+              : await mangaSearch(source.id, keyword, 1);
+            let items = result.items;
+            if (kind === "novel") {
+              /* 自定义书名源站搜不到：本地自定义过的书按自定义名/原名/标签
+                 命中时注入结果（去重），原名搜索照常走源站。 */
+              const kw = keyword.trim().toLowerCase();
+              const seen = new Set(items.map((item) => item.id));
+              const local = Object.entries(readNovelCustomMap())
+                .filter(([key, book]) => key.startsWith(`${source.id}|`) && book.snapshot?.title)
+                .filter(([key, book]) => {
+                  const novelId = key.slice(source.id.length + 1);
+                  if (seen.has(novelId)) return false;
+                  return Boolean(book.title?.toLowerCase().includes(kw)
+                    || book.snapshot?.title.toLowerCase().includes(kw)
+                    || book.tags?.some((tag) => tag.toLowerCase().includes(kw)));
+                })
+                .map(([key, book]) => ({
+                  id: key.slice(source.id.length + 1),
+                  title: book.snapshot?.title ?? "",
+                  cover: book.snapshot?.cover ?? "",
+                  remarks: "",
+                  author: book.snapshot?.author ?? "",
+                  desc: "",
+                  status: "",
+                  score: 0,
+                  hot: "",
+                  category: "",
+                  tags: book.tags ?? [],
+                }));
+              items = [...local, ...items];
+            }
+            slots[index] = { source, items, error: "", page: 1, hasMore: result.hasMore && result.items.length > 0, loadingMore: false };
+          } catch (e) {
+            slots[index] = { source, items: [], error: kind === "novel" ? novelErrorText(e) : mangaErrorText(e), page: 1, hasMore: false, loadingMore: false };
           }
-          groups.push({ source, items, error: "", page: 1, hasMore: result.hasMore && result.items.length > 0, loadingMore: false });
-        } catch (e) {
-          groups.push({ source, items: [], error: kind === "novel" ? novelErrorText(e) : mangaErrorText(e), page: 1, hasMore: false, loadingMore: false });
+          if (mangaSearchSeq.current !== seq) return;
+          setMangaSearchState({
+            keyword, loading: true,
+            groups: slots.filter((g): g is SearchGroup => g !== null),
+          });
         }
-        if (mangaSearchSeq.current !== seq) return;
-        setMangaSearchState({ keyword, loading: true, groups: [...groups] });
-      }
+      };
+      await Promise.all([worker(), worker(), worker()]);
       if (mangaSearchSeq.current === seq) {
-        setMangaSearchState({ keyword, loading: false, groups });
+        setMangaSearchState({
+          keyword, loading: false,
+          groups: slots.filter((g): g is SearchGroup => g !== null),
+        });
       }
     })();
   }, [mangaSources, novelSources]);
@@ -284,7 +301,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
       groups: prev.groups.map((g) => (g.source.id === sourceId ? { ...g, loadingMore: true } : g)),
     }));
     try {
-      const result = kind === "novel"
+            const result = kind === "novel"
         ? await novelSearch(sourceId, state.keyword, nextPage)
         : await mangaSearch(sourceId, state.keyword, nextPage);
       if (mangaSearchSeq.current !== seq) return;

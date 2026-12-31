@@ -474,3 +474,15 @@ Cookie）与海棠（`com.haitang30.novel`，源内 GBK 解码）两源及订阅
 不再停在旧分类/旧条目。订阅/导入/检查更新拉源文件统一带
 `Cache-Control: no-cache` 头（视频/漫画/小说），避免 CDN 缓存喂回旧版；
 更新订阅 toast 带各源版本号。
+
+## 源加载缓存与队列（待下一包）
+
+漫画/小说 home/分类第一页/详情/章节走 `src/shared/lib/librarySourceCache.ts`
+的 SWR 缓存：切源/切分类/重开详情先出缓存后台刷新，60 秒新鲜直接复用，
+同请求在途去重，home 落盘供冷启动先出内容；key 带源版本，
+`hg:library-source-changed` 广播前先失效全部缓存（`notifyLibrarySourceChanged`），
+源更新后不吃旧数据。Rust 同源调用串行锁（`CALL_LOCKS`）决定前端分区预览
+只能单路排队（并发只会把请求塞进锁队列堵前台点击），浏览分类/详情覆盖/
+tab 非激活时暂停预览队列；追更检查延后 3 秒不抢首屏；搜索多源 3 路并行
+（不同源不同锁）；相邻分类与下一章各预加载一个。视频侧已有 Discover SWR
+与分类预览缓存，不在此列。

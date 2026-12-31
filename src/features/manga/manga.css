@@ -388,9 +388,11 @@ html[data-cover-aspect] .manga-root .category-hero-card[data-hero-pos="1"] { tra
   background: #000;
 }
 
+/* 适宽铺满可用宽度：不设栏宽上限，横屏与竖屏同一逻辑，
+   图片 width:100% + height:auto 按原比例缩放（长图按宽缩放，不拉伸）。
+   旧版 max-width:860px 在 iPad 横屏（1180）两侧各留约 160px 黑边。 */
 .manga-reader-column {
-  max-width: 860px;
-  margin: 0 auto;
+  width: 100%;
   display: flex;
   flex-direction: column;
 }
@@ -440,11 +442,14 @@ html[data-cover-aspect] .manga-root .category-hero-card[data-hero-pos="1"] { tra
   background: #000;
 }
 
+/* 翻页适屏：图片盒铺满顶栏与页码栏之间的可用区，contain 按原比例
+   适高（竖版页横屏时）或适宽（横版页时）居中，整页可见不裁切不拉伸。 */
 .manga-page-img {
   flex: 1;
   min-height: 0;
   width: 100%;
   object-fit: contain;
+  object-position: center;
   user-select: none;
   -webkit-user-drag: none;
 }

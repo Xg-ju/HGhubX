@@ -13,14 +13,14 @@ const PARTICLES_KEY = "hghubx_season_particles_v1";
 /* 首页粒子单独开关：默认开（首页视频流播放时也飘，用户喜欢）；
    关掉只首页不飘、其他页面照常；总开关关则全关。 */
 const HOME_PARTICLES_KEY = "hghubx_season_particles_home_v1";
-/* 视频页/阅读页粒子单独开关：默认关（播放/阅读不打扰），开了才飘。 */
-const VIDEO_PARTICLES_KEY = "hghubx_season_particles_video_v1";
-const READER_PARTICLES_KEY = "hghubx_season_particles_reader_v1";
 let particlesOn: boolean | null = null;
 let homeParticlesOn: boolean | null = null;
-let videoParticlesOn: boolean | null = null;
-let readerParticlesOn: boolean | null = null;
 const listeners = new Set<() => void>();
+/* 已移除的视频页/阅读页粒子开关偏好残留清理 */
+try {
+  localStorage.removeItem("hghubx_season_particles_video_v1");
+  localStorage.removeItem("hghubx_season_particles_reader_v1");
+} catch { /* ignore */ }
 
 export function seasonParticlesOn(): boolean {
   if (particlesOn === null) {
@@ -63,45 +63,6 @@ export function useHomeSeasonParticles(): boolean {
     (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
     homeSeasonParticlesOn,
     () => true,
-  );
-}
-
-function makeToggle(key: string, get: () => boolean | null, set: (v: boolean) => void) {
-  return {
-    on(): boolean {
-      if (get() === null) {
-        try { set(localStorage.getItem(key) === "1"); }
-        catch { set(false); }
-      }
-      return get() === true;
-    },
-    set(on: boolean) {
-      set(on);
-      try { localStorage.setItem(key, on ? "1" : "0"); } catch { /* ignore */ }
-      listeners.forEach((fn) => fn());
-    },
-  };
-}
-const videoToggle = makeToggle(VIDEO_PARTICLES_KEY, () => videoParticlesOn, (v) => { videoParticlesOn = v; });
-const readerToggle = makeToggle(READER_PARTICLES_KEY, () => readerParticlesOn, (v) => { readerParticlesOn = v; });
-export const videoSeasonParticlesOn = videoToggle.on;
-export const setVideoSeasonParticles = videoToggle.set;
-export const readerSeasonParticlesOn = readerToggle.on;
-export const setReaderSeasonParticles = readerToggle.set;
-
-export function useVideoSeasonParticles(): boolean {
-  return useSyncExternalStore(
-    (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
-    videoSeasonParticlesOn,
-    () => false,
-  );
-}
-
-export function useReaderSeasonParticles(): boolean {
-  return useSyncExternalStore(
-    (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
-    readerSeasonParticlesOn,
-    () => false,
   );
 }
 
@@ -171,11 +132,20 @@ export function SeasonParticles({ active, lite = false, paused = false }: { acti
     let scrollingUntil = 0;
     const onScroll = () => { scrollingUntil = performance.now() + 160; };
     window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    /* 滑杆拖动期间冻结粒子，帧预算让给拖动与表面重绘。 */
+    let sliderDragging = false;
+    const onPointerDown = (e: PointerEvent) => {
+      if ((e.target as HTMLElement | null)?.closest?.('input[type="range"]')) sliderDragging = true;
+    };
+    const onPointerUp = () => { sliderDragging = false; };
+    window.addEventListener("pointerdown", onPointerDown, { passive: true, capture: true });
+    window.addEventListener("pointerup", onPointerUp, { passive: true, capture: true });
+    window.addEventListener("pointercancel", onPointerUp, { passive: true, capture: true });
     const tick = (now: number) => {
       raf = window.requestAnimationFrame(tick);
       if (document.visibilityState !== "visible") { last = now; return; }
       /* 滚动/切页中冻结粒子、静置时 30fps：雪飘得慢，肉眼无差，帧预算让给滚动与过渡。 */
-      if (pausedRef.current || now < scrollingUntil || now - lastDraw < (lite ? 50 : 32)) { last = now; return; }
+      if (pausedRef.current || sliderDragging || now < scrollingUntil || now - lastDraw < (lite ? 50 : 32)) { last = now; return; }
       lastDraw = now;
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
@@ -218,6 +188,9 @@ export function SeasonParticles({ active, lite = false, paused = false }: { acti
       window.cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
       window.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("pointerdown", onPointerDown, { capture: true });
+      window.removeEventListener("pointerup", onPointerUp, { capture: true });
+      window.removeEventListener("pointercancel", onPointerUp, { capture: true });
     };
   }, [on, active, reducedMotion, lite]);
 

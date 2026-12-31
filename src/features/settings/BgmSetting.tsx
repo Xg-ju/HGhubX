@@ -1,5 +1,5 @@
 /* 设置「背景音乐」：外观组内，开关/选曲/导入/音量，默认关。 */
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useToast } from "../../shared/model/store";
 import { N_, tr } from "../../shared/i18n";
 import { Button } from "../../shared/ui/ios/controls";
@@ -29,6 +29,9 @@ export default function BgmSetting() {
   const bgm = useBgm();
   const playError = useBgmPlayError();
   const fileRef = useRef<HTMLInputElement>(null);
+  const [volume, setVolume] = useState(bgm.volume);
+  const volumeDragging = useRef(false);
+  useEffect(() => { if (!volumeDragging.current) setVolume(bgm.volume); }, [bgm.volume]);
 
   const onPick = async (file: File | undefined) => {
     if (!file) return;
@@ -115,12 +118,14 @@ export default function BgmSetting() {
           min={0}
           max={1}
           step={0.05}
-          value={bgm.volume}
+          value={volume}
           aria-label={tr("settings.bgm.volume")}
           data-bgm-volume=""
-          onChange={(e) => setBgmVolume(Number(e.target.value))}
+          onPointerDown={() => { volumeDragging.current = true; }}
+          onPointerUp={() => { volumeDragging.current = false; }}
+          onChange={(e) => { const v = Number(e.target.value); setVolume(v); setBgmVolume(v); }}
         />
-        <span className="text-[12px] text-mut shrink-0 tabular-nums">{Math.round(bgm.volume * 100)}%</span>
+        <span className="text-[12px] text-mut shrink-0 tabular-nums">{Math.round(volume * 100)}%</span>
       </label>
     </>
   );

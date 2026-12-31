@@ -68,7 +68,7 @@ import {
 import { isNativePipActive, subscribeNativePip } from "../features/playback/nativePip";
 import { isVideoInWebPip, subscribeWebPip } from "../features/playback/webPip";
 import AppUpdateDot from "../shared/ui/AppUpdateDot";
-import { SeasonParticles, useHomeSeasonParticles, useReaderSeasonParticles, useVideoSeasonParticles } from "../shared/ui/seasonParticles";
+import { SeasonParticles, useHomeSeasonParticles } from "../shared/ui/seasonParticles";
 import { useAppUpdate, useAppUpdateDialog, useAppUpdatePromptVisible } from "../shared/model/appUpdater";
 import { formatUserError } from "../shared/api/errorFormat";
 import { N_, tr, useLocale } from "../shared/i18n";
@@ -260,7 +260,9 @@ type TabSwipeBridge = {
 
 const TAB_SWIPE_SETTLE_MS = 240;
 const TAB_SWIPE_SETTLE_TRANSITION = `transform ${TAB_SWIPE_SETTLE_MS}ms cubic-bezier(.22, 1, .36, 1)`;
-const TAB_TRANSITION_MS = 210;
+/* 与 ios.css 的 motion-tab-in/out .16s 对齐：此前 210+30ms 才清退出页，
+   动画结束后退出页还多露 ~80ms，透明背景下就是重影。 */
+const TAB_TRANSITION_MS = 160;
 const TAB_WARM_STANDBY_MS = 45_000;
 const TAB_PREWARM_TTL_MS = 2_500;
 const EMPTY_WARM_TABS: ReadonlySet<Tab> = new Set();
@@ -1567,7 +1569,11 @@ const MainTabs = memo(function MainTabs({ wide, pageActive, covered, bottomInset
       const prevIdx = availableTabs.indexOf(animState.tab);
       const nextIdx = availableTabs.indexOf(tab);
       const dir: "forward" | "backward" = prevIdx >= 0 && nextIdx >= 0 && nextIdx < prevIdx ? "backward" : "forward";
-      const exiting = animState.tab !== "home" && availableTabs.includes(animState.tab) ? animState.tab : null;
+      /* 自定义背景下页面底色透明，退出页留在进入页下会透出重影：
+         此时不保留退出页，进入页直接在背景图上滑入。 */
+      const customBg = typeof document !== "undefined"
+        && document.documentElement.classList.contains("hg-custom-bg");
+      const exiting = !customBg && animState.tab !== "home" && availableTabs.includes(animState.tab) ? animState.tab : null;
       nextTransition = {
         entering: tab,
         exiting,
@@ -1596,7 +1602,7 @@ const MainTabs = memo(function MainTabs({ wide, pageActive, covered, bottomInset
   const handlePaneAnimationEnd = useCallback((key: Tab, e: ReactAnimationEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
     const curr = tabTransitionRef.current;
-    if (curr && curr.entering === key) {
+    if (curr && (curr.entering === key || curr.exiting === key)) {
       const seq = curr.seq;
       setAnimState((state) => (state.transition?.seq === seq ? { ...state, transition: null } : state));
     }
@@ -1714,7 +1720,7 @@ const MainTabs = memo(function MainTabs({ wide, pageActive, covered, bottomInset
   }, []);
 
   // Pre-thaw a hibernated target pane on pointerdown so off-screen layout/paint finishes
-  // during the ~80ms press window before click starts the 210ms tab transition.
+  // during the ~80ms press window before click starts the 160ms tab transition.
   useLayoutEffect(() => {
     const currentSwipe = swipeRef.current;
     if (!currentSwipe) return undefined;
@@ -2849,13 +2855,11 @@ const LanBackgroundSyncBridge = memo(function LanBackgroundSyncBridge({
 const SeasonParticlesHost = memo(function SeasonParticlesHost({ active }: { active: boolean }) {
   const { tab, stack } = useNavigation();
   const homeOn = useHomeSeasonParticles();
-  const videoOn = useVideoSeasonParticles();
-  const readerOn = useReaderSeasonParticles();
   const topKind = stack[stack.length - 1]?.kind;
   const onHome = tab === "home" && stack.length === 0;
   const onVideo = topKind === "feed";
   const onReader = topKind === "mangaReader" || topKind === "novelReader";
-  const contextOn = onHome ? homeOn : onVideo ? videoOn : onReader ? readerOn : true;
+  const contextOn = onHome ? homeOn : onVideo || onReader ? false : true;
   /* 切页瞬间冻结粒子 260ms：过渡期全屏画布重绘会加重重影与掉帧 */
   const [switchFrozen, setSwitchFrozen] = useState(false);
   const firstRef = useRef(true);
@@ -2866,7 +2870,7 @@ const SeasonParticlesHost = memo(function SeasonParticlesHost({ active }: { acti
     return () => window.clearTimeout(t);
   }, [tab, stack.length]);
   /* 首页/视频/阅读飘时降密度降帧保流畅，画布不挡操作（pointer-events none） */
-  return <SeasonParticles active={active && contextOn} lite={onHome || onVideo || onReader} paused={switchFrozen} />;
+  return <SeasonParticles active={active && contextOn} lite={onHome} paused={switchFrozen} />;
 });
 
 /** Zero-UI tab side-effect bridge so root App() never subscribes to `tab` changes. */

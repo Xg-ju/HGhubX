@@ -8,7 +8,7 @@ import { useNavigationActions, useToast } from "../../shared/model/store";
 import { openSiteAccess } from "../../shared/model/quickOverlays";
 import { Button, Input, SegmentedControl, Surface, TextArea } from "../../shared/ui/ios/controls";
 import { Loader } from "../../shared/ui/ios/effects";
-import { ConfirmDialog, DialogHeader, Empty, Img, Modal, Sheet, ShelfSkeleton, Toggle } from "../../shared/ui/ui";
+import { ConfirmDialog, DialogHeader, Empty, Img, Modal, PosterGridSkeleton, Sheet, ShelfSkeleton, Toggle } from "../../shared/ui/ui";
 import { MediaCard } from "../../shared/ui/cards";
 import { setNovelSystemCover, useNovelSystemCover } from "../../shared/ui/defaultCover";
 import { useFavSparkle } from "../../shared/ui/favSparkle";
@@ -29,7 +29,8 @@ import { CategoryHeroCarousel } from "../category/CategoryHeroCarousel";
 import type { CategoryHeroSlide } from "../category/categoryOverview";
 import {
   importNovelSources, listNovelSources, novelCategory, novelDetail, novelErrorText,
-  novelHome, novelPages, novelSearch, removeNovelSource,
+  novelHome, novelPages, novelSearch, peekNovelCategory, peekNovelDetail, peekNovelHome,
+  removeNovelSource,
   type NovelCategory, type NovelChapter, type NovelDetail, type NovelItem,
   type NovelSection, type NovelSourceInfo,
 } from "./api";
@@ -197,7 +198,23 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
   const loadFirst = useCallback(async () => {
     if (!activeId) return;
     const seq = ++loadSeqRef.current;
-    setLoading(true);
+    /* SWR：切源/切分类先同步出缓存（冷启动含落盘 home），后台再刷新；
+       60 秒内新鲜时 novelHome/novelCategory 直接回缓存不打源站。 */
+    const cached = categoryId !== null
+      ? peekNovelCategory(activeId, categoryId)
+      : peekNovelHome(activeId);
+    if (cached) {
+      setItems(cached.items);
+      setPage(1);
+      setHasMore(cached.hasMore);
+      if (categoryId === null) {
+        if (cached.categories.length > 0) setCategories(cached.categories);
+        setSections(cached.sections);
+      }
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setErr("");
     try {
       const result = categoryId !== null
@@ -215,8 +232,11 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
       }
     } catch (e) {
       if (loadSeqRef.current !== seq) return;
-      setItems([]);
-      setErr(novelErrorText(e));
+      /* 后台刷新失败保留已显示的缓存，不整页报错。 */
+      if (!cached) {
+        setItems([]);
+        setErr(novelErrorText(e));
+      }
     } finally {
       if (loadSeqRef.current === seq) setLoading(false);
     }
@@ -282,7 +302,8 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
     let alive = true;
     const favs = readNovelFavorites();
     if (favs.length === 0) return;
-    void (async () => {
+    /* 延后 3 秒：追更逐本拉详情与首屏 home 同源串行，立刻跑会堵住首屏。 */
+    const timer = window.setTimeout(() => { void (async () => {
       const map = readNovelUpdates();
       let changed = false;
       for (const fav of favs.slice(0, 20)) {
@@ -298,8 +319,8 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
       }
       if (changed) writeNovelUpdates(map);
       if (alive) setUpdateCount(readNovelFavorites().filter((fav) => map[`${fav.pluginId}|${fav.novelId}`]?.hasUpdate).length);
-    })();
-    return () => { alive = false; };
+    })(); }, 3000);
+    return () => { alive = false; window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -387,7 +408,11 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
   const loadChannelPreview = useCallback(async (channel: NovelChannel) => {
     if (!channel.categoryId || !activeIdRef.current) return;
     const sourceId = activeIdRef.current;
-    setPreviews((prev) => new Map(prev).set(channel.key, { loading: true, error: "", items: prev.get(channel.key)?.items ?? null }));
+    const cachedItems = peekNovelCategory(sourceId, channel.categoryId)?.items ?? null;
+    setPreviews((prev) => new Map(prev).set(channel.key, {
+      loading: cachedItems === null, error: "",
+      items: prev.get(channel.key)?.items ?? cachedItems,
+    }));
     try {
       const result = await novelCategory(sourceId, channel.categoryId, 1);
       if (activeIdRef.current !== sourceId) return;
@@ -395,13 +420,22 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
     } catch (e) {
       if (activeIdRef.current !== sourceId) return;
       previewLoadedRef.current.delete(channel.key);
-      setPreviews((prev) => new Map(prev).set(channel.key, { loading: false, error: novelErrorText(e), items: null }));
+      setPreviews((prev) => new Map(prev).set(channel.key, {
+        loading: false,
+        error: cachedItems === null ? novelErrorText(e) : "",
+        items: cachedItems,
+      }));
     }
   }, []);
 
-  /* 分区预览 3 路并发（此前单串行，15 个分类要排队等很久）。 */
+  /* 分区预览单路：Rust 侧同源调用串行锁，前端并发只会把请求提前塞进
+     锁队列，点分类/详情反而排在几个预览后面。单路时前台请求最多等
+     一个在途预览。浏览分类/详情覆盖/tab 非激活时暂停队列。 */
+  const previewPausedRef = useRef(false);
+  previewPausedRef.current = browsing || !active;
   const drainPreviewQueue = useCallback(() => {
-    while (previewRunningRef.current < 3) {
+    if (previewPausedRef.current) return;
+    while (previewRunningRef.current < 1) {
       const nextKey = previewQueueRef.current.shift();
       if (!nextKey) return;
       const channel = channelsRef.current.find((ch) => ch.key === nextKey);
@@ -444,7 +478,7 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
   useEffect(() => {
     if (browsing || channels.length === 0) return;
     /* 首屏分区不等观察器：串行队列先拉前几个，避免骨架久等像加载不出来。 */
-    channels.slice(0, 4).forEach(queueChannelPreview);
+    channels.slice(0, 2).forEach(queueChannelPreview);
     const rootEl = scrollRef.current;
     if (typeof IntersectionObserver === "undefined" || !rootEl) {
       channels.forEach(queueChannelPreview);
@@ -459,11 +493,28 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
           if (channel) queueChannelPreview(channel);
         }
       },
-      { root: rootEl, rootMargin: "760px 0px", threshold: 0 },
+      { root: rootEl, rootMargin: "420px 0px", threshold: 0 },
     );
     rootEl.querySelectorAll("[data-novel-channel]").forEach((node) => observer.observe(node));
     return () => observer.disconnect();
   }, [browsing, channels, queueChannelPreview]);
+
+  useEffect(() => {
+    if (!browsing && active) drainPreviewQueue();
+  }, [active, browsing, drainPreviewQueue]);
+
+  /* 相邻分类预加载（克制：只预拉当前分类的下一个，且无缓存才拉；
+     闲置 1.2 秒后发，不抢当前页请求）。 */
+  useEffect(() => {
+    if (!active || !activeId || categoryId === null || loading || categories.length < 2) return;
+    const idx = categories.findIndex((cat) => cat.id === categoryId);
+    const next = idx >= 0 ? categories[idx + 1] : undefined;
+    if (!next || peekNovelCategory(activeId, next.id)) return;
+    const timer = window.setTimeout(() => {
+      void novelCategory(activeId, next.id, 1).catch(() => { /* 预加载失败静默 */ });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [active, activeId, categories, categoryId, loading]);
 
   const openChannel = useCallback((channel: NovelChannel) => {
     if (channel.categoryId) {
@@ -529,7 +580,10 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
             onAction={() => setManageOpen(true)}
           />
         ) : loading && !browsing ? (
-          <div className="novel-center"><Loader label={tr("common.loading")} /></div>
+          <div aria-busy="true">
+            <ShelfSkeleton count={wide ? 7 : 4} />
+            <ShelfSkeleton count={wide ? 7 : 4} />
+          </div>
         ) : err ? (
           <Empty
             icon={<IRefresh size={26} />}
@@ -569,7 +623,7 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
               </div>
             )}
             {loading ? (
-              <div className="novel-center"><Loader label={tr("common.loading")} /></div>
+              <PosterGridSkeleton count={wide ? 10 : 6} wide={wide} />
             ) : (sectionView ? sectionView.items : items).length === 0 ? (
               <Empty icon={<ISearch size={26} />} title={tr("novel.emptyResult")} />
             ) : (
@@ -2125,7 +2179,7 @@ export function NovelDetailPage({
   wide: boolean;
 }) {
   const { push } = useNavigationActions();
-  const [detail, setDetail] = useState<NovelDetail | null>(null);
+  const [detail, setDetail] = useState<NovelDetail | null>(() => peekNovelDetail(pluginId, novelId));
   const [err, setErr] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);
   const [reversed, setReversed] = useState(true);
@@ -2143,14 +2197,16 @@ export function NovelDetailPage({
 
   useEffect(() => {
     let cancelled = false;
-    setDetail(null);
+    /* SWR：重开详情/追更已拉过先出缓存，后台刷新最新章节；失败保留缓存。 */
+    const cached = peekNovelDetail(pluginId, novelId);
+    setDetail(cached);
     setErr("");
     novelDetail(pluginId, novelId, title, coverUrl ?? "")
       .then((result) => {
         if (!cancelled) setDetail(result);
       })
       .catch((e) => {
-        if (!cancelled) setErr(novelErrorText(e));
+        if (!cancelled && !cached) setErr(novelErrorText(e));
       });
     return () => {
       cancelled = true;
@@ -2240,7 +2296,7 @@ export function NovelDetailPage({
 
       <div className="novel-scroll">
         {!detail && !err ? (
-          <div className="novel-center"><Loader label={tr("common.loading")} /></div>
+          <PosterGridSkeleton count={wide ? 5 : 3} wide={wide} />
         ) : err ? (
           <Empty
             icon={<IRefresh size={26} />}
@@ -2450,6 +2506,15 @@ export function NovelReaderPage({
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current.id, novelId, pluginId, reloadSeq]);
+
+  /* 下一章预读：本章正文到手后闲置预拉下一章（只一章），翻章秒出。 */
+  useEffect(() => {
+    if (!paragraphs || !nextChapter) return;
+    const timer = window.setTimeout(() => {
+      void novelPages(pluginId, novelId, nextChapter.id).catch(() => { /* 预读失败静默 */ });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [nextChapter, novelId, paragraphs, pluginId]);
 
   const onScroll = useCallback(() => {
     const el = scrollRef.current;

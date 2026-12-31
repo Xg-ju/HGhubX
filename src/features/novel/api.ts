@@ -2,6 +2,10 @@
    沙箱执行，前端只做归一化。源返回形状字段全可选处理。 */
 import { invoke } from "@tauri-apps/api/core";
 import { tr, trDynamic } from "../../shared/i18n";
+import {
+  dedupLibraryCall, fetchLibraryCached, invalidateLibraryCache, libraryCacheGeneration,
+  libraryCacheKey, peekLibraryCache, registerLibrarySourceVersions,
+} from "../../shared/lib/librarySourceCache";
 
 export type NovelSourceInfo = {
   id: string;
@@ -217,21 +221,63 @@ async function callPlugin(pluginId: string, method: string, args: Raw): Promise<
   return JSON.parse(text) as unknown;
 }
 
+/* 源列表短缓存：进页/切 tab/广播都会重拉，Rust 侧每次读全部源包文件；
+   导入/移除/源变更广播立即失效（见 librarySourceCache）。 */
+let listCache: { at: number; gen: number; data: NovelSourceInfo[] } | null = null;
+
 export async function listNovelSources(): Promise<NovelSourceInfo[]> {
-  const list = await invoke<NovelSourceInfo[]>("novel_list_sources");
-  return Array.isArray(list) ? list : [];
+  if (listCache && listCache.gen === libraryCacheGeneration("novel")
+    && Date.now() - listCache.at < 10_000) return listCache.data;
+  const list = await dedupLibraryCall("novel|list", async () => {
+    const raw = await invoke<NovelSourceInfo[]>("novel_list_sources");
+    return Array.isArray(raw) ? raw : [];
+  });
+  registerLibrarySourceVersions("novel", list);
+  listCache = { at: Date.now(), gen: libraryCacheGeneration("novel"), data: list };
+  return list;
 }
 
 export async function importNovelSources(input: string): Promise<NovelImportResult> {
-  return invoke<NovelImportResult>("novel_import_sources", { input });
+  const result = await invoke<NovelImportResult>("novel_import_sources", { input });
+  listCache = null;
+  invalidateLibraryCache("novel");
+  return result;
 }
 
 export async function removeNovelSource(pluginId: string): Promise<void> {
   await invoke("novel_remove_source", { pluginId });
+  listCache = null;
+  invalidateLibraryCache("novel");
 }
 
-export async function novelHome(pluginId: string): Promise<NovelListResult> {
-  return normalizeList(await callPlugin(pluginId, "home", {}));
+/* home/分类第一页/详情走 SWR 缓存（切源先出缓存再后台刷新，60 秒新鲜
+   直接复用）；peek 供页面同步先渲染缓存。源变更广播后缓存全失效。 */
+export function peekNovelHome(pluginId: string): NovelListResult | null {
+  return peekLibraryCache<NovelListResult>(libraryCacheKey("novel", pluginId, "home"))?.data ?? null;
+}
+
+export function peekNovelCategory(pluginId: string, categoryId: string): NovelListResult | null {
+  return peekLibraryCache<NovelListResult>(
+    libraryCacheKey("novel", pluginId, "category", categoryId),
+  )?.data ?? null;
+}
+
+export function peekNovelDetail(pluginId: string, novelId: string): NovelDetail | null {
+  return peekLibraryCache<NovelDetail>(
+    libraryCacheKey("novel", pluginId, "detail", novelId),
+  )?.data ?? null;
+}
+
+export async function novelHome(
+  pluginId: string,
+  opts: { force?: boolean } = {},
+): Promise<NovelListResult> {
+  return fetchLibraryCached(
+    "novel",
+    libraryCacheKey("novel", pluginId, "home"),
+    async () => normalizeList(await callPlugin(pluginId, "home", {})),
+    { force: opts.force, persist: true },
+  );
 }
 
 export async function novelCategory(
@@ -239,7 +285,17 @@ export async function novelCategory(
   categoryId: string,
   page: number,
 ): Promise<NovelListResult> {
-  return normalizeList(await callPlugin(pluginId, "category", { id: categoryId, page }));
+  if (page > 1) {
+    return dedupLibraryCall(
+      libraryCacheKey("novel", pluginId, "category-page", `${categoryId}|${page}`),
+      async () => normalizeList(await callPlugin(pluginId, "category", { id: categoryId, page })),
+    );
+  }
+  return fetchLibraryCached(
+    "novel",
+    libraryCacheKey("novel", pluginId, "category", categoryId),
+    async () => normalizeList(await callPlugin(pluginId, "category", { id: categoryId, page })),
+  );
 }
 
 export async function novelSearch(
@@ -247,7 +303,10 @@ export async function novelSearch(
   keyword: string,
   page: number,
 ): Promise<NovelListResult> {
-  return normalizeList(await callPlugin(pluginId, "search", { keyword, page }));
+  return dedupLibraryCall(
+    libraryCacheKey("novel", pluginId, "search", `${keyword}|${page}`),
+    async () => normalizeList(await callPlugin(pluginId, "search", { keyword, page })),
+  );
 }
 
 export async function novelDetail(
@@ -256,10 +315,14 @@ export async function novelDetail(
   fallbackTitle: string,
   fallbackCover: string,
 ): Promise<NovelDetail> {
-  return normalizeDetail(
-    await callPlugin(pluginId, "detail", { id: novelId }),
-    fallbackTitle,
-    fallbackCover,
+  return fetchLibraryCached(
+    "novel",
+    libraryCacheKey("novel", pluginId, "detail", novelId),
+    async () => normalizeDetail(
+      await callPlugin(pluginId, "detail", { id: novelId }),
+      fallbackTitle,
+      fallbackCover,
+    ),
   );
 }
 
@@ -268,8 +331,12 @@ export async function novelPages(
   novelId: string,
   chapterId: string,
 ): Promise<NovelPagesResult> {
-  /* 三字段全填，源按需取用。 */
-  return normalizePages(
-    await callPlugin(pluginId, "pages", { id: novelId, novelId, chapterId }),
+  /* 三字段全填，源按需取用。章节内容缓存：返回上一章/预读下一章秒出。 */
+  return fetchLibraryCached(
+    "novel",
+    libraryCacheKey("novel", pluginId, "pages", `${novelId}|${chapterId}`),
+    async () => normalizePages(
+      await callPlugin(pluginId, "pages", { id: novelId, novelId, chapterId }),
+    ),
   );
 }

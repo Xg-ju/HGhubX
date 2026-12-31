@@ -1,4 +1,5 @@
 import { bumpSourceChangeEpoch, type SourceStateSnapshot, type SourceUpdateOutcome } from "../api/api";
+import { invalidateLibraryCache } from "./librarySourceCache";
 
 export const SOURCE_CATALOG_CHANGED_EVENT = "hg:source-catalog-changed";
 
@@ -10,6 +11,9 @@ export const LIBRARY_SOURCE_CHANGED_EVENT = "hg:library-source-changed";
 export type LibrarySourceKind = "manga" | "novel";
 
 export function notifyLibrarySourceChanged(kind: LibrarySourceKind): void {
+  /* 先失效源结果缓存再广播：tab 收到广播重拉时绝不能先读到旧缓存
+     （监听注册顺序不保证缓存模块在前）。 */
+  invalidateLibraryCache(kind);
   window.dispatchEvent(new CustomEvent(LIBRARY_SOURCE_CHANGED_EVENT, { detail: { kind } }));
 }
 
