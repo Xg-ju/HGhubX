@@ -248,6 +248,15 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
   const current = byKey.get(currentKey) ?? null;
   const currentUrl = current?.lines[Math.min(lineIndex, current.lines.length - 1)] ?? "";
 
+  const epgNowByChannel = useMemo(() => {
+    const now = Date.now();
+    const map = new Map<string, string>();
+    for (const prog of programmes) {
+      if (prog.start <= now && (!prog.stop || prog.stop > now)) map.set(prog.channel, prog.title);
+    }
+    return map;
+  }, [programmes]);
+
   const epg = useMemo(() => {
     if (!current || !programmes.length) return null;
     const now = Date.now();
@@ -566,7 +575,7 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
                           <span className="truncate text-[14px] font-medium text-on">{c.name}</span>
                         </span>
                         <span className="block truncate text-[12.5px] text-mut mt-0.5">
-                          {c.group || tr("iptv.ungrouped")}{c.lines.length > 1 ? ` · ${tr("iptv.lines", c.lines.length)}` : ""}
+                          {(c.tvgId && epgNowByChannel.get(c.tvgId)) || epgNowByChannel.get(c.name) || c.group || tr("iptv.ungrouped")}{c.lines.length > 1 ? ` · ${tr("iptv.lines", c.lines.length)}` : ""}
                         </span>
                       </span>
                     </Button>
