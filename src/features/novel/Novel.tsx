@@ -10,7 +10,7 @@ import { Button, Input, SegmentedControl, Surface, TextArea } from "../../shared
 import { Loader } from "../../shared/ui/ios/effects";
 import { ConfirmDialog, DialogHeader, Empty, Img, Modal, Sheet, ShelfSkeleton, Toggle } from "../../shared/ui/ui";
 import { MediaCard } from "../../shared/ui/cards";
-import { adjacentCoverVariants, setNovelSystemCover, useNovelSystemCover } from "../../shared/ui/defaultCover";
+import { setNovelSystemCover, useNovelSystemCover } from "../../shared/ui/defaultCover";
 import { CollectionLink, CollectionLinks } from "../../shared/ui/CollectionLink";
 import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
 import { LocalSearchInput } from "../../shared/ui/LocalSearchInput";
@@ -37,6 +37,11 @@ import {
   reconcileNovelPrefs, writeNovelFavorites, writeNovelPrefs,
   type NovelFavorite, type NovelPrefs, type NovelProgress,
 } from "./storage";
+import {
+  fileToCoverDataUrl, getNovelCustom, novelBookKey, novelChapterDisplayTitle,
+  novelDisplayTitle, setNovelCustomChapterTitle, setNovelCustomCover,
+  setNovelCustomTags, setNovelCustomTitle, useNovelCustomMap,
+} from "./custom";
 const SiteCookieManagerModal = lazy(() => import("../settings/SiteCookieManagerModal"));
 const LanInterconnect = lazy(() => import("../settings/LanInterconnect"));
 const TvQrSyncModal = lazy(() => import("../settings/TvQrSyncModal"));
@@ -153,6 +158,7 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
   const [manageOpen, setManageOpen] = useState(false);
   const [reloadSeq, setReloadSeq] = useState(0);
   const [scrolled, setScrolled] = useState(false);
+  const customMap = useNovelCustomMap();
   const loadSeqRef = useRef(0);
 
   const shown = useMemo(
@@ -297,15 +303,24 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
 
   const heroSlides = useMemo<CategoryHeroSlide[]>(() => {
     if (browsing) return [];
-    return items.slice(0, 7).map((item, index) => ({
+    return items.slice(0, 7).map((item, index) => {
+      /* hero 左侧照视频版式：分类徽标 + 作者·连载状态，标题下最新章节/简介。 */
+      const statusText = item.status === "completed"
+        ? tr("novel.completed")
+        : item.status === "ongoing"
+          ? tr("novel.ongoing")
+          : item.status?.trim() || "";
+      const latest = item.remarks?.trim() || "";
+      const metaParts = [item.author?.trim(), statusText].filter(Boolean);
+      return {
       video: {
         id: index + 1,
         series_id: item.id,
-        title: item.title,
+        title: novelDisplayTitle(activeId, item.id, item.title),
         cover: item.cover,
-        description: "",
-        tags: [],
-        score: 0,
+        description: latest || item.desc?.trim() || "",
+        tags: metaParts.length > 0 ? [] : item.tags,
+        score: item.score || 0,
         episode_count: 0,
         total_episodes: 0,
         update_label: undefined,
@@ -317,12 +332,15 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
         is_original: 0,
       } satisfies VideoCard,
       channelId: "",
-      channelLabel: "",
+      channelLabel: item.category || sections.find((section) => section.items.some((entry) => entry.id === item.id))?.title || "",
       channelVideos: [],
       author: item.author || "",
       forceDefaultCover: true,
-    }));
-  }, [browsing, categories, items, sections]);
+      customCover: customMap[novelBookKey(activeId, item.id)]?.cover,
+      metaLabel: metaParts.join(" · "),
+      };
+    });
+  }, [activeId, browsing, categories, customMap, items, sections]);
 
   const openHeroSlide = useCallback((slide: CategoryHeroSlide) => {
     const item = items.find((entry) => entry.id === slide.video.series_id);
@@ -570,7 +588,7 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
                 slides={heroSlides}
                 coverSourceId={activeId}
                 coverVote={false}
-                titleOnly
+                showChannelLabel
                 onOpenSlide={openHeroSlide}
               />
             )}
@@ -701,15 +719,18 @@ const NovelCard = memo(function NovelCard({
   onOpen: () => void;
   coverVariant?: number;
 }) {
+  useNovelCustomMap();
+  const displayTitle = novelDisplayTitle(pluginId, item.id, item.title);
+  const customCover = getNovelCustom(pluginId, item.id)?.cover;
   return (
     <MediaCard
-      title={item.title}
+      title={displayTitle}
       cover={item.cover}
       coverSourceId={pluginId}
       coverRole="post"
       coverVote={false}
-      fallbackCover={{ title: item.title, author: item.author || undefined, force: true, variant: coverVariant }}
-      cornerBadges={item.status ? [{ label: item.status, tone: "update" as const }] : undefined}
+      fallbackCover={{ title: displayTitle, author: item.author || undefined, force: true, variant: coverVariant, customSrc: customCover }}
+      cornerBadges={item.status ? [{ label: item.status === "completed" ? tr("novel.completed") : item.status === "ongoing" ? tr("novel.ongoing") : item.status, tone: "update" as const }] : undefined}
       score={item.score}
       subtitle={item.author || undefined}
       onOpen={onOpen}
@@ -1887,6 +1908,183 @@ export function NovelSourceManageSheet({
   );
 }
 
+
+/* ================= 自定义编辑（书名/封面/标签，一个入口） ================= */
+
+function NovelEditSheet({
+  open, onClose, pluginId, novelId, originalTitle, author, cover,
+}: {
+  open: boolean;
+  onClose: () => void;
+  pluginId: string;
+  novelId: string;
+  originalTitle: string;
+  author: string;
+  cover: string;
+}) {
+  const toast = useToast();
+  const customMap = useNovelCustomMap();
+  const custom = customMap[novelBookKey(pluginId, novelId)];
+  const [titleDraft, setTitleDraft] = useState("");
+  const [tagDraft, setTagDraft] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const snapshot = { title: originalTitle, author, cover };
+
+  useEffect(() => {
+    if (open) {
+      setTitleDraft(custom?.title ?? "");
+      setTagDraft("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const fail = () => toast(tr("novel.customSaveFailed"), "info");
+  const saveTitle = () => {
+    if (!titleDraft.trim()) return;
+    if (!setNovelCustomTitle(pluginId, novelId, titleDraft, snapshot)) fail();
+  };
+  const onCoverPick = async (file: File | undefined) => {
+    if (!file) return;
+    const dataUrl = await fileToCoverDataUrl(file);
+    if (!dataUrl) { toast(tr("novel.coverUploadFailed"), "info"); return; }
+    if (!setNovelCustomCover(pluginId, novelId, dataUrl, snapshot)) fail();
+  };
+  const addTag = () => {
+    const tag = tagDraft.trim();
+    if (!tag) return;
+    if (!setNovelCustomTags(pluginId, novelId, [...(custom?.tags ?? []), tag], snapshot)) fail();
+    setTagDraft("");
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} label={tr("novel.editBook")}>
+      <DialogHeader title={tr("novel.editBook")} onClose={onClose} />
+      <div className="novel-edit-body">
+        <label className="novel-edit-label" htmlFor="novel-custom-title">{tr("novel.customTitle")}</label>
+        <Input
+          id="novel-custom-title"
+          value={titleDraft}
+          placeholder={originalTitle}
+          onChange={(e) => setTitleDraft(e.target.value)}
+        />
+        <div className="novel-edit-actions">
+          <Button className="novel-primary-btn" disabled={!titleDraft.trim()} onClick={saveTitle}>
+            {tr("common.save")}
+          </Button>
+          {custom?.title && (
+            <Button className="novel-secondary-btn" onClick={() => { setTitleDraft(""); if (!setNovelCustomTitle(pluginId, novelId, "", snapshot)) fail(); }}>
+              {tr("novel.restoreOriginalTitle")}
+            </Button>
+          )}
+        </div>
+
+        <div className="novel-edit-label">{tr("novel.customCover")}</div>
+        <div className="novel-edit-actions">
+          <Button className="novel-secondary-btn" onClick={() => fileRef.current?.click()}>
+            {tr("novel.uploadCover")}
+          </Button>
+          {custom?.cover && (
+            <Button className="novel-secondary-btn" onClick={() => { if (!setNovelCustomCover(pluginId, novelId, "", snapshot)) fail(); }}>
+              {tr("novel.removeCustomCover")}
+            </Button>
+          )}
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => { void onCoverPick(e.target.files?.[0]); e.target.value = ""; }}
+        />
+
+        <div className="novel-edit-label">{tr("novel.customTags")}</div>
+        {(custom?.tags?.length ?? 0) > 0 && (
+          <div className="novel-tag-row novel-edit-tags">
+            {custom?.tags?.map((tag) => (
+              <span key={tag} className="novel-tag is-custom">
+                {tag}
+                <Button
+                  aria-label={`${tr("common.remove")} ${tag}`}
+                  className="novel-tag-remove"
+                  onClick={() => { if (!setNovelCustomTags(pluginId, novelId, (custom?.tags ?? []).filter((t) => t !== tag), snapshot)) fail(); }}
+                >
+                  <IClose size={11} />
+                </Button>
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="novel-edit-tag-add">
+          <Input
+            value={tagDraft}
+            placeholder={tr("novel.tagPlaceholder")}
+            aria-label={tr("novel.customTags")}
+            onChange={(e) => setTagDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") addTag(); }}
+          />
+          <Button className="novel-secondary-btn" disabled={!tagDraft.trim()} onClick={addTag}>
+            {tr("common.add")}
+          </Button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+function NovelChapterRenameSheet({
+  chapter, pluginId, novelId, snapshot, onClose,
+}: {
+  chapter: NovelChapter | null;
+  pluginId: string;
+  novelId: string;
+  snapshot: { title: string; author: string; cover: string };
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const customMap = useNovelCustomMap();
+  const [draft, setDraft] = useState("");
+  useEffect(() => {
+    if (chapter) {
+      setDraft(customMap[novelBookKey(pluginId, novelId)]?.chapters?.[chapter.id]?.title ?? "");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapter?.id]);
+  if (!chapter) return null;
+  const hasCustom = Boolean(customMap[novelBookKey(pluginId, novelId)]?.chapters?.[chapter.id]);
+  const save = (value: string) => {
+    if (!setNovelCustomChapterTitle(pluginId, novelId, chapter.id, value, chapter.title, snapshot)) {
+      toast(tr("novel.customSaveFailed"), "info");
+      return;
+    }
+    onClose();
+  };
+  return (
+    <Sheet open onClose={onClose} label={tr("novel.renameChapter")}>
+      <DialogHeader title={tr("novel.renameChapter")} onClose={onClose} />
+      <div className="novel-edit-body">
+        <label className="novel-edit-label" htmlFor="novel-chapter-title">{chapter.title}</label>
+        <Input
+          id="novel-chapter-title"
+          value={draft}
+          placeholder={chapter.title}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        <div className="novel-edit-actions">
+          <Button className="novel-primary-btn" disabled={!draft.trim()} onClick={() => save(draft)}>
+            {tr("common.save")}
+          </Button>
+          {hasCustom && (
+            <Button className="novel-secondary-btn" onClick={() => save("")}>
+              {tr("novel.restoreOriginalChapter")}
+            </Button>
+          )}
+          <Button className="novel-secondary-btn" onClick={onClose}>{tr("common.cancel")}</Button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
 /* ================= 详情 ================= */
 
 export function NovelDetailPage({
@@ -1904,6 +2102,10 @@ export function NovelDetailPage({
   const [err, setErr] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);
   const [reversed, setReversed] = useState(true);
+  const [editOpen, setEditOpen] = useState(false);
+  const [chapterEditMode, setChapterEditMode] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<NovelChapter | null>(null);
+  const customMap = useNovelCustomMap();
   const [favorites, setFavorites] = useState<NovelFavorite[]>(() => readNovelFavorites());
   const progress = useMemo(
     () => readNovelProgressMap()[novelProgressKey(pluginId, novelId)] ?? null,
@@ -1947,7 +2149,7 @@ export function NovelDetailPage({
       kind: "novelReader",
       pluginId,
       novelId,
-      novelTitle: detail?.title ?? title,
+      novelTitle: novelDisplayTitle(pluginId, novelId, detail?.title ?? title),
       cover: detail?.cover ?? coverUrl ?? "",
       chapterId: chapter.id,
       chapterTitle: chapter.title,
@@ -1960,6 +2162,12 @@ export function NovelDetailPage({
   const continueChapter = progress
     ? chapters.find((c) => c.id === progress.chapterId) ?? null
     : null;
+  const originalTitle = detail?.title ?? title;
+  const displayTitle = novelDisplayTitle(pluginId, novelId, originalTitle);
+  const customBook = customMap[novelBookKey(pluginId, novelId)];
+  const snapshot = { title: originalTitle, author: detail?.author ?? "", cover: detail?.cover ?? coverUrl ?? "" };
+  const chapterLabel = (chapter: NovelChapter) =>
+    novelChapterDisplayTitle(pluginId, novelId, chapter.id, chapter.title);
   const statusText = detail?.status === "completed"
     ? tr("novel.completed")
     : detail?.status === "ongoing"
@@ -1972,7 +2180,14 @@ export function NovelDetailPage({
         <Button className="novel-icon-btn" aria-label={tr("common.back")} onClick={onBack}>
           <IBack size={21} />
         </Button>
-        <h1 className="novel-subtitle">{detail?.title ?? title}</h1>
+        <h1 className="novel-subtitle">{displayTitle}</h1>
+        <Button
+          className="novel-icon-btn"
+          aria-label={tr("novel.editBook")}
+          onClick={() => setEditOpen(true)}
+        >
+          <IFileText size={19} />
+        </Button>
         <Button
           className="novel-icon-btn"
           aria-label={tr("common.favorite")}
@@ -1998,16 +2213,19 @@ export function NovelDetailPage({
           <div className="novel-detail">
             <div className="novel-detail-head">
               <span className="novel-detail-cover">
-                <Img src={detail.cover} sourceId={pluginId} alt="" className="novel-card-img" fallbackCover={{ title: detail.title, author: detail.author || undefined, force: true }} />
+                <Img src={detail.cover} sourceId={pluginId} alt="" className="novel-card-img" fallbackCover={{ title: displayTitle, author: detail.author || undefined, force: true, customSrc: customBook?.cover }} />
               </span>
               <div className="novel-detail-meta">
-                <h2>{detail.title}</h2>
+                <h2>{displayTitle}</h2>
                 {detail.author && <p>{tr("novel.author", detail.author)}</p>}
                 {(statusText || detail.latestChapter) && (
                   <p>{[statusText, detail.latestChapter].filter(Boolean).join(" · ")}</p>
                 )}
-                {detail.tags.length > 0 && (
+                {(detail.tags.length > 0 || (customBook?.tags?.length ?? 0) > 0) && (
                   <div className="novel-tag-row">
+                    {customBook?.tags?.map((tag) => (
+                      <span key={`custom-${tag}`} className="novel-tag is-custom">{tag}</span>
+                    ))}
                     {detail.tags.map((tag) => (
                       <span key={tag} className="novel-tag">{tag}</span>
                     ))}
@@ -2019,7 +2237,7 @@ export function NovelDetailPage({
                     onClick={() => openChapter(continueChapter ?? chapters[0], chapters)}
                   >
                     {continueChapter
-                      ? tr("novel.continueReading", continueChapter.title)
+                      ? tr("novel.continueReading", chapterLabel(continueChapter))
                       : tr("novel.readStart")}
                   </Button>
                 )}
@@ -2029,6 +2247,11 @@ export function NovelDetailPage({
 
             <div className="novel-chapters-head">
               <h3>{tr("novel.chapters", chapters.length)}</h3>
+              {chapters.length > 0 && (
+                <Button className="novel-text-btn" aria-pressed={chapterEditMode} onClick={() => setChapterEditMode((v) => !v)}>
+                  {chapterEditMode ? tr("common.done") : tr("novel.editChapters")}
+                </Button>
+              )}
               {chapters.length > 1 && (
                 <Button className="novel-text-btn" onClick={() => setReversed((v) => !v)}>
                   {reversed ? tr("novel.chaptersAsc") : tr("novel.chaptersDesc")}
@@ -2042,10 +2265,10 @@ export function NovelDetailPage({
                 {shownChapters.map((chapter) => (
                   <Button
                     key={chapter.id}
-                    className={`novel-chapter-btn ${progress?.chapterId === chapter.id ? "is-current" : ""}`}
-                    onClick={() => openChapter(chapter, chapters)}
+                    className={`novel-chapter-btn ${progress?.chapterId === chapter.id ? "is-current" : ""}${chapterEditMode ? " is-editing" : ""}`}
+                    onClick={() => (chapterEditMode ? setRenameTarget(chapter) : openChapter(chapter, chapters))}
                   >
-                    {chapter.title}
+                    {chapterLabel(chapter)}
                   </Button>
                 ))}
               </div>
@@ -2053,6 +2276,22 @@ export function NovelDetailPage({
           </div>
         ) : null}
       </div>
+      <NovelEditSheet
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        pluginId={pluginId}
+        novelId={novelId}
+        originalTitle={originalTitle}
+        author={detail?.author ?? ""}
+        cover={detail?.cover ?? coverUrl ?? ""}
+      />
+      <NovelChapterRenameSheet
+        chapter={renameTarget}
+        pluginId={pluginId}
+        novelId={novelId}
+        snapshot={snapshot}
+        onClose={() => setRenameTarget(null)}
+      />
     </div>
   );
 }
@@ -2082,6 +2321,10 @@ export function NovelReaderPage({
   const scrollRef = useRef<HTMLDivElement>(null);
   const saveTimerRef = useRef<number | undefined>(undefined);
   const restoredRef = useRef(false);
+  useNovelCustomMap();
+  const displayNovelTitle = novelDisplayTitle(pluginId, novelId, novelTitle);
+  const chapterLabel = (chapter: NovelChapter) =>
+    novelChapterDisplayTitle(pluginId, novelId, chapter.id, chapter.title);
   void wide;
 
   const chapterIndex = chapters.findIndex((c) => c.id === current.id);
@@ -2179,8 +2422,8 @@ export function NovelReaderPage({
           <IBack size={21} />
         </Button>
         <div className="novel-reader-heading">
-          <h1 className="novel-subtitle">{current.title}</h1>
-          <span className="novel-reader-novel">{novelTitle}</span>
+          <h1 className="novel-subtitle">{chapterLabel(current)}</h1>
+          <span className="novel-reader-novel">{displayNovelTitle}</span>
         </div>
         <Button className="novel-icon-btn" aria-label={tr("novel.readerSettings")} onClick={() => setSettingsOpen(true)}>
           <ISettings size={20} />
@@ -2213,7 +2456,7 @@ export function NovelReaderPage({
               filter: `brightness(${prefs.readerBrightness})`,
             }}
           >
-            <h2 className="novel-reader-chapter-title">{current.title}</h2>
+            <h2 className="novel-reader-chapter-title">{chapterLabel(current)}</h2>
             {paragraphs.map((paragraph, index) => (
               <p key={index}>{paragraph}</p>
             ))}
@@ -2225,7 +2468,7 @@ export function NovelReaderPage({
               )}
               {nextChapter ? (
                 <Button className="novel-primary-btn" onClick={() => goChapter(nextChapter)}>
-                  {tr("novel.nextChapter")} · {nextChapter.title}
+                  {tr("novel.nextChapter")} · {chapterLabel(nextChapter)}
                 </Button>
               ) : (
                 <span className="novel-reader-end">{tr("novel.lastChapter")}</span>

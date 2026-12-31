@@ -32,7 +32,6 @@ import {
 import { useAutoLoadMore } from "../../shared/lib/useAutoLoadMore";
 import { cardEpisodeLabel } from "../../shared/lib/episodeDisplay";
 import { MediaCard, Masonry, RankRow, VirtualMediaGrid, type RankRowItem } from "../../shared/ui/cards";
-import { adjacentCoverVariants } from "../../shared/ui/defaultCover";
 import { FilteredContent } from "../../shared/ui/FilteredContent";
 import { DialogHeader, Empty, PosterGridSkeleton } from "../../shared/ui/ui";
 import { ErrorRecoveryActions } from "../../shared/ui/ErrorRecoveryActions";
@@ -53,6 +52,9 @@ import { readMangaPrefs, writeMangaPrefs } from "../manga/storage";
 import { MangaSourceManageSheet, MangaSourceSwitcher } from "../manga/Manga";
 import { listNovelSources, novelErrorText, novelSearch, type NovelSourceInfo } from "../novel/api";
 import { readNovelPrefs, writeNovelPrefs } from "../novel/storage";
+import {
+  getNovelCustom, novelDisplayTitle, readNovelCustomMap, useNovelCustomMap,
+} from "../novel/custom";
 import { NovelSourceManageSheet, NovelSourceSwitcher } from "../novel/Novel";
 import { SourceIconBadge } from "../../shared/ui/SourceIconBadge";
 import { SearchTags } from "./SearchTags";
@@ -201,6 +203,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     return () => { alive = false; };
   }, [active]);
   const [novelPrefs, setNovelPrefs] = useState(() => readNovelPrefs());
+  useNovelCustomMap();
   const [novelSwitchOpen, setNovelSwitchOpen] = useState(false);
   const [novelManageOpen, setNovelManageOpen] = useState(false);
   const activeNovelSource = novelSources.find((src) => src.id === novelPrefs.activePluginId) ?? novelSources[0] ?? null;
@@ -225,7 +228,37 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
           const result = kind === "novel"
             ? await novelSearch(source.id, keyword, 1)
             : await mangaSearch(source.id, keyword, 1);
-          groups.push({ source, items: result.items, error: "" });
+          let items = result.items;
+          if (kind === "novel") {
+            /* 自定义书名源站搜不到：本地自定义过的书按自定义名/原名/标签
+               命中时注入结果（去重），原名搜索照常走源站。 */
+            const kw = keyword.trim().toLowerCase();
+            const seen = new Set(items.map((item) => item.id));
+            const local = Object.entries(readNovelCustomMap())
+              .filter(([key, book]) => key.startsWith(`${source.id}|`) && book.snapshot?.title)
+              .filter(([key, book]) => {
+                const novelId = key.slice(source.id.length + 1);
+                if (seen.has(novelId)) return false;
+                return Boolean(book.title?.toLowerCase().includes(kw)
+                  || book.snapshot?.title.toLowerCase().includes(kw)
+                  || book.tags?.some((tag) => tag.toLowerCase().includes(kw)));
+              })
+              .map(([key, book]) => ({
+                id: key.slice(source.id.length + 1),
+                title: book.snapshot?.title ?? "",
+                cover: book.snapshot?.cover ?? "",
+                remarks: "",
+                author: book.snapshot?.author ?? "",
+                desc: "",
+                status: "",
+                score: 0,
+                hot: "",
+                category: "",
+                tags: book.tags ?? [],
+              }));
+            items = [...local, ...items];
+          }
+          groups.push({ source, items, error: "" });
         } catch (e) {
           groups.push({ source, items: [], error: kind === "novel" ? novelErrorText(e) : mangaErrorText(e) });
         }
@@ -1017,12 +1050,12 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                         {group.items.map((item, itemIndex) => (
                           <MediaCard
                             key={item.id}
-                            title={item.title}
+                            title={tab === "novel" ? novelDisplayTitle(group.source.id, item.id, item.title) : item.title}
                             cover={item.cover}
                             coverSourceId={group.source.id}
                             coverRole="post"
                             coverVote={false}
-                            fallbackCover={{ title: item.title, author: item.author || undefined, force: tab === "novel", variant: undefined }}
+                            fallbackCover={{ title: tab === "novel" ? novelDisplayTitle(group.source.id, item.id, item.title) : item.title, author: item.author || undefined, force: tab === "novel", variant: undefined, customSrc: tab === "novel" ? getNovelCustom(group.source.id, item.id)?.cover : undefined }}
                             cornerBadges={item.status ? [{ label: item.status, tone: "update" as const }] : undefined}
                             score={item.score}
                             episode={tab === "novel" ? undefined : item.remarks || undefined}

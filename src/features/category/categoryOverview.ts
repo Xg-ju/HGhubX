@@ -36,6 +36,10 @@ export type CategoryHeroSlide = {
   author?: string;
   /** 小说统一系统封面：不加载源站封面图。 */
   forceDefaultCover?: boolean;
+  /** 小说自定义封面 data URL，优先级最高。 */
+  customCover?: string;
+  /** 徽标行元信息覆盖（小说作者·连载状态等）；不传走视频集数标签。 */
+  metaLabel?: string;
 };
 
 export type MergedCategoryEntries = {

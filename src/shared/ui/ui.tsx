@@ -222,7 +222,7 @@ export function observeShimmer(el: HTMLElement, fallbackVisible = false): () => 
 }
 
 export function Img({ src, fallbacks, sourceId, alt = "", className = "", eager = false, fetchPriority, raw = false, loadingIndicator = false, adaptive = false, coverRole = "video", coverVote = true, fallbackCover, shimmer = true, onError, onDimensions }: {
-  src: string; fallbacks?: readonly string[]; sourceId?: string | null; alt?: string; className?: string; eager?: boolean; fetchPriority?: "high" | "low" | "auto"; raw?: boolean; loadingIndicator?: boolean; adaptive?: boolean; coverRole?: CoverRole; coverVote?: boolean; fallbackCover?: { title: string; author?: string; force?: boolean; variant?: number }; shimmer?: boolean; onError?: () => void; onDimensions?: (width: number, height: number) => void;
+  src: string; fallbacks?: readonly string[]; sourceId?: string | null; alt?: string; className?: string; eager?: boolean; fetchPriority?: "high" | "low" | "auto"; raw?: boolean; loadingIndicator?: boolean; adaptive?: boolean; coverRole?: CoverRole; coverVote?: boolean; fallbackCover?: { title: string; author?: string; force?: boolean; variant?: number; customSrc?: string }; shimmer?: boolean; onError?: () => void; onDimensions?: (width: number, height: number) => void;
 }) {
   const urls = coverCandidates(src, fallbacks, raw, sourceId);
   // 每个候选列表独立持有状态，避免换图后的 effect 把缓存命中的 onLoad 重置掉。
@@ -243,7 +243,7 @@ function rememberLoadedImageUrl(url: string): void {
 }
 
 function ImageLoad({ urls, alt, className, eager, fetchPriority, raw, loadingIndicator, adaptive, coverRole, coverVote, fallbackCover, shimmer, onError, onDimensions }: {
-  urls: string[]; alt: string; className: string; eager: boolean; fetchPriority?: "high" | "low" | "auto"; raw: boolean; loadingIndicator: boolean; adaptive: boolean; coverRole: CoverRole; coverVote: boolean; fallbackCover?: { title: string; author?: string; force?: boolean; variant?: number }; shimmer: boolean; onError?: () => void; onDimensions?: (width: number, height: number) => void;
+  urls: string[]; alt: string; className: string; eager: boolean; fetchPriority?: "high" | "low" | "auto"; raw: boolean; loadingIndicator: boolean; adaptive: boolean; coverRole: CoverRole; coverVote: boolean; fallbackCover?: { title: string; author?: string; force?: boolean; variant?: number; customSrc?: string }; shimmer: boolean; onError?: () => void; onDimensions?: (width: number, height: number) => void;
 }) {
   const frameAspect = useCoverAspect(adaptive);
   const systemCoverOn = useNovelSystemCover();
@@ -324,6 +324,15 @@ function ImageLoad({ urls, alt, className, eager, fetchPriority, raw, loadingInd
     }, delay);
     return () => window.clearTimeout(timer);
   }, [err, forceDefault, url, maxRetries]);
+  /* 自定义封面优先级最高：压过系统封面开关与源站图。 */
+  if (fallbackCover?.customSrc) {
+    return (
+      <div className={`ios-image absolute inset-0 overflow-hidden ${className}`} data-ui="image-frame" data-cover-fit="cover">
+        <Image src={fallbackCover.customSrc} alt={alt} loading={eager ? "eager" : "lazy"}
+          className="ios-image-fg" draggable={false} />
+      </div>
+    );
+  }
   return (
     <div className={`ios-image absolute inset-0 overflow-hidden ${className}`} data-ui="image-frame" data-cover-fit={useContain ? "contain" : "cover"}>
       {wantShimmer && <div ref={shimmerRef} className="absolute inset-0 shimmer" />}

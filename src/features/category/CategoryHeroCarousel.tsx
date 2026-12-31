@@ -4,7 +4,6 @@ import { cardEpisodeLabel } from "../../shared/lib/episodeDisplay";
 import { tr } from "../../shared/i18n";
 import { Button } from "../../shared/ui/ios/controls";
 import { Img } from "../../shared/ui/ui";
-import { adjacentCoverVariants } from "../../shared/ui/defaultCover";
 import { IChevL, IChevR, IStarF } from "../../shared/ui/icons";
 import { MAX_HERO_SLIDES, MIN_HERO_SLIDES, type CategoryHeroSlide } from "./categoryOverview";
 
@@ -198,7 +197,7 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
     }
   };
 
-  const epLabel = titleOnly ? "" : cardEpisodeLabel(activeItem);
+  const epLabel = titleOnly ? "" : activeSlide.metaLabel?.trim() || cardEpisodeLabel(activeItem);
   const summary = titleOnly ? "" : typeof activeItem.description === "string" ? activeItem.description.trim() : "";
   const channelLabel = showChannelLabel ? activeSlide.channelLabel.trim() : "";
   const normalizedChannel = channelLabel.toLowerCase();
@@ -287,7 +286,7 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
                 fetchPriority={isCenter ? "high" : "auto"}
                 adaptive
                 coverVote={coverVote}
-                fallbackCover={slide.author !== undefined ? { title: item.title, author: slide.author || undefined, force: slide.forceDefaultCover, variant: undefined } : undefined}
+                fallbackCover={slide.author !== undefined ? { title: item.title, author: slide.author || undefined, force: slide.forceDefaultCover, variant: undefined, customSrc: slide.customCover } : undefined}
               />
               {hasScore && (
                 <span className="category-hero-score" aria-hidden="true">

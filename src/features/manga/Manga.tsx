@@ -319,6 +319,9 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
       channelLabel: item.category || "",
       channelVideos: [],
       author: item.author || "",
+      metaLabel: item.remarks.trim()
+        ? undefined
+        : [item.author, item.status === "completed" ? tr("manga.completed") : item.status === "ongoing" ? tr("manga.ongoing") : ""].filter(Boolean).join(" · ") || undefined,
     }));
   }, [browsing, categories, items, sections]);
 
