@@ -19,7 +19,7 @@ import { ActiveSourcePill } from "../../shared/ui/ActiveSourcePill";
 import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
 import { CategoryHeroCarousel } from "./CategoryHeroCarousel";
 import { buildCrossChannelHero, mergeCategoryEntries, MIN_HERO_SLIDES, type CategoryHeroSlide } from "./categoryOverview";
-import { IAward, IBack, IChevR, IClock, IFilm, IFlame, ILayers, ISearch, ISpark, IStar, ITag, ITrophy, IUser } from "../../shared/ui/icons";
+import { IAward, IBack, IChevR, IClock, IFilm, IFlame, ILayers, ISearch, ISpark, IStar, ITag, ITrophy, ITv, IUser } from "../../shared/ui/icons";
 import { tr } from "../../shared/i18n";
 import { useTabSwipe } from "../../shared/ui/hooks/useTabSwipe";
 import { VideoSortMenu } from "../../shared/ui/VideoSortMenu";
@@ -647,7 +647,7 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
   const shortcutCount = mergedEntries.inlineCategories.length
     + (capabilities.catalog.topics ? 1 : 0)
     + (capabilities.catalog.tags ? 1 : 0)
-    + (capabilities.catalog.authors ? 1 : 0);
+    + (capabilities.catalog.authors ? 1 : 0) + 1;
   const hasShortcuts = shortcutCount > 0;
   const [scrolled, setScrolled] = useState(false);
   const scrolledRef = useRef(false);
@@ -705,6 +705,8 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
                   onClick={() => push({ kind: "channel", cate: entry.id, name: entry.label })} />
               );
             })}
+            <CollectionLink icon={<ITv size={16} strokeWidth={1.8} />} title={tr("iptv.title")}
+              onClick={() => push({ kind: "iptv" })} />
             {capabilities.catalog.topics && (
               <CollectionLink icon={<ILayers size={16} strokeWidth={1.8} />} title={tr("common.collections")}
                 onClick={() => push({ kind: "topics" })} />

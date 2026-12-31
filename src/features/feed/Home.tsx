@@ -6,7 +6,7 @@ import { isSiteAccessError, isSiteVerificationRequired } from "../../shared/api/
 import type { VideoCard } from "../../shared/api/types";
 import { playbackLogEnabled, tracePlayback } from "../../shared/diagnostics/playbackDiagnostics";
 import { useAccountScope, useNavigationActions, usePlaybackChrome, useSourceState, useToast } from "../../shared/model/store";
-import { ISearch } from "../../shared/ui/icons";
+import { IDice, ISearch } from "../../shared/ui/icons";
 import { Empty } from "../../shared/ui/ui";
 import { ActiveSourcePill } from "../../shared/ui/ActiveSourcePill";
 import { ErrorRecoveryActions } from "../../shared/ui/ErrorRecoveryActions";
@@ -473,6 +473,33 @@ export default function Home({ active, bottomInset }: { active: boolean; bottomI
     const ids = previous.revision === revision && previous.epoch === lineEpoch ? previous.ids : [];
     return ids.includes(id) ? previous : { revision, epoch: lineEpoch, ids: [...ids, id] };
   }), [revision, lineEpoch]);
+  const [gachaBusy, setGachaBusy] = useState(false);
+  /* 扭蛋随便看看：随机抽一个视频或一本漫画打开。 */
+  const openGacha = useCallback(async () => {
+    if (gachaBusy) return;
+    setGachaBusy(true);
+    try {
+      if (Math.random() < 0.5) {
+        const { listMangaSources, mangaHome } = await import("../manga/api");
+        const sources = await listMangaSources().catch(() => []);
+        if (sources.length) {
+          const source = sources[Math.floor(Math.random() * sources.length)];
+          const home = await mangaHome(source.id).catch(() => null);
+          const pool = [...(home?.items ?? []), ...(home?.sections ?? []).flatMap((sec) => sec.items)];
+          if (pool.length) {
+            const item = pool[Math.floor(Math.random() * pool.length)];
+            push({ kind: "mangaDetail", pluginId: source.id, mangaId: item.id, title: item.title, cover: item.cover });
+            return;
+          }
+        }
+      }
+      if (ids.length) {
+        push({ kind: "feed", videoIds: ids, index: Math.floor(Math.random() * ids.length), title: tr("gacha.title") });
+        return;
+      }
+      toast(tr("gacha.failed"), "info");
+    } finally { setGachaBusy(false); }
+  }, [gachaBusy, ids, push, toast]);
   const hiddenCount = items.length - ids.length;
   // A fully filtered page may be followed by usable content. Stop after three pages
   // per automatic fill cycle; user-initiated continuation is explicit and bounded.
@@ -507,6 +534,12 @@ export default function Home({ active, bottomInset }: { active: boolean; bottomI
         <PreferenceStorageNotice />
       </div>}
       <div className="relative flex-1 min-h-0">
+      <Button data-gacha="" disabled={gachaBusy} onClick={() => void openGacha()}
+        aria-label={tr("gacha.title")} title={tr("gacha.title")}
+        className="absolute z-40 ios-filter-pill gap-1.5 pressable"
+        style={{ top: "calc(var(--sat, 0px) + 12px)", left: "calc(var(--sal, 0px) + 16px)" }}>
+        <IDice size={16} /><span>{tr("gacha.title")}</span>
+      </Button>
       {ids.length > 0 && (active || feedMounted) ? (
         <>
           {pendingSiteAccess && error && (

@@ -94,6 +94,7 @@ export type Page =
   | { kind: "authors"; key: string }
   | { kind: "following"; key: string }
   | { kind: "user"; key: string; id: number; name?: string }
+  | { kind: "iptv"; key: string }
   | { kind: "mangaDetail"; key: string; pluginId: string; mangaId: string; title: string; cover?: string }
   | { kind: "mangaReader"; key: string; pluginId: string; mangaId: string; mangaTitle: string; cover?: string; chapterId: string; chapterTitle: string; chapters: { id: string; title: string }[] };
 
@@ -111,6 +112,7 @@ export type PageInput =
   | { kind: "authors" }
   | { kind: "following" }
   | { kind: "user"; id: number; name?: string }
+  | { kind: "iptv" }
   | { kind: "mangaDetail"; pluginId: string; mangaId: string; title: string; cover?: string }
   | { kind: "mangaReader"; pluginId: string; mangaId: string; mangaTitle: string; cover?: string; chapterId: string; chapterTitle: string; chapters: { id: string; title: string }[] };
 

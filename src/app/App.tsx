@@ -102,6 +102,7 @@ const LazyManga = lazy(loadManga);
 const MangaDetailPage = lazy(() => loadManga().then(module => ({ default: module.MangaDetailPage })));
 const MangaReaderPage = lazy(() => loadManga().then(module => ({ default: module.MangaReaderPage })));
 const LazySettingsPage = lazy(loadSettings);
+const IptvPage = lazy(() => import("../features/iptv/Iptv"));
 
 // Only warm code chunks on idle. Never mount pages, start IPC or cache a failed import.
 let WarmSearch: typeof import("../features/search/Search").default | undefined;
@@ -1148,6 +1149,7 @@ function StackPageContent({ page, onBack, wide, top, bottomInset, overlayOpen, i
   if (page.kind === "authors") return capabilities.catalog.authors ? <AuthorsPage onBack={onBack} wide={wide} /> : unsupported;
   if (page.kind === "following") return capabilities.account && accountFeatures.following ? <FollowingPage onBack={onBack} wide={wide} /> : unsupported;
   if (page.kind === "user") return capabilities.catalog.authors || (capabilities.account && accountFeatures.profile) ? <UserPage id={page.id} name={page.name} onBack={onBack} wide={wide} /> : unsupported;
+  if (page.kind === "iptv") return <IptvPage onBack={onBack} wide={wide} />;
   if (page.kind === "mangaDetail") return <MangaDetailPage pluginId={page.pluginId} mangaId={page.mangaId} title={page.title} cover={page.cover} onBack={onBack} wide={wide} />;
   if (page.kind === "mangaReader") return <MangaReaderPage pluginId={page.pluginId} mangaId={page.mangaId} mangaTitle={page.mangaTitle} cover={page.cover} chapterId={page.chapterId} chapterTitle={page.chapterTitle} chapters={page.chapters} onBack={onBack} wide={wide} />;
   return null;

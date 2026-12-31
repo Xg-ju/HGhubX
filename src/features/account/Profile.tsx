@@ -2760,16 +2760,8 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
           <>
             {segmentedTabs}
 
-            {tab === "fav" && !favoriteStateUnknown && !showingMangaFav && (showFavKindBar || !isMobile) && (
-              <div className="mt-2.5 shrink-0 flex items-center justify-end gap-2">
-                <div className="flex items-center justify-end gap-1.5 shrink-0">
-                  {showFavKindBar && filterControl}
-                  {desktopRefreshButton}
-                  {showFavKindBar && hasActiveFavItems && !showingMangaFav && manageButton}
-                </div>
-              </div>
-            )}
             {tab === "fav" && !favoriteStateUnknown && !showingMangaFav && (hasActiveFavItems || favSourceSelect) && (
+              /* 视频收藏工具行照漫画/历史行：筛选框占左，排序+管理在右，同一行。 */
               <div className="mt-2.5 shrink-0 flex flex-wrap items-center gap-2">
                 {favSourceSelect}
                 {hasActiveFavItems && (
@@ -2784,6 +2776,11 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
                     data-library-search=""
                   />
                 )}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {showFavKindBar && filterControl}
+                  {desktopRefreshButton}
+                  {showFavKindBar && hasActiveFavItems && manageButton}
+                </div>
               </div>
             )}
             {tab === "fav" && showingMangaFav && mangaFavs.length > 0 && (
