@@ -282,6 +282,7 @@ export const DesktopRail = memo(function DesktopRail({ collapsed, onOpenSourceSw
                 window.dispatchEvent(new Event("hg:profile-reset"));
                 return;
               }
+              window.dispatchEvent(new Event("hg:profile-reset"));
               setTab("profile");
             }}
           >

@@ -924,6 +924,7 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", retur
                 return;
               }
               if (key === tab) return;
+              if (key === "profile") window.dispatchEvent(new Event("hg:profile-reset"));
               swipe.clearSuppress();
               setTab(key);
             }}

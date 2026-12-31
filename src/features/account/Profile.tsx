@@ -2330,7 +2330,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
               coverSourceId={fav.pluginId}
               coverRole="post"
               coverVote={false}
-              fallbackCover={{ title: fav.title, force: showingNovel, variant: showingNovel ? adjacentCoverVariants(favItems.map((entry) => entry.title))[favIndex] : undefined }}
+              fallbackCover={{ title: fav.title, force: showingNovel, variant: undefined }}
               subtitle={(showingNovel ? readNovelUpdates() : readMangaUpdates())[`${fav.pluginId}|${fav.mangaId}`]?.hasUpdate ? tr(showingNovel ? "novel.hasUpdate" : "manga.hasUpdate") : undefined}
               selectionMode={selectionMode} selected={selectedMangaKeySet.has(`${fav.pluginId}|${fav.mangaId}`)}
               onLongPressKey={beginMangaSelectionKey}
@@ -2353,7 +2353,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
             coverSourceId={entry.pluginId}
             coverRole="post"
               coverVote={false}
-            fallbackCover={{ title: entry.title, force: showingNovel, variant: showingNovel ? adjacentCoverVariants(historyItems.map((item) => item.title))[entryIndex] : undefined }}
+            fallbackCover={{ title: entry.title, force: showingNovel, variant: undefined }}
             subtitle={tr(showingNovel ? "novel.readTo" : "manga.readTo", entry.chapterTitle)}
             selectionMode={selectionMode} selected={selectedMangaKeySet.has(`${entry.pluginId}|${entry.mangaId}`)}
             onLongPressKey={beginMangaSelectionKey}
@@ -2805,8 +2805,8 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
           </CollectionLinks>
         )}
 
-        {/* 继续观看恢复原版：我的页原位置常驻，不随收藏/历史类型切换消失；
-            漫画/小说「继续阅读」在其下方追加。 */}
+        {/* 继续区按当前板块识别，只显示一个：视频=继续观看，漫画/小说=继续阅读。 */}
+        {!showingManga && (
         <ContinueWatchingRail
           items={continueWatchingItems}
           active={active}
@@ -2835,6 +2835,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
           onCoverDimensions={handleContinueCoverDimensions}
           onCoverError={handleContinueCoverError}
         />
+        )}
         {showingManga ? mangaContinueRail : null}
 
         {/* 我的内容 */}

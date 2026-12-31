@@ -287,7 +287,7 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
                 fetchPriority={isCenter ? "high" : "auto"}
                 adaptive
                 coverVote={coverVote}
-                fallbackCover={slide.author !== undefined ? { title: item.title, author: slide.author || undefined, force: slide.forceDefaultCover, variant: slide.forceDefaultCover ? adjacentCoverVariants(visibleSlides.map((s) => s.video.title))[i] : undefined } : undefined}
+                fallbackCover={slide.author !== undefined ? { title: item.title, author: slide.author || undefined, force: slide.forceDefaultCover, variant: undefined } : undefined}
               />
               {hasScore && (
                 <span className="category-hero-score" aria-hidden="true">

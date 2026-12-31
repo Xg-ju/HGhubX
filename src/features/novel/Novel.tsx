@@ -545,7 +545,7 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
                     <NovelCard
                       key={item.id}
                       item={item}
-                      coverVariant={adjacentCoverVariants(list.map((entry) => entry.title))[itemIndex]}
+                      
                       pluginId={activeId}
                       onOpen={() => openItem(activeId, item)}
                     />
@@ -644,7 +644,7 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
                         <div key={item.id} className="ios-row-card">
                           <NovelCard
                             item={item}
-                            coverVariant={adjacentCoverVariants(shelfItems.map((entry) => entry.title))[itemIndex]}
+                            
                             pluginId={activeId}
                             onOpen={() => openItem(activeId, item)}
                           />

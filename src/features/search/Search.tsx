@@ -1022,7 +1022,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                             coverSourceId={group.source.id}
                             coverRole="post"
                             coverVote={false}
-                            fallbackCover={{ title: item.title, author: item.author || undefined, force: tab === "novel", variant: tab === "novel" ? adjacentCoverVariants(group.items.map((entry) => entry.title))[itemIndex] : undefined }}
+                            fallbackCover={{ title: item.title, author: item.author || undefined, force: tab === "novel", variant: undefined }}
                             cornerBadges={item.status ? [{ label: item.status, tone: "update" as const }] : undefined}
                             score={item.score}
                             episode={tab === "novel" ? undefined : item.remarks || undefined}
