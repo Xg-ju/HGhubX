@@ -1548,6 +1548,7 @@
     "manga.importPlaceholder": "粘贴漫画源分享链接、JSON 或订阅地址…",
     "manga.importSources": "导入漫画源",
     "manga.importedCount": "已导入 {0} 个漫画源",
+    "manga.subscriptionSynced": "已同步 {0} 个漫画源，移除 {1} 个",
     "manga.importing": "导入中…",
     "manga.lastChapter": "已经是最后一话了",
     "manga.latest": "最新更新",

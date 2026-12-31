@@ -1548,6 +1548,7 @@
     "manga.importPlaceholder": "Paste a manga source link, JSON, or subscription URL…",
     "manga.importSources": "Import manga sources",
     "manga.importedCount": "Imported {0} manga sources",
+    "manga.subscriptionSynced": "Synced {0} manga sources, removed {1}",
     "manga.importing": "Importing…",
     "manga.lastChapter": "This is the last chapter",
     "manga.latest": "Latest updates",

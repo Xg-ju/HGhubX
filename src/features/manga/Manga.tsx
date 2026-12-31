@@ -961,7 +961,7 @@ function MangaManageSheet({
       }
       markEnteredManga();
       if (/^https?:\/\//.test(text)) {
-        onPrefs({ ...prefs, lastImportUrl: text });
+        onPrefs({ ...prefs, lastImportUrl: text, subscriptionSourceIds: result.imported.map((src) => src.id) });
       }
       toast(tr("manga.importedCount", result.imported.length), "ok");
       setDraft("");
@@ -1049,14 +1049,35 @@ function MangaManageSheet({
     setImporting(true);
     try {
       const result = await importMangaSources(prefs.lastImportUrl);
+      const nextIds = result.imported.map((src) => src.id);
+      // 订阅同步删源：上次订阅记录的源不在新订阅里就移除；
+      // 旧版本没记录时，按 updateUrls 与订阅地址同目录识别订阅源
+      // （仓库删源后更新订阅能清掉），手动导入的其他源不动。
+      const subDir = prefs.lastImportUrl.slice(0, prefs.lastImportUrl.lastIndexOf("/") + 1);
+      const ownedIds = prefs.subscriptionSourceIds.length > 0
+        ? prefs.subscriptionSourceIds
+        : sources.filter((src) => src.updateUrls.some((u) => u.startsWith(subDir))).map((src) => src.id);
+      const removed = ownedIds.filter((id) => !nextIds.includes(id));
+      for (const id of removed) {
+        await removeMangaSource(id).catch(() => {});
+      }
+      onPrefs({
+        ...prefs,
+        subscriptionSourceIds: nextIds,
+        activePluginId: removed.includes(prefs.activePluginId) ? (nextIds[0] ?? "") : prefs.activePluginId,
+        recentPluginIds: prefs.recentPluginIds.filter((id) => !removed.includes(id)),
+        groups: prefs.groups.map((g) => ({ ...g, sourceIds: g.sourceIds.filter((id) => !removed.includes(id)) })),
+      });
       onChanged();
-      toast(tr("manga.importedCount", result.imported.length), "ok");
+      toast(removed.length > 0
+        ? tr("manga.subscriptionSynced", result.imported.length, removed.length)
+        : tr("manga.importedCount", result.imported.length), "ok");
     } catch (e) {
       toast(mangaErrorText(e), "info");
     } finally {
       setImporting(false);
     }
-  }, [importing, onChanged, prefs.lastImportUrl, toast]);
+  }, [importing, onChanged, onPrefs, prefs, sources, toast]);
 
 
   const filtered = sources.filter((source) => {

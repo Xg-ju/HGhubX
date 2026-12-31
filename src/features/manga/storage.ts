@@ -17,6 +17,8 @@ export type MangaPrefs = {
   groups: { id: string; name: string; sourceIds: string[] }[];
   /** 上次以 URL 导入的订阅地址（只用于检查更新，不回填导入框）。 */
   lastImportUrl: string;
+  /** 订阅同步：上次订阅导入的源 id，更新时删掉订阅已移除的源。 */
+  subscriptionSourceIds: string[];
   /** 阅读设置（持久化）：图片宽度、亮度、页间距、自动滚动、点击翻页方向。 */
   readerWidth: "fit" | "original";
   readerBrightness: number;
@@ -97,6 +99,9 @@ export function readMangaPrefs(): MangaPrefs {
         }))
       : [],
     lastImportUrl: typeof raw.lastImportUrl === "string" ? raw.lastImportUrl : "",
+    subscriptionSourceIds: Array.isArray(raw.subscriptionSourceIds)
+      ? raw.subscriptionSourceIds.filter((id): id is string => typeof id === "string")
+      : [],
     readerWidth: raw.readerWidth === "original" ? "original" : "fit",
     readerBrightness: typeof raw.readerBrightness === "number" ? Math.min(1, Math.max(0.4, raw.readerBrightness)) : 1,
     readerGap: typeof raw.readerGap === "number" ? Math.min(32, Math.max(0, raw.readerGap)) : 0,
