@@ -716,6 +716,33 @@ export function MangaSourceSwitcher({
   }, [open]);
 
   const groups = userGroups;
+  /* 状态点修复：无检测记录（或版本已变）的源打开弹窗时自动检测，
+     否则从未手动测试/未启用过的源（如 TIBIU）永远没有状态点。
+     并发 2，照管理页 runCheck 用 mangaHome 探活，结果持久化。 */
+  const [, setChecksTick] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const records = readMangaChecks();
+    const pending = sources.filter((src) => records[src.id]?.version !== src.version);
+    if (pending.length === 0) return;
+    let alive = true;
+    let index = 0;
+    const worker = async () => {
+      while (alive && index < pending.length) {
+        const source = pending[index++];
+        try {
+          await mangaHome(source.id);
+          writeMangaCheck(source, "passed");
+        } catch {
+          writeMangaCheck(source, "failed");
+        }
+        if (alive) setChecksTick((n) => n + 1);
+      }
+    };
+    void Promise.all([worker(), worker()]);
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   const mangaChecks = readMangaChecks();
   const showDiscovery = sources.length > 6 || groups.length > 0;
   const filtered = sources.filter((source) => {
