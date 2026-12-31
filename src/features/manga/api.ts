@@ -11,6 +11,7 @@ export type MangaSourceInfo = {
   description: string;
   tags: string[];
   origins: string[];
+  updateUrls: string[];
 };
 
 export type MangaImportResult = {
@@ -28,6 +29,8 @@ export type MangaItem = {
   status: string;
   score: number;
   hot: string;
+  category: string;
+  tags: string[];
 };
 
 export type MangaCategory = {
@@ -101,6 +104,8 @@ function normalizeItem(raw: unknown): MangaItem | null {
     status: asString(item.status),
     score: typeof item.score === "number" && Number.isFinite(item.score) ? item.score : 0,
     hot: asString(item.hot) || asString(item.views) || asString(item.hits),
+    category: asString(item.category) || asString(item.type) || asString(item.genre),
+    tags: asArray(item.tags).map(asString).filter(Boolean),
   };
 }
 

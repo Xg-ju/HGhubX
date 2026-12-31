@@ -17,6 +17,8 @@ export type MangaPrefs = {
   recentPluginIds: string[];
   /** 用户在漫画侧自己建的分组（对照视频源管理分组）；不预置任何分组/标签。 */
   groups: { id: string; name: string; sourceIds: string[] }[];
+  /** 上次以 URL 导入的订阅地址（只用于检查更新，不回填导入框）。 */
+  lastImportUrl: string;
 };
 
 export type MangaFavorite = {
@@ -90,6 +92,7 @@ export function readMangaPrefs(): MangaPrefs {
             : [],
         }))
       : [],
+    lastImportUrl: typeof raw.lastImportUrl === "string" ? raw.lastImportUrl : "",
   };
 }
 

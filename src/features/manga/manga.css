@@ -5,8 +5,8 @@
   inset: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg, #fff);
-  color: var(--on, inherit);
+  background: var(--p-bg);
+  color: var(--p-on);
 }
 .manga-reader {
   background: #000;
@@ -53,19 +53,19 @@
   gap: 2px;
   padding: 2px;
   border-radius: 999px;
-  background: var(--s2, rgba(127, 127, 127, 0.12));
+  background: var(--p-s2);
 }
 .manga-tab {
   min-height: 30px;
   padding: 4px 12px;
   border-radius: 999px;
   font-size: 13px;
-  color: var(--mut, #8a8a8e);
+  color: var(--p-mut);
   white-space: nowrap;
 }
 .manga-tab.is-active {
-  background: var(--s1, #fff);
-  color: var(--on, inherit);
+  background: var(--p-s1);
+  color: var(--p-on);
   font-weight: 600;
 }
 .manga-reader .manga-tabs {
@@ -92,8 +92,8 @@
   display: none;
 }
 .manga-category-row .ios-filter-pill[aria-pressed="true"] {
-  background: var(--pc, var(--accent));
-  color: var(--on-pc, #fff);
+  background: var(--p-pc);
+  color: var(--p-on-pc);
 }
 .manga-center {
   display: flex;
@@ -114,7 +114,7 @@
   font-weight: 600;
 }
 .manga-primary-btn {
-  background: var(--accent);
+  background: var(--p-primary);
   color: #fff;
 }
 .manga-primary-btn:disabled,
@@ -122,14 +122,14 @@
   opacity: 0.5;
 }
 .manga-secondary-btn {
-  background: var(--s2, rgba(127, 127, 127, 0.12));
-  color: var(--on, inherit);
+  background: var(--p-s2);
+  color: var(--p-on);
 }
 .manga-text-btn {
   min-height: 36px;
   padding: 6px 10px;
   font-size: 13px;
-  color: var(--mut, #8a8a8e);
+  color: var(--p-mut);
   white-space: nowrap;
 }
 .manga-text-btn:disabled {
@@ -144,16 +144,16 @@
   display: block;
   font-size: 14px;
   font-weight: 600;
-  color: var(--on, inherit);
+  color: var(--p-on);
 }
 .manga-field-hint {
   font-size: 12.5px;
   line-height: 1.5;
-  color: var(--mut, #8a8a8e);
+  color: var(--p-mut);
 }
 .manga-error-text {
   font-size: 12.5px;
-  color: var(--danger, #e5484d);
+  color: var(--p-danger);
   overflow-wrap: anywhere;
 }
 .manga-source-list {
@@ -165,6 +165,11 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.manga-detail {
+  padding: 16px 16px 32px;
+  max-width: 960px;
+  margin: 0 auto;
 }
 .manga-detail-head {
   display: flex;
@@ -422,6 +427,15 @@
   overflow-y: hidden;
   justify-content: flex-start;
   scrollbar-width: none;
+}
+/* 与视频分类页一致居中：能放下时居中，超出一行横滑时不裁左端。 */
+.ios-collection-links.ios-category-links.manga-channel-links > .ios-collection-link:first-child {
+  margin-left: auto;
+}
+.ios-collection-links.ios-category-links.manga-channel-links > .ios-collection-link:last-child {
+  margin-right: auto;
+}
+.ios-collection-links.ios-category-links.manga-channel-links {
   -webkit-overflow-scrolling: touch;
   padding-bottom: 2px;
 }
@@ -442,7 +456,7 @@
   gap: 8px;
   padding: 18px 4px;
   font-size: 13px;
-  color: var(--mut, #8a8a8e);
+  color: var(--p-mut);
 }
 .manga-end-note {
   text-align: center;

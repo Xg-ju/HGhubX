@@ -211,12 +211,12 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
         series_id: item.id,
         title: item.title,
         cover: item.cover,
-        description: item.desc || item.author,
-        tags: [],
+        description: item.desc || item.author || (item.status === "completed" ? tr("manga.completed") : item.status === "ongoing" ? tr("manga.ongoing") : item.category),
+        tags: item.tags.length > 0 ? item.tags : item.category ? [item.category] : [],
         score: item.score,
         episode_count: 0,
         total_episodes: 0,
-        update_label: item.remarks || undefined,
+        update_label: item.remarks.replace(/^更新至\s*/, "").replace(/^更新\s*/, "") || undefined,
         hot: 0,
         like_count: 0,
         collect_count: 0,
@@ -615,7 +615,7 @@ const MangaCard = memo(function MangaCard({
       score={item.score}
       episode={item.remarks || undefined}
       progress={item.hot || undefined}
-      subtitle={item.author || undefined}
+      subtitle={item.author || item.category || (item.tags.length > 0 ? item.tags.join(" · ") : undefined)}
       onOpen={onOpen}
     />
   );
@@ -649,15 +649,13 @@ function MangaSourceSwitcher({
       for (const tag of source.tags) {
         if (!seen.includes(tag)) seen.push(tag);
       }
-      if (source.adult && !seen.includes(tr("manga.adult"))) seen.push(tr("manga.adult"));
     }
     return seen;
   }, [sources]);
   const showDiscovery = sources.length > 6 || groups.length > 0;
   const filtered = sources.filter((source) => {
     if (groupFilter !== "all") {
-      const inGroup = source.tags.includes(groupFilter)
-        || (groupFilter === tr("manga.adult") && source.adult);
+      const inGroup = source.tags.includes(groupFilter);
       if (!inGroup) return false;
     }
     const q = query.trim().toLowerCase();
@@ -879,6 +877,9 @@ function MangaManageSheet({
         });
       }
       markEnteredManga();
+      if (/^https?:\/\//.test(text)) {
+        onPrefs({ ...prefs, lastImportUrl: text });
+      }
       toast(tr("manga.importedCount", result.imported.length), "ok");
       setDraft("");
       setImportExpanded(false);
@@ -945,6 +946,33 @@ function MangaManageSheet({
     toast(tr("source.checkedPassedNotPassed", sources.length, sources.length, passed, sources.length - passed), "info");
   }, [checkingAll, runCheck, sources, toast]);
 
+  const checkSourceUpdate = useCallback(async (source: MangaSourceInfo) => {
+    try {
+      const result = await importMangaSources(source.updateUrls[0]);
+      const updated = result.imported.find((s) => s.id === source.id);
+      onChanged();
+      toast(updated && updated.version !== source.version
+        ? tr("manga.sourceUpdated", updated.version)
+        : tr("manga.sourceUpToDate"), "ok");
+    } catch (e) {
+      toast(mangaErrorText(e), "info");
+    }
+  }, [onChanged, toast]);
+
+  const updateSubscription = useCallback(async () => {
+    if (!prefs.lastImportUrl || importing) return;
+    setImporting(true);
+    try {
+      const result = await importMangaSources(prefs.lastImportUrl);
+      onChanged();
+      toast(tr("manga.importedCount", result.imported.length), "ok");
+    } catch (e) {
+      toast(mangaErrorText(e), "info");
+    } finally {
+      setImporting(false);
+    }
+  }, [importing, onChanged, prefs.lastImportUrl, toast]);
+
   const tagGroups = useMemo(() => {
     const seen: string[] = [];
     for (const source of sources) {
@@ -959,8 +987,6 @@ function MangaManageSheet({
       if (!group?.sourceIds.includes(source.id)) return false;
     } else if (groupFilter.startsWith("tag-")) {
       if (!source.tags.includes(groupFilter.slice(4))) return false;
-    } else if (groupFilter === "adult") {
-      if (!source.adult) return false;
     }
     const q = query.trim().toLowerCase();
     return !q || source.name.toLowerCase().includes(q);
@@ -988,6 +1014,17 @@ function MangaManageSheet({
 
   const body = (
     <div className="manga-manage space-y-2.5">
+      {sources.some((s) => s.adult) && (
+        <Surface className="ios-surface rounded-(--r-md) bg-s2 px-3.5 py-3 flex items-center gap-3">
+          <span className="ios-setting-icon" aria-hidden="true"><IBook size={16} /></span>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-medium text-on">{tr("manga.showAdult")}</div>
+            <div className="text-[11.5px] text-mut">{tr("manga.showAdultHint")}</div>
+          </div>
+          <Toggle desktop label={tr("manga.showAdult")} on={prefs.showAdult}
+            onChange={(on) => onPrefs({ ...prefs, showAdult: on })} />
+        </Surface>
+      )}
       {showImportCard && (
         <Surface className="ios-surface rounded-(--r-md) bg-s2 p-3.5 space-y-2.5">
           <div className={`src-import-header ${isMobile ? "is-mobile" : ""}`}>
@@ -1066,6 +1103,11 @@ function MangaManageSheet({
           {tr("i18n.installed")}{sources.length > 0 ? ` (${sources.length})` : ""}
         </div>
         <div className="flex items-center gap-2">
+          {sources.length > 0 && !managing && !showImportCard && prefs.lastImportUrl && (
+            <Button variant="secondary" disabled={importing} onClick={() => void updateSubscription()} className={MANGA_SOURCE_ACTION}>
+              {tr("manga.updateSubscription")}
+            </Button>
+          )}
           {sources.length > 0 && !managing && !showImportCard && (
             <Button variant="primary" onClick={() => setImportExpanded(true)} className={MANGA_SOURCE_ACTION}>
               {tr("manga.importSources")}
@@ -1084,14 +1126,7 @@ function MangaManageSheet({
       </div>
 
       {sources.length > 0 && !managing && (
-        <div className={`src-installed-tools ${isMobile ? "is-mobile" : ""}`} data-count={2}>
-          <Button
-            variant="secondary"
-            className={`${MANGA_SOURCE_ACTION} src-installed-tool-btn inline-flex items-center justify-center`}
-            onClick={() => setGroupsOpen(true)}
-          >
-            {tr("source.manageGroups")}
-          </Button>
+        <div className={`src-installed-tools ${isMobile ? "is-mobile" : ""}`} data-count={1}>
           <Button
             variant="secondary"
             disabled={checkingAll}
@@ -1113,7 +1148,7 @@ function MangaManageSheet({
         />
       )}
 
-      {(prefs.groups.length > 0 || tagGroups.length > 0 || sources.some((s) => s.adult)) && (
+      {(prefs.groups.length > 0 || tagGroups.length > 0) && (
         <div className="flex items-center flex-wrap gap-2">
           <SourceSelect
             label={tr("manga.filterSources")}
@@ -1123,7 +1158,6 @@ function MangaManageSheet({
             groups={[
               { options: [
                 { value: "all", label: tr("common.all") },
-                ...(sources.some((s) => s.adult) ? [{ value: "adult", label: tr("manga.adult") }] : []),
               ] },
               ...(prefs.groups.length ? [{
                 label: tr("source.customGroups"),
@@ -1329,6 +1363,15 @@ function MangaManageSheet({
                         {tr("common.enable")}
                       </Button>
                     )}
+                    {source.updateUrls.length > 0 && (
+                      <Button
+                        role="menuitem"
+                        className="src-menu-item"
+                        onClick={() => { setMenuSourceId(null); void checkSourceUpdate(source); }}
+                      >
+                        {tr("common.checkForUpdates")}
+                      </Button>
+                    )}
                     <Button
                       role="menuitem"
                       className="src-menu-item text-danger"
@@ -1352,22 +1395,6 @@ function MangaManageSheet({
                     {check.state === "failed" && check.error && (
                       <div className="src-card-result-reason">{check.error}</div>
                     )}
-                  </div>
-                )}
-                {isActive && (
-                  <div className="src-card-lines">
-                    <div className="src-card-auto-line">
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[13px] font-medium text-on">{tr("manga.showAdult")}</div>
-                        <div className="text-[11.5px] text-mut">{tr("manga.showAdultHint")}</div>
-                      </div>
-                      <Toggle
-                        desktop
-                        label={tr("manga.showAdult")}
-                        on={prefs.showAdult}
-                        onChange={(on) => onPrefs({ ...prefs, showAdult: on })}
-                      />
-                    </div>
                   </div>
                 )}
               </Surface>
@@ -1472,13 +1499,22 @@ function MangaManageSheet({
       </>
     );
   }
-  return (
-    <Sheet open={open} onClose={onClose} label={tr("manga.manageSources")} avoidNativeKeyboard>
-      <DialogHeader title={tr("manga.manageSources")} onClose={onClose} />
+  const content = (
+    <div data-sheet-body="" className={`flex flex-col min-h-0 ${isMobile ? "max-h-full" : "max-h-[82dvh]"}`}>
+      <DialogHeader
+        title={tr("manga.sources")}
+        leading={<span className="ios-setting-icon"><ILink size={18} /></span>}
+        onClose={onClose}
+      />
       <div className="scroll-y overflow-y-auto px-4 pb-4">{body}</div>
       {confirm}
       {groupsSheet}
-    </Sheet>
+    </div>
+  );
+  return isMobile ? (
+    <Sheet open={open} onClose={onClose} label={tr("manga.sources")} avoidNativeKeyboard>{content}</Sheet>
+  ) : (
+    <Modal open={open} onClose={onClose} label={tr("manga.sources")} width={720}>{content}</Modal>
   );
 }
 

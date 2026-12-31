@@ -858,6 +858,17 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
       <div ref={scrollRef} {...tabSwipe} style={{ touchAction: "pan-y" }} onScroll={handleSearchScroll} className={`flex-1 scroll-y pt-2 ${isMobile ? "pb-24" : "pb-8"}`}>
         {!querying ? (
           <>
+            {canSwitchResultType && (
+              <SegmentedControl className={`mt-1 mb-3 ${!isMobile ? "is-compact" : ""}`.trim()} aria-label={tr("search.searchResultType")} activeIndex={tab === "video" ? 0 : tab === "post" ? 1 : (isCrossMode ? hasAnyCrossPostSource : capabilities.posts && !postsOnlySource) ? 2 : 1}>
+                {([
+                  ["video", tr("common.video")],
+                  ...(((isCrossMode ? hasAnyCrossPostSource : capabilities.posts && !postsOnlySource)) ? [["post", tr("common.posts")]] as const : []),
+                  ...(mangaSources.length > 0 ? [["manga", tr("nav.manga")]] as const : []),
+                ] as const).map(([k, label]) => (
+                  <Button aria-pressed={tab === k} key={k} onClick={() => changeTab(k)}>{label}</Button>
+                ))}
+              </SegmentedControl>
+            )}
             {capabilities.catalog.rankings && (
               <Surface role="region" aria-label={tr("search.trendingSearches")} className="mt-1 rounded-(--r-md) bg-s2 p-3.5 a-rise">
                 <div className="flex items-center justify-between gap-2">
@@ -964,7 +975,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                             score={item.score}
                             episode={item.remarks || undefined}
                             progress={item.hot || undefined}
-                            subtitle={item.author || undefined}
+                            subtitle={item.author || item.category || (item.tags.length > 0 ? item.tags.join(" · ") : undefined)}
                             onOpen={() => push({ kind: "mangaDetail", pluginId: group.source.id, mangaId: item.id, title: item.title, cover: item.cover })}
                           />
                         ))}

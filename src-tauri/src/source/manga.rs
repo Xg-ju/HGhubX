@@ -51,6 +51,8 @@ pub struct MangaSourceInfo {
     pub description: String,
     pub tags: Vec<String>,
     pub origins: Vec<String>,
+    #[serde(rename = "updateUrls")]
+    pub update_urls: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -68,6 +70,7 @@ fn info_of(package: &SourcePackage) -> MangaSourceInfo {
         description: package.manifest.description.clone(),
         tags: package.manifest.tags.clone(),
         origins: package.manifest.network.origins.clone(),
+        update_urls: package.update_urls.clone(),
     }
 }
 
