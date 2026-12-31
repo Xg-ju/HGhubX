@@ -257,6 +257,12 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
     const q = query.trim().toLowerCase();
     return q ? base.filter((c) => c.name.toLowerCase().includes(q)) : base;
   }, [channels, group, query, favorites, recent, byKey]);
+  const groupCount = useMemo(() => group === FAV_GROUP
+    ? favorites.filter((k) => byKey.has(k)).length
+    : group === RECENT_GROUP
+      ? recent.filter((k) => byKey.has(k)).length
+      : channels.filter((c) => !group || (c.group || tr("iptv.ungrouped")) === group).length,
+  [channels, group, favorites, recent, byKey]);
   const current = byKey.get(currentKey) ?? null;
   const currentUrl = current?.lines[Math.min(lineIndex, current.lines.length - 1)] ?? "";
 
@@ -491,8 +497,19 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
     const earlyTimer = window.setTimeout(() => {
       if (video.readyState < 3 && [...probedOk].some((i) => i !== lineIndex)) fail();
     }, 5000);
+    const onVideoError = () => fail();
+    let lastStallRecover = 0;
+    const onStalled = () => {
+      const now = Date.now();
+      if (cancelled || video.paused || now - lastStallRecover < 4000) return;
+      lastStallRecover = now;
+      hls?.startLoad(-1);
+      void video.play().catch(() => {});
+    };
     video.addEventListener("canplay", ok);
-    video.addEventListener("error", () => fail());
+    video.addEventListener("error", onVideoError);
+    video.addEventListener("waiting", onStalled);
+    video.addEventListener("stalled", onStalled);
     // 播着卡住自恢复：进度停滞先跳直播边缘+重拉分片，仍卡再换线
     let lastTime = -1; let stallChecks = 0; let recovered = false;
     const watchdog = window.setInterval(() => {
@@ -567,6 +584,9 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
       window.clearTimeout(earlyTimer);
       window.clearInterval(watchdog);
       video.removeEventListener("canplay", ok);
+      video.removeEventListener("error", onVideoError);
+      video.removeEventListener("waiting", onStalled);
+      video.removeEventListener("stalled", onStalled);
       
       hls?.destroy();
       detachNative?.();
@@ -583,7 +603,6 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
     setLineIndex(line);
     setPlayState("loading");
     setAttempt((n) => n + 1);
-    bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     setRecent((prev) => [key, ...prev.filter((k) => k !== key)].slice(0, 30));
   };
 
@@ -624,7 +643,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
     <div className="ios-page absolute inset-0 bg-bg flex flex-col">
       <div className="ios-page-heading ios-category-header shrink-0 flex items-center gap-3">
         <VideoTitleMenu current="iptv" title={tr("iptv.title")} />
-        <span className="text-[12.5px] font-medium text-mut">{tr("iptv.channels", channels.length)}</span>
+        <span className="text-[12.5px] font-medium text-mut">{tr("iptv.channels", groupCount)}</span>
         <span className="flex-1" />
         <Button aria-label={tr("iptv.addPlaylist")} aria-pressed={showImport} onClick={() => setShowImport((v) => !v)} className="ios-filter-pill shrink-0"><IPlus size={15} /> {tr("iptv.subscription")}</Button>
       </div>
@@ -639,12 +658,10 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
                 <div className="absolute inset-0 flex items-center justify-center text-[13px] text-mut pointer-events-none">{tr("iptv.loading")}</div>
               )}
               {playState === "error" && (
-                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-5 bg-black/70 rounded-(--r-sm) px-6 py-8">
-                  <span className="text-[13.5px] text-on">{tr("iptv.playFailed")}</span>
-                  <div className="flex flex-wrap justify-center gap-3">
-                    <Button onClick={() => { setLineIndex(0); setAttempt((n) => n + 1); }} className="ios-filter-pill">{tr("iptv.retry")}</Button>
-                    <Button onClick={() => stepChannel(1)} className="ios-filter-pill">{tr("iptv.nextChannel")}</Button>
-                  </div>
+                <div className="absolute bottom-3 left-3 z-10 flex items-center gap-2 rounded-full bg-black/70 px-3 py-1.5">
+                  <span className="text-[12.5px] text-on">{tr("iptv.playFailed")}</span>
+                  <Button onClick={() => { setLineIndex(0); setAttempt((n) => n + 1); }} className="text-[12.5px] font-semibold text-on pressable">{tr("iptv.retry")}</Button>
+                  <Button onClick={() => stepChannel(1)} className="text-[12.5px] font-semibold text-on pressable">{tr("iptv.nextChannel")}</Button>
                 </div>
               )}
             </div>
