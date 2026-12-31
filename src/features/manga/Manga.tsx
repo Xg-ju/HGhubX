@@ -563,6 +563,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
                 slides={heroSlides}
                 showChannelLabel
                 coverSourceId={activeId}
+                coverVote={false}
                 onOpenSlide={openHeroSlide}
               />
             )}
@@ -697,6 +698,7 @@ const MangaCard = memo(function MangaCard({
       cover={item.cover}
       coverSourceId={pluginId}
       coverRole="post"
+      coverVote={false}
       cornerBadges={item.status ? [{ label: item.status, tone: "update" as const }] : undefined}
       score={item.score}
       episode={item.remarks || undefined}

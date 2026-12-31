@@ -299,12 +299,12 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
         series_id: item.id,
         title: item.title,
         cover: item.cover,
-        description: item.desc || [item.author, item.status === "completed" ? tr("novel.completed") : item.status === "ongoing" ? tr("novel.ongoing") : "", item.category, ...item.tags].filter(Boolean).join(" · ") || item.remarks,
-        tags: item.tags.length > 0 ? item.tags : item.category ? [item.category] : [],
-        score: item.score,
+        description: "",
+        tags: [],
+        score: 0,
         episode_count: 0,
         total_episodes: 0,
-        update_label: item.remarks.replace(/^更新至\s*/, "").replace(/^更新\s*/, "") || undefined,
+        update_label: undefined,
         hot: 0,
         like_count: 0,
         collect_count: 0,
@@ -313,8 +313,9 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
         is_original: 0,
       } satisfies VideoCard,
       channelId: "",
-      channelLabel: sections[0]?.title ?? categories[0]?.name ?? "",
+      channelLabel: "",
       channelVideos: [],
+      author: item.author || "",
     }));
   }, [browsing, categories, items, sections]);
 
@@ -561,8 +562,9 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
             {heroSlides.length >= 3 && (
               <CategoryHeroCarousel
                 slides={heroSlides}
-                showChannelLabel
                 coverSourceId={activeId}
+                coverVote={false}
+                titleOnly
                 onOpenSlide={openHeroSlide}
               />
             )}
@@ -697,10 +699,10 @@ const NovelCard = memo(function NovelCard({
       cover={item.cover}
       coverSourceId={pluginId}
       coverRole="post"
+      coverVote={false}
+      fallbackCover={{ title: item.title, author: item.author || undefined }}
       cornerBadges={item.status ? [{ label: item.status, tone: "update" as const }] : undefined}
       score={item.score}
-      episode={item.remarks || undefined}
-      progress={item.hot || undefined}
       subtitle={item.author || item.category || (item.tags.length > 0 ? item.tags.join(" · ") : undefined)}
       onOpen={onOpen}
     />
@@ -1981,7 +1983,7 @@ export function NovelDetailPage({
           <div className="novel-detail">
             <div className="novel-detail-head">
               <span className="novel-detail-cover">
-                <Img src={detail.cover} sourceId={pluginId} alt="" className="novel-card-img" />
+                <Img src={detail.cover} sourceId={pluginId} alt="" className="novel-card-img" fallbackCover={{ title: detail.title, author: detail.author || undefined }} />
               </span>
               <div className="novel-detail-meta">
                 <h2>{detail.title}</h2>

@@ -16,6 +16,8 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
   showChannelLabel = false,
   loading = false,
   coverSourceId,
+  coverVote = true,
+  titleOnly = false,
   onOpenSlide,
 }: {
   slides: readonly CategoryHeroSlide[];
@@ -23,6 +25,8 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
   loading?: boolean;
   /** 跨源封面（如漫画源）附带源 ID 走对应图片防盗链策略；视频侧不传。 */
   coverSourceId?: string;
+  coverVote?: boolean;
+  titleOnly?: boolean;
   onOpenSlide: (slide: CategoryHeroSlide) => void;
 }) {
   const visibleSlides = slides.slice(0, MAX_HERO_SLIDES);
@@ -193,8 +197,8 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
     }
   };
 
-  const epLabel = cardEpisodeLabel(activeItem);
-  const summary = typeof activeItem.description === "string" ? activeItem.description.trim() : "";
+  const epLabel = titleOnly ? "" : cardEpisodeLabel(activeItem);
+  const summary = titleOnly ? "" : typeof activeItem.description === "string" ? activeItem.description.trim() : "";
   const channelLabel = showChannelLabel ? activeSlide.channelLabel.trim() : "";
   const normalizedChannel = channelLabel.toLowerCase();
   const displayTags = (activeItem.tags ?? [])
@@ -259,7 +263,7 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
           const pos = Math.max(-2, Math.min(2, diff));
           const isCenter = pos === 0;
           const isHidden = Math.abs(pos) > 1;
-          const hasScore = typeof item.score === "number" && Number.isFinite(item.score) && item.score > 0;
+          const hasScore = !titleOnly && typeof item.score === "number" && Number.isFinite(item.score) && item.score > 0;
           return (
             <Button
               key={cardIdentityKey(item)}
@@ -281,6 +285,8 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
                 eager={Math.abs(pos) <= 1}
                 fetchPriority={isCenter ? "high" : "auto"}
                 adaptive
+                coverVote={coverVote}
+                fallbackCover={slide.author !== undefined ? { title: item.title, author: slide.author } : undefined}
               />
               {hasScore && (
                 <span className="category-hero-score" aria-hidden="true">

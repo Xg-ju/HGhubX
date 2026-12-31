@@ -1012,7 +1012,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                     ) : group.items.length === 0 ? (
                       <p role="status" className="text-[13px] text-mut px-1 py-2">{tr(tab === "novel" ? "novel.emptyResult" : "manga.emptyResult")}</p>
                     ) : (
-                      <div className={`ios-media-grid ${wide ? "is-wide" : ""}`}>
+                      <div className={`ios-media-grid manga-library-grid ${wide ? "is-wide" : ""}`}>
                         {group.items.map((item) => (
                           <MediaCard
                             key={item.id}
@@ -1020,10 +1020,12 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                             cover={item.cover}
                             coverSourceId={group.source.id}
                             coverRole="post"
+                            coverVote={false}
+                            fallbackCover={tab === "novel" ? { title: item.title, author: item.author || undefined } : undefined}
                             cornerBadges={item.status ? [{ label: item.status, tone: "update" as const }] : undefined}
                             score={item.score}
-                            episode={item.remarks || undefined}
-                            progress={item.hot || undefined}
+                            episode={tab === "novel" ? undefined : item.remarks || undefined}
+                            progress={tab === "novel" ? undefined : item.hot || undefined}
                             subtitle={item.author || item.category || (item.tags.length > 0 ? item.tags.join(" · ") : undefined)}
                             onOpen={() => push(tab === "novel" ? { kind: "novelDetail", pluginId: group.source.id, novelId: item.id, title: item.title, cover: item.cover } : { kind: "mangaDetail", pluginId: group.source.id, mangaId: item.id, title: item.title, cover: item.cover })}
                           />

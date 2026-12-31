@@ -2,17 +2,46 @@
    这里只留小说独有部分（标题行右侧切换、分类行、管理表单、详情、阅读器）。 */
 /* 我的页小说收藏/历史：竖卡与视频网格同列数，封面铺满不留黑边
    （不受视频源封面比例投票影响）。 */
-.novel-library-grid {
+.novel-root, .novel-library-grid {
   --poster-aspect: 3/4;
   --poster-aspect-pad: 133.333333%;
   --poster-grid-min: 164px;
+  --poster-intrinsic-h: 260px;
+  --poster-row-w-legacy: 150px;
+  --poster-row-w: clamp(136px,35vw,168px);
+  --poster-row-w-wide-legacy: 176px;
+  --poster-row-w-wide: clamp(168px,13.5cqi,200px);
+  --rank-cover-w: 60px;
+  --rank-cover-h: 80px;
 }
-.novel-library-grid .ios-image[data-cover-fit="contain"] .ios-image-fg {
+.novel-root .ios-image[data-cover-fit="contain"] .ios-image-fg, .novel-library-grid .ios-image[data-cover-fit="contain"] .ios-image-fg {
   width: 100%;
   height: 100%;
   object-fit: cover;
   border: 0;
 }
+
+/* 视频源横版/方版投票不得串入novel：hero 尺寸同样锁竖版。 */
+html[data-cover-aspect] .novel-root .category-hero-stage { height: 242px; }
+html[data-cover-aspect] .novel-root .category-hero-card.ios-button,
+html[data-cover-aspect] .novel-root .category-hero-skeleton { width: 164px; border-radius: 18px; }
+html[data-cover-aspect] .novel-root .category-hero-card[data-hero-pos="-1"] { transform: translate(calc(-50% - 90px),-50%) scale(.84) rotate(-5.5deg); }
+html[data-cover-aspect] .novel-root .category-hero-card[data-hero-pos="1"] { transform: translate(calc(-50% + 90px),-50%) scale(.84) rotate(5.5deg); }
+@container (min-width:720px) {
+  html[data-cover-aspect] .novel-root .category-hero-stage { height: 274px; }
+  html[data-cover-aspect] .novel-root .category-hero-card.ios-button,
+  html[data-cover-aspect] .novel-root .category-hero-skeleton { width: 186px; border-radius: 20px; }
+  html[data-cover-aspect] .novel-root .category-hero-card[data-hero-pos="-1"] { transform: translate(calc(-50% - 118px),-50%) scale(.84) rotate(-5.5deg); }
+  html[data-cover-aspect] .novel-root .category-hero-card[data-hero-pos="1"] { transform: translate(calc(-50% + 118px),-50%) scale(.84) rotate(5.5deg); }
+}
+@container (max-width:479px) {
+  html[data-cover-aspect] .novel-root .category-hero-stage { height: 192px; }
+  html[data-cover-aspect] .novel-root .category-hero-card.ios-button,
+  html[data-cover-aspect] .novel-root .category-hero-skeleton { width: 132px; border-radius: 16px; }
+  html[data-cover-aspect] .novel-root .category-hero-card[data-hero-pos="-1"] { transform: translate(calc(-50% - 80px),-50%) scale(.84) rotate(-5deg); }
+  html[data-cover-aspect] .novel-root .category-hero-card[data-hero-pos="1"] { transform: translate(calc(-50% + 80px),-50%) scale(.84) rotate(5deg); }
+}
+
 .novel-root {
   position: absolute;
   inset: 0;

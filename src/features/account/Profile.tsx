@@ -2327,6 +2327,8 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
               cover={fav.cover}
               coverSourceId={fav.pluginId}
               coverRole="post"
+              coverVote={false}
+              fallbackCover={showingNovel ? { title: fav.title } : undefined}
               subtitle={(showingNovel ? readNovelUpdates() : readMangaUpdates())[`${fav.pluginId}|${fav.mangaId}`]?.hasUpdate ? tr(showingNovel ? "novel.hasUpdate" : "manga.hasUpdate") : undefined}
               selectionMode={selectionMode} selected={selectedMangaKeySet.has(`${fav.pluginId}|${fav.mangaId}`)}
               onLongPressKey={beginMangaSelectionKey}
@@ -2348,6 +2350,8 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
             cover={entry.cover}
             coverSourceId={entry.pluginId}
             coverRole="post"
+              coverVote={false}
+            fallbackCover={showingNovel ? { title: entry.title } : undefined}
             subtitle={tr(showingNovel ? "novel.readTo" : "manga.readTo", entry.chapterTitle)}
             selectionMode={selectionMode} selected={selectedMangaKeySet.has(`${entry.pluginId}|${entry.mangaId}`)}
             onLongPressKey={beginMangaSelectionKey}
@@ -2395,7 +2399,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
           aria-label={`${tr(showingNovel ? "novel.continueReadingTitle" : "manga.continueReadingTitle")} ${entry.title} ${tr(showingNovel ? "novel.readTo" : "manga.readTo", entry.chapterTitle)}`}
           className={`continue-card ${isSingle ? "is-single" : "is-rail"} pressable a-rise`}>
           <span className="continue-card-thumb">
-            {entry.cover ? <Img src={entry.cover} sourceId={entry.pluginId} coverRole="post" alt="" eager />
+            {entry.cover ? <Img src={entry.cover} sourceId={entry.pluginId} coverRole="post" coverVote={false} fallbackCover={showingNovel ? { title: entry.title } : undefined} alt="" eager />
               : <span aria-hidden="true" className="continue-card-fallback"><IBook size={15} /></span>}
           </span>
           <span className="continue-card-copy">

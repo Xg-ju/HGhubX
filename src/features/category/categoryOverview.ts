@@ -33,6 +33,7 @@ export type CategoryHeroSlide = {
   channelId: string;
   channelLabel: string;
   channelVideos: VideoCard[];
+  author?: string;
 };
 
 export type MergedCategoryEntries = {
