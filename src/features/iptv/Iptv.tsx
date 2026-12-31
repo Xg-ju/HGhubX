@@ -238,6 +238,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
   const [attempt, setAttempt] = useState(0);
   const [renderLimit, setRenderLimit] = useState(120);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const wasPlayingRef = useRef(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   const channels = useMemo(() => mergeChannels(playlists.flatMap((p) => p.channels)), [playlists]);
@@ -298,6 +299,31 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
   useEffect(() => { try { localStorage.setItem(LAST_GROUP_KEY, group); } catch { /* ignore */ } }, [group]);
   // 记住上次频道：打开自动播上次频道；频道已不存在则清掉不播
   useEffect(() => { if (currentKey) { try { localStorage.setItem(LAST_CHANNEL_KEY, currentKey); } catch { /* ignore */ } } }, [currentKey]);
+  // 全屏进出不暂停：进全屏前记下播放状态，退出/模式变化后若原本在播就恢复
+  // （iOS 原生全屏退出时会把 video 暂停）。点画面也不再切换暂停。
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const resume = () => {
+      if (!wasPlayingRef.current) return;
+      void video.play().catch(() => {});
+      window.setTimeout(() => { if (wasPlayingRef.current && video.paused) void video.play().catch(() => {}); }, 350);
+      window.setTimeout(() => { if (wasPlayingRef.current && video.paused) void video.play().catch(() => {}); }, 900);
+    };
+    const begin = () => { wasPlayingRef.current = !video.paused; resume(); };
+    video.addEventListener("webkitbeginfullscreen", begin);
+    video.addEventListener("webkitendfullscreen", resume);
+    video.addEventListener("webkitpresentationmodechanged", resume);
+    document.addEventListener("fullscreenchange", resume);
+    document.addEventListener("webkitfullscreenchange", resume);
+    return () => {
+      video.removeEventListener("webkitbeginfullscreen", begin);
+      video.removeEventListener("webkitendfullscreen", resume);
+      video.removeEventListener("webkitpresentationmodechanged", resume);
+      document.removeEventListener("fullscreenchange", resume);
+      document.removeEventListener("webkitfullscreenchange", resume);
+    };
+  }, [currentKey]);
   useEffect(() => {
     if (channels.length && currentKey && !byKey.has(currentKey)) {
       try { localStorage.removeItem(LAST_CHANNEL_KEY); } catch { /* ignore */ }
@@ -607,7 +633,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
         {current && (
           <div className="mb-3 shrink-0">
             <div className="relative" style={{ display: playerCollapsed ? "none" : undefined }}>
-              <video ref={videoRef} playsInline autoPlay                onClick={() => { const v = videoRef.current; if (v) { if (v.paused) void v.play().catch(() => {}); else v.pause(); } }}
+              <video ref={videoRef} playsInline autoPlay
                 className="w-full rounded-(--r-sm) bg-black" style={{ aspectRatio: "16 / 9", maxHeight: "42vh", objectFit: "contain" }} />
               {playState === "loading" && (
                 <div className="absolute inset-0 flex items-center justify-center text-[13px] text-mut pointer-events-none">{tr("iptv.loading")}</div>
@@ -634,7 +660,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
                 {favorites.includes(currentKey) ? <IStarF size={17} className="hg-gold" /> : <IStar size={17} />}
               </Button>
               <Button aria-label={tr("common.fullscreen")} data-iptv-fullscreen=""
-                onClick={() => { const v = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null; if (v?.webkitEnterFullscreen) v.webkitEnterFullscreen(); else void v?.requestFullscreen?.().catch(() => {}); }}
+                onClick={() => { const v = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null; if (!v) return; wasPlayingRef.current = !v.paused; if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); else void v.requestFullscreen?.().catch(() => {}); if (wasPlayingRef.current) void v.play().catch(() => {}); }}
                 className="ios-icon-button shrink-0"><IExpand size={17} /></Button>
               <Button aria-label="PiP" data-iptv-pip=""
                 onClick={() => { const v = videoRef.current as (HTMLVideoElement & { webkitSetPresentationMode?: (m: string) => void }) | null; try { if (v?.webkitSetPresentationMode) v.webkitSetPresentationMode("picture-in-picture"); else void v?.requestPictureInPicture?.().catch(() => {}); } catch { /* PiP unavailable */ } }}
