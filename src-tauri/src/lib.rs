@@ -13,7 +13,6 @@ mod i18n_packs;
 mod ios_browser_fetch;
 #[cfg(target_os = "ios")]
 mod ios_layout;
-mod douyin;
 mod iptv;
 mod ios_media_http;
 #[cfg(target_os = "ios")]
@@ -1160,8 +1159,6 @@ pub fn run() {
             danmaku::danmaku_fetch_url,
             danmaku::danmaku_source_fetch,
             iptv::iptv_fetch_playlist,
-            douyin::douyin_request,
-            douyin::douyin_web_cookies,
             api::interact::api_like,
             api::interact::api_collect,
             api::interact::api_follow,

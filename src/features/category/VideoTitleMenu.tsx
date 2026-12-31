@@ -2,12 +2,12 @@ import { useState } from "react";
 import { tr } from "../../shared/i18n";
 import { useNavigationActions } from "../../shared/model/store";
 import { Button } from "../../shared/ui/ios/controls";
-import { IFilm, IGlobe, ITv } from "../../shared/ui/icons";
+import { IFilm, ITv } from "../../shared/ui/icons";
 
-/* 视频/电视直播/抖音标题小菜单：点标题切换，菜单不显示当前项，
+/* 视频/电视直播标题小菜单：点标题切换，菜单不显示当前项，
    贴标题下方左对齐紧凑。视频页是根页，切换到其他页 push；其他页切换
    先 pop 再 push 不叠栈，切回视频只 pop。 */
-export type VideoTitleKind = "video" | "iptv" | "douyin";
+export type VideoTitleKind = "video" | "iptv";
 
 export default function VideoTitleMenu({ current, title }: { current: VideoTitleKind; title: string }) {
   const { push, pop } = useNavigationActions();
@@ -17,12 +17,10 @@ export default function VideoTitleMenu({ current, title }: { current: VideoTitle
     if (kind === current) return;
     if (current !== "video") pop();
     if (kind === "iptv") push({ kind: "iptv" });
-    else if (kind === "douyin") push({ kind: "platform", site: kind });
   };
   const items: { kind: VideoTitleKind; label: string; Icon: typeof IFilm }[] = [
     { kind: "video", label: tr("nav.video"), Icon: IFilm },
     { kind: "iptv", label: tr("iptv.title"), Icon: ITv },
-    { kind: "douyin", label: tr("platform.douyin"), Icon: IGlobe },
   ];
   return (
     <div className="relative shrink-0">
@@ -38,7 +36,6 @@ export default function VideoTitleMenu({ current, title }: { current: VideoTitle
             {items.filter((item) => item.kind !== current).map(({ kind, label, Icon }) => (
               <Button key={kind} type="button" role="menuitem"
                 data-iptv-entry={kind === "iptv" ? "" : undefined}
-                data-platform-entry={kind === "douyin" ? kind : undefined}
                 onClick={() => go(kind)}>
                 <Icon size={15} aria-hidden="true" />{label}
               </Button>

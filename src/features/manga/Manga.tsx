@@ -16,9 +16,10 @@ import { LocalSearchInput } from "../../shared/ui/LocalSearchInput";
 import { SourceIconBadge } from "../../shared/ui/SourceIconBadge";
 import {
   IAward, IBack, IBook, ICheck, IChevR, IChevronDown, IClipboard, IClock, IClose, IFileText, IFlame,
-  IHistory, ILayers, ILink, IMore, IRefresh, ISearch, ISettings, ISpark, IStar, IStarF,
+  IHistory, ILayers, ILink, IMore, IRefresh, IScan, ISearch, ISettings, ISpark, IStar, IStarF,
 } from "../../shared/ui/icons";
 import { SourceSelect } from "../../shared/ui/SourceSelect";
+import { LanInterconnectIcon } from "../settings/lan/lanIcons";
 import { tr } from "../../shared/i18n";
 import { CategoryHeroCarousel } from "../category/CategoryHeroCarousel";
 import type { CategoryHeroSlide } from "../category/categoryOverview";
@@ -35,6 +36,8 @@ import {
   type MangaFavorite, type MangaPrefs, type MangaProgress,
 } from "./storage";
 const SiteCookieManagerModal = lazy(() => import("../settings/SiteCookieManagerModal"));
+const LanInterconnect = lazy(() => import("../settings/LanInterconnect"));
+const TvQrSyncModal = lazy(() => import("../settings/TvQrSyncModal"));
 import "./manga.css";
 import "../settings/source-manager.css";
 
@@ -927,6 +930,7 @@ function MangaManageSheet({
   const [draft, setDraft] = useState("");
   const [importExpanded, setImportExpanded] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [updating, setUpdating] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<MangaSourceInfo | null>(null);
   const [importErr, setImportErr] = useState("");
   const [query, setQuery] = useState("");
@@ -941,6 +945,9 @@ function MangaManageSheet({
   const [checks, setChecks] = useState<Record<string, { state: "running" | "passed" | "failed"; ms?: number; count?: number; error?: string }>>({});
   const [checkingAll, setCheckingAll] = useState(false);
   const [cookieManagerOpen, setCookieManagerOpen] = useState(false);
+  const [lanOpen, setLanOpen] = useState(false);
+  const [lanTarget, setLanTarget] = useState<string | null>(null);
+  const [scanOpen, setScanOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const showImportCard = sources.length === 0 || importExpanded || Boolean(draft.trim()) || Boolean(importErr) || importing;
@@ -1047,8 +1054,9 @@ function MangaManageSheet({
   }, [onChanged, toast]);
 
   const updateSubscription = useCallback(async () => {
-    if (!prefs.lastImportUrl || importing) return;
-    setImporting(true);
+    if (!prefs.lastImportUrl || updating) return;
+    // 更新订阅不展开导入面板（importing 会让 showImportCard 展开），用独立状态
+    setUpdating(true);
     try {
       const result = await importMangaSources(prefs.lastImportUrl);
       const nextIds = result.imported.map((src) => src.id);
@@ -1071,15 +1079,17 @@ function MangaManageSheet({
         groups: prefs.groups.map((g) => ({ ...g, sourceIds: g.sourceIds.filter((id) => !removed.includes(id)) })),
       });
       onChanged();
+      setImportExpanded(false);
       toast(removed.length > 0
         ? tr("manga.subscriptionSynced", result.imported.length, removed.length)
         : tr("manga.importedCount", result.imported.length), "ok");
     } catch (e) {
       toast(mangaErrorText(e), "info");
     } finally {
-      setImporting(false);
+      setUpdating(false);
+      setImportExpanded(false);
     }
-  }, [importing, onChanged, onPrefs, prefs, sources, toast]);
+  }, [updating, onChanged, onPrefs, prefs, sources, toast]);
 
 
   const filtered = sources.filter((source) => {
@@ -1117,7 +1127,17 @@ function MangaManageSheet({
         <Surface className={embedded ? "rounded-(--r-md) bg-s2 border border-[var(--ios-edge)] p-4 space-y-3" : "ios-surface rounded-(--r-md) bg-s2 p-3.5 space-y-2.5"}>
           <div className={`src-import-header ${isMobile ? "is-mobile" : ""}`}>
             <span className="text-[13px] font-semibold text-on">{tr("manga.importSources")}</span>
-            <div className={`src-import-actions ${isMobile ? "is-mobile" : ""}`} data-count={2}>
+            <div className={`src-import-actions ${isMobile ? "is-mobile" : ""}`} data-count={isMobile ? 4 : 3}>
+              <Button variant="secondary" onClick={() => { setLanTarget(null); setLanOpen(true); }} className={`${MANGA_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
+                <LanInterconnectIcon size={14} />
+                <span>{tr("lan.quickTransfer")}</span>
+              </Button>
+              {isMobile && (
+                <Button variant="secondary" onClick={() => setScanOpen(true)} className={`${MANGA_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
+                  <IScan size={14} />
+                  <span>{tr("source.scan")}</span>
+                </Button>
+              )}
               <Button variant="secondary" onClick={() => void pasteClipboard()} className={`${MANGA_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
                 <IClipboard size={14} />
                 <span>{tr("source.paste")}</span>
@@ -1192,7 +1212,7 @@ function MangaManageSheet({
         </div>
         <div className="flex items-center gap-2">
           {sources.length > 0 && !managing && !showImportCard && prefs.lastImportUrl && (
-            <Button variant="secondary" disabled={importing} onClick={() => void updateSubscription()} className={MANGA_SOURCE_ACTION}>
+            <Button variant="secondary" disabled={updating} onClick={() => void updateSubscription()} className={MANGA_SOURCE_ACTION}>
               {tr("manga.updateSubscription")}
             </Button>
           )}
@@ -1551,6 +1571,30 @@ function MangaManageSheet({
     </Suspense>
   ) : null;
 
+  const lanDialog = lanOpen ? (
+    <Suspense fallback={null}>
+      <LanInterconnect
+        open={lanOpen}
+        initialTarget={lanTarget}
+        onClose={() => { setLanOpen(false); setLanTarget(null); onChanged(); }}
+        onSourcesChanged={() => onChanged()}
+      />
+    </Suspense>
+  ) : null;
+
+  const scanModal = isMobile && scanOpen ? (
+    <Suspense fallback={null}>
+      <TvQrSyncModal
+        open={scanOpen}
+        initialView="scan"
+        onClose={() => setScanOpen(false)}
+        onLanTarget={(raw) => { setScanOpen(false); setLanTarget(raw); setLanOpen(true); }}
+        onSuccess={() => onChanged()}
+        onSubscription={() => onChanged()}
+      />
+    </Suspense>
+  ) : null;
+
   const groupsSheet = (
     <Sheet open={groupsOpen} onClose={() => setGroupsOpen(false)} label={tr("source.manageGroups")}>
       <DialogHeader title={tr("source.manageGroups")} onClose={() => setGroupsOpen(false)} />
@@ -1627,6 +1671,8 @@ function MangaManageSheet({
         {confirm}
         {groupsSheet}
         {cookieSheet}
+        {lanDialog}
+        {scanModal}
       </>
     );
   }
@@ -1641,12 +1687,14 @@ function MangaManageSheet({
       {confirm}
       {groupsSheet}
       {cookieSheet}
+      {lanDialog}
+      {scanModal}
     </div>
   );
   return isMobile ? (
-    <Sheet open={open} onClose={onClose} label={tr("manga.sources")} avoidNativeKeyboard>{content}</Sheet>
+    <Sheet open={open && !scanOpen && !lanOpen} onClose={onClose} label={tr("manga.sources")} avoidNativeKeyboard>{content}</Sheet>
   ) : (
-    <Modal open={open} onClose={onClose} label={tr("manga.sources")} width={720}>{content}</Modal>
+    <Modal open={open && !scanOpen && !lanOpen} onClose={onClose} label={tr("manga.sources")} width={720}>{content}</Modal>
   );
 }
 

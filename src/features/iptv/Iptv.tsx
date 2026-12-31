@@ -24,6 +24,8 @@ const FAV_KEY = "hghubx_iptv_favorites_v1";
 const RECENT_KEY = "hghubx_iptv_recent_v1";
 const GROUP_PREFS_KEY = "hghubx_iptv_group_prefs_v1";
 const CHECKS_KEY = "hghubx_iptv_checks_v1";
+const LAST_GROUP_KEY = "hghubx_iptv_last_group_v1";
+const LAST_CHANNEL_KEY = "hghubx_iptv_last_channel_v1";
 const FAV_GROUP = "__fav__";
 const RECENT_GROUP = "__recent__";
 
@@ -209,9 +211,9 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
   const [recent, setRecent] = useState<string[]>(() => loadStringList(RECENT_KEY));
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [group, setGroup] = useState("");
+  const [group, setGroup] = useState(() => { try { return localStorage.getItem(LAST_GROUP_KEY) ?? ""; } catch { return ""; } });
   const [query, setQuery] = useState("");
-  const [currentKey, setCurrentKey] = useState("");
+  const [currentKey, setCurrentKey] = useState(() => { try { return localStorage.getItem(LAST_CHANNEL_KEY) ?? ""; } catch { return ""; } });
   const [lineIndex, setLineIndex] = useState(0);
   const [programmes, setProgrammes] = useState<Programme[]>([]);
   const [showImport, setShowImport] = useState(false);
@@ -292,6 +294,20 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
   useEffect(() => { save(RECENT_KEY, recent); }, [recent]);
   useEffect(() => { save(GROUP_PREFS_KEY, groupPrefs); }, [groupPrefs]);
   useEffect(() => { save(CHECKS_KEY, checks); }, [checks]);
+  // 记住上次分组：打开默认上次，不回全部；分组已不存在/被隐藏时才回全部
+  useEffect(() => { try { localStorage.setItem(LAST_GROUP_KEY, group); } catch { /* ignore */ } }, [group]);
+  // 记住上次频道：打开自动播上次频道；频道已不存在则清掉不播
+  useEffect(() => { if (currentKey) { try { localStorage.setItem(LAST_CHANNEL_KEY, currentKey); } catch { /* ignore */ } } }, [currentKey]);
+  useEffect(() => {
+    if (channels.length && currentKey && !byKey.has(currentKey)) {
+      try { localStorage.removeItem(LAST_CHANNEL_KEY); } catch { /* ignore */ }
+      setCurrentKey("");
+    }
+  }, [channels.length, byKey, currentKey]);
+  useEffect(() => {
+    if (!channels.length || !group || group === FAV_GROUP || group === RECENT_GROUP) return;
+    if (!allGroups.includes(group) || groupPrefs.hidden.includes(group)) setGroup("");
+  }, [channels.length, allGroups, group, groupPrefs.hidden]);
 
   // 当前分组一键检测：限并发 6 探首条线路 m3u8，状态点绿/红，持久化
   const checkVisible = async () => {
@@ -412,7 +428,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !currentUrl || !current) return;
-    let hls: { destroy: () => void } | null = null;
+    let hls: { destroy: () => void; startLoad: (n?: number) => void; recoverMediaError: () => void } | null = null;
     let cancelled = false;
     let settled = false;
     setPlayState("loading");
@@ -428,8 +444,8 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
         ]).then((good) => { if (good && !cancelled) probedOk.add(i); });
       });
     }
-    const fail = () => {
-      if (cancelled || settled) return;
+    const fail = (force = false) => {
+      if (cancelled || (settled && !force)) return;
       settled = true;
       const probed = [...probedOk].filter((i) => i !== lineIndex).sort((a, b) => a - b)[0];
       const next = probed ?? (lineIndex + 1 < current.lines.length ? lineIndex + 1 : -1);
@@ -450,7 +466,28 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
       if (video.readyState < 3 && [...probedOk].some((i) => i !== lineIndex)) fail();
     }, 5000);
     video.addEventListener("canplay", ok);
-    video.addEventListener("error", fail);
+    video.addEventListener("error", () => fail());
+    // 播着卡住自恢复：进度停滞先跳直播边缘+重拉分片，仍卡再换线
+    let lastTime = -1; let stallChecks = 0; let recovered = false;
+    const watchdog = window.setInterval(() => {
+      if (cancelled || video.paused || video.ended || video.readyState < 2) { lastTime = video.currentTime; return; }
+      if (Math.abs(video.currentTime - lastTime) > 0.1) { lastTime = video.currentTime; stallChecks = 0; recovered = false; return; }
+      lastTime = video.currentTime;
+      stallChecks += 1;
+      if (stallChecks < 3) return; // 约 6 秒无进度
+      stallChecks = 0;
+      if (!recovered) {
+        recovered = true;
+        try {
+          const end = video.buffered.length ? video.buffered.end(video.buffered.length - 1) : 0;
+          if (end > video.currentTime + 2) video.currentTime = Math.max(0, end - 1);
+        } catch { /* ignore */ }
+        hls?.startLoad(-1);
+        void video.play().catch(() => {});
+      } else {
+        fail(true);
+      }
+    }, 2000);
     // iOS AVFoundation 拉不了 hg:// 自定义 scheme（主播放器同理走 hls.js/MMS，
     // 原生直连走 media_http_origin loopback）。此前 canPlayType 为真就直连
     // hg://localhost/hls 必然黑屏。照主播放器：hls.js 优先，原生走 loopback。
@@ -460,21 +497,32 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
       const source = playbackSource(currentUrl, Hls.isSupported());
       if (source.engine === "hls.js") {
         const instance = new Hls({
-          enableWorker: false, liveSyncDurationCount: 2, maxBufferLength: 12,
-          startFragPrefetch: true, capLevelToPlayerSize: true,
+          enableWorker: false, liveSyncDurationCount: 3, maxBufferLength: 30,
+          maxMaxBufferLength: 60, backBufferLength: 30,
+          startFragPrefetch: true, capLevelToPlayerSize: false,
           manifestLoadingTimeOut: 7000, manifestLoadingMaxRetry: 0,
-          fragLoadingTimeOut: 10000, fragLoadingMaxRetry: 1, fragLoadingRetryDelay: 300,
+          fragLoadingTimeOut: 10000, fragLoadingMaxRetry: 2, fragLoadingRetryDelay: 300,
         });
         hls = instance;
-        instance.on(Hls.Events.ERROR, (_e, data) => { if (data.fatal) fail(); });
-        instance.on(Hls.Events.MANIFEST_PARSED, () => { manifestSeen = true; video.play().catch(() => {}); });
+        instance.on(Hls.Events.ERROR, (_e, data) => {
+          if (!data.fatal) return;
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) { instance.recoverMediaError(); return; }
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) { instance.startLoad(-1); return; }
+          fail(true);
+        });
+        instance.on(Hls.Events.MANIFEST_PARSED, (_e, data) => {
+          manifestSeen = true;
+          // 清晰度选最高码率（不按播放器尺寸限），网络真扛不住时 ABR 仍可降
+          if (data.levels.length > 1) instance.nextLevel = data.levels.length - 1;
+          video.play().catch(() => {});
+        });
         instance.loadSource(source.url);
         instance.attachMedia(video);
       } else {
         detachNative = connectNativeMedia(video, source, {
           isCurrent: () => !cancelled,
           onReady: () => { manifestSeen = true; video.play().catch(() => {}); },
-          onError: () => fail(),
+          onError: () => fail(true),
         });
       }
     }).catch(() => {
@@ -483,7 +531,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
       detachNative = connectNativeMedia(video, source, {
         isCurrent: () => !cancelled,
         onReady: () => { manifestSeen = true; video.play().catch(() => {}); },
-        onError: () => fail(),
+        onError: () => fail(true),
       });
     });
     return () => {
@@ -491,8 +539,9 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
       window.clearTimeout(timer);
       window.clearTimeout(manifestTimer);
       window.clearTimeout(earlyTimer);
+      window.clearInterval(watchdog);
       video.removeEventListener("canplay", ok);
-      video.removeEventListener("error", fail);
+      
       hls?.destroy();
       detachNative?.();
       video.removeAttribute("src");
