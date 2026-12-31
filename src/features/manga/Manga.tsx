@@ -31,7 +31,7 @@ import {
 import {
   isMangaFavorite, markEnteredManga, readMangaFavorites, readMangaHistory,
   readMangaPrefs, readMangaProgressMap, readMangaUpdates, writeMangaUpdates, mangaProgressKey, saveMangaProgress,
-  writeMangaFavorites, writeMangaPrefs,
+  reconcileMangaPrefs, writeMangaFavorites, writeMangaPrefs,
   type MangaFavorite, type MangaPrefs, type MangaProgress,
 } from "./storage";
 const SiteCookieManagerModal = lazy(() => import("../settings/SiteCookieManagerModal"));
@@ -130,6 +130,8 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
     try {
       const list = await listMangaSources();
       setSources(list);
+      const fixed = reconcileMangaPrefs(readMangaPrefs(), list.map((src) => src.id));
+      if (fixed) setPrefs(fixed);
       setSourcesErr("");
       if (list.length > 0) markEnteredManga();
     } catch (e) {
@@ -143,7 +145,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
   }, [refreshSources]);
 
   useEffect(() => {
-    if (active && sources !== null && sources.length === 0) void refreshSources();
+    if (active) void refreshSources();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 

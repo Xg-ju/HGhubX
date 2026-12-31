@@ -111,6 +111,20 @@ export function readMangaPrefs(): MangaPrefs {
   };
 }
 
+/** 当前源已删/失效时自动切剩余源，并清掉失效的最近/分组/订阅记录。 */
+export function reconcileMangaPrefs(prefs: MangaPrefs, sourceIds: string[]): MangaPrefs | null {
+  const valid = new Set(sourceIds);
+  const activePluginId = valid.has(prefs.activePluginId) ? prefs.activePluginId : (sourceIds[0] ?? "");
+  const recentPluginIds = prefs.recentPluginIds.filter((id) => valid.has(id));
+  const subscriptionSourceIds = prefs.subscriptionSourceIds.filter((id) => valid.has(id));
+  const groups = prefs.groups.map((g) => ({ ...g, sourceIds: g.sourceIds.filter((id) => valid.has(id)) }));
+  const changed = activePluginId !== prefs.activePluginId
+    || recentPluginIds.length !== prefs.recentPluginIds.length
+    || subscriptionSourceIds.length !== prefs.subscriptionSourceIds.length
+    || groups.some((g, i) => g.sourceIds.length !== prefs.groups[i].sourceIds.length);
+  return changed ? { ...prefs, activePluginId, recentPluginIds, subscriptionSourceIds, groups } : null;
+}
+
 export function writeMangaPrefs(prefs: MangaPrefs) {
   writeJson(PREFS_KEY, prefs);
 }

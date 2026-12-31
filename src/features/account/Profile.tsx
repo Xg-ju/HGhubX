@@ -55,7 +55,7 @@ import { useTabSwipe } from "../../shared/ui/hooks/useTabSwipe";
 import { useDelayedUnmount } from "../../shared/ui/hooks/useDelayedUnmount";
 import { registerOverlayBack } from "../../shared/lib/back";
 import {
-  clearMangaHistory, readMangaFavorites, readMangaHistory, readMangaPrefs, readMangaUpdates, removeMangaFavorite, removeMangaHistoryEntry, writeMangaPrefs,
+  clearMangaHistory, readMangaFavorites, readMangaHistory, readMangaPrefs, readMangaUpdates, reconcileMangaPrefs, removeMangaFavorite, removeMangaHistoryEntry, writeMangaPrefs,
   type MangaFavorite, type MangaProgress,
 } from "../manga/storage";
 import { listMangaSources, type MangaSourceInfo } from "../manga/api";
@@ -138,7 +138,10 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
       .then((list) => {
         if (alive) {
           setMangaSources(list);
-          setMangaPrefs(readMangaPrefs());
+          const current = readMangaPrefs();
+          const fixed = reconcileMangaPrefs(current, list.map((src) => src.id));
+          if (fixed) writeMangaPrefs(fixed);
+          setMangaPrefs(fixed ?? current);
         }
       })
       .catch(() => {});
