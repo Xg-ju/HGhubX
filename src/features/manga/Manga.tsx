@@ -211,7 +211,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
         series_id: item.id,
         title: item.title,
         cover: item.cover,
-        description: item.desc || item.author || (item.status === "completed" ? tr("manga.completed") : item.status === "ongoing" ? tr("manga.ongoing") : item.category),
+        description: item.desc || [item.author, item.status === "completed" ? tr("manga.completed") : item.status === "ongoing" ? tr("manga.ongoing") : "", item.category, ...item.tags].filter(Boolean).join(" · ") || item.remarks,
         tags: item.tags.length > 0 ? item.tags : item.category ? [item.category] : [],
         score: item.score,
         episode_count: 0,
@@ -653,7 +653,7 @@ export function MangaSourceSwitcher({
     .slice(0, 4);
 
   const content = (
-    <div data-sheet-body="" className={`flex flex-col min-h-0 ${isMobile ? "max-h-full" : "max-h-[82dvh]"}`}>
+    <div data-sheet-body="" className={`src-panel-root flex flex-col min-h-0 ${isMobile ? "max-h-full" : "max-h-[82dvh]"}`}>
       <DialogHeader title={tr("manga.switchSource")} onClose={onClose} />
       {sources.length === 0 ? (
         <div className="px-4 pt-3 pb-1">
