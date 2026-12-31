@@ -1,0 +1,141 @@
+# CircleCI iOS unsigned IPA build for this fork.
+# Mirrors the ios job in .github/workflows/release.yml, but on CircleCI's
+# macOS executor so packages come out faster than the GitHub queue.
+# Runs on every push to main (CircleCI has no native paths filter without
+# dynamic config; keep doc-only pushes in mind, they still burn mac minutes).
+version: 2.1
+
+jobs:
+  build-ios:
+    macos:
+      xcode: "27.2"
+    resource_class: m4pro.medium
+    environment:
+      HGHUBX_SKIP_TYPECHECK: "1"
+      APPLE_DEVELOPMENT_TEAM: "ABCDE12345"
+      HGHUBX_IOS_MPV: "1"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+    steps:
+      - checkout
+
+      - run:
+          name: Select and verify Xcode 27 SDK
+          command: |
+            ls -d /Applications/Xcode*.app || true
+            if bash scripts/select-xcode-27.sh; then
+              echo "select-xcode-27.sh OK"
+            else
+              # CircleCI image layout may differ (no Xcode_27*.app name, or
+              # sudo xcode-select unavailable). Fall back to verifying the
+              # already-selected Xcode really is 27.x with an iphoneos27
+              # SDK; never skip the SDK check silently.
+              echo "select-xcode-27.sh failed, verifying default Xcode instead"
+              xcodebuild -version
+              xcodebuild -version | grep -Eq '^Xcode 27(\.|$)'
+              xcodebuild -showsdks | grep -Eq -- '-sdk iphoneos27(\.[0-9]+)*([[:space:]]|$)'
+              echo "Default Xcode 27 + iphoneos27 SDK verified"
+            fi
+
+      - run:
+          name: Setup Node 22 and pnpm 12
+          command: |
+            if ! command -v node >/dev/null 2>&1 || [ "$(node -p 'process.versions.node.split(".")[0]')" != "22" ]; then
+              brew install node@22
+              echo "export PATH=\"$(brew --prefix node@22)/bin:\$PATH\"" >> "$BASH_ENV"
+              export PATH="$(brew --prefix node@22)/bin:$PATH"
+            fi
+            node --version
+            if ! command -v pnpm >/dev/null 2>&1 || [ "$(pnpm --version | cut -d. -f1)" != "12" ]; then
+              npm install -g pnpm@12
+            fi
+            pnpm --version
+            pnpm config set store-dir "$HOME/.pnpm-store"
+
+      - restore_cache:
+          keys:
+            - pnpm-store-v1-{{ checksum "pnpm-lock.yaml" }}
+            - pnpm-store-v1-
+
+      - run:
+          name: Install dependencies (frozen lockfile)
+          command: pnpm install --frozen-lockfile
+
+      - save_cache:
+          key: pnpm-store-v1-{{ checksum "pnpm-lock.yaml" }}
+          paths:
+            - ~/.pnpm-store
+
+      - restore_cache:
+          keys:
+            - cargo-ios-v1-{{ checksum "src-tauri/Cargo.lock" }}
+            - cargo-ios-v1-
+
+      - run:
+          name: Setup Rust stable + aarch64-apple-ios
+          command: |
+            if ! command -v cargo >/dev/null 2>&1 && [ ! -x "$HOME/.cargo/bin/cargo" ]; then
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --target aarch64-apple-ios
+            fi
+            echo "export PATH=\"$HOME/.cargo/bin:\$PATH\"" >> "$BASH_ENV"
+            export PATH="$HOME/.cargo/bin:$PATH"
+            if command -v rustup >/dev/null 2>&1; then
+              rustup toolchain install stable --profile minimal
+              rustup default stable
+              rustup target add aarch64-apple-ios
+            fi
+            rustc --version
+            cargo --version
+
+      - run:
+          name: Generate iOS project (orientations + camera permission)
+          command: |
+            export PATH="$HOME/.cargo/bin:$PATH"
+            pnpm tauri ios init --ci
+            for plist in $(find src-tauri/gen/apple -name "Info.plist" 2>/dev/null); do
+              for key in "UISupportedInterfaceOrientations" "UISupportedInterfaceOrientations~iphone" "UISupportedInterfaceOrientations~ipad"; do
+                /usr/libexec/PlistBuddy -c "Delete :${key}" "$plist" 2>/dev/null || true
+                /usr/libexec/PlistBuddy -c "Add :${key} array" "$plist"
+                /usr/libexec/PlistBuddy -c "Add :${key}:0 string UIInterfaceOrientationPortrait" "$plist"
+                /usr/libexec/PlistBuddy -c "Add :${key}:1 string UIInterfaceOrientationLandscapeLeft" "$plist"
+                /usr/libexec/PlistBuddy -c "Add :${key}:2 string UIInterfaceOrientationLandscapeRight" "$plist"
+              done
+              /usr/libexec/PlistBuddy -c "Delete :NSCameraUsageDescription" "$plist" 2>/dev/null || true
+              /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 扫描电视端二维码以配置视频源并同步数据" "$plist"
+            done
+
+      - run:
+          name: Build and package unsigned IPA
+          no_output_timeout: 45m
+          command: |
+            export PATH="$HOME/.cargo/bin:$PATH"
+            APP_VERSION="$(node -p "require('./package.json').version")"
+            echo "Building HGhubX $APP_VERSION"
+            bash scripts/build-ios-unsigned.sh "$APP_VERSION"
+            TMP_PLIST="$(mktemp)"
+            unzip -p "artifacts/HGhubX_${APP_VERSION}_ios.ipa" "Payload/*.app/Info.plist" > "$TMP_PLIST"
+            echo "=== Packaged IPA Info.plist ==="
+            /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$TMP_PLIST"
+            /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$TMP_PLIST"
+            /usr/libexec/PlistBuddy -c "Print :DTSDKName" "$TMP_PLIST"
+            /usr/libexec/PlistBuddy -c "Print :DTXcode" "$TMP_PLIST"
+            rm -f "$TMP_PLIST"
+            ls -lh artifacts/
+
+      - save_cache:
+          key: cargo-ios-v1-{{ checksum "src-tauri/Cargo.lock" }}
+          paths:
+            - ~/.cargo/registry
+            - ~/.cargo/git
+            - src-tauri/target
+
+      - store_artifacts:
+          path: artifacts
+          destination: ios
+
+workflows:
+  ios-unsigned-ipa:
+    jobs:
+      - build-ios:
+          filters:
+            branches:
+              only: main
