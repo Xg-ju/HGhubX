@@ -1,5 +1,18 @@
 /* 漫画：发现/书架/源切换版式全部套用视频分类页与视频源组件，
    这里只留漫画独有部分（标题行右侧切换、分类行、管理表单、详情、阅读器）。 */
+/* 我的页漫画收藏/历史：竖卡与视频网格同列数，封面铺满不留黑边
+   （不受视频源封面比例投票影响）。 */
+.manga-library-grid {
+  --poster-aspect: 3/4;
+  --poster-aspect-pad: 133.333333%;
+  --poster-grid-min: 164px;
+}
+.manga-library-grid .ios-image[data-cover-fit="contain"] .ios-image-fg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: 0;
+}
 .manga-root {
   position: absolute;
   inset: 0;

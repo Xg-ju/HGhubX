@@ -55,7 +55,7 @@ import { useTabSwipe } from "../../shared/ui/hooks/useTabSwipe";
 import { useDelayedUnmount } from "../../shared/ui/hooks/useDelayedUnmount";
 import { registerOverlayBack } from "../../shared/lib/back";
 import {
-  clearMangaHistory, readMangaFavorites, readMangaHistory, readMangaPrefs, readMangaUpdates, writeMangaPrefs,
+  clearMangaHistory, readMangaFavorites, readMangaHistory, readMangaPrefs, readMangaUpdates, removeMangaFavorite, removeMangaHistoryEntry, writeMangaPrefs,
   type MangaFavorite, type MangaProgress,
 } from "../manga/storage";
 import { listMangaSources, type MangaSourceInfo } from "../manga/api";
@@ -363,6 +363,9 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   const logoutPending = useRef(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [selectedFavKeys, setSelectedFavKeys] = useState<string[]>([]);
+  const [selectedMangaKeys, setSelectedMangaKeys] = useState<string[]>([]);
+  const [mangaFavSort, setMangaFavSort] = useState<"recent" | "title">("recent");
+  const [mangaSortMenuOpen, setMangaSortMenuOpen] = useState(false);
   const [managing, setManaging] = useState(false);
   const [localQuery, setLocalQuery] = useState("");
   const localSearchRef = useRef<HTMLInputElement>(null);
@@ -940,7 +943,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   const showingManga = showingMangaFav || showingMangaHistory;
   showingPostsRef.current = showingPosts;
   const refreshFavorites = tab === "fav" && !showingPosts && !showingMangaFav;
-  const selectionMode = managing || (tab === "fav" ? selectedFavKeys.length > 0 : selectedIds.length > 0);
+  const selectionMode = managing || selectedMangaKeys.length > 0 || (tab === "fav" ? selectedFavKeys.length > 0 : selectedIds.length > 0);
   const effectiveSourceFilter = isMultiSource ? favSourceFilter : (activeSource?.id ?? "all");
   const favoriteOrderMap = useMemo(
     () => readFavoriteOrderMap(),
@@ -1718,6 +1721,12 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   const beginFavSelectionKey = useCallback((key: string) => {
     setSelectedFavKeys(current => current.includes(key) ? current : [...current, key]);
   }, []);
+  const toggleMangaSelectionKey = useCallback((key: string) => {
+    setSelectedMangaKeys(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key]);
+  }, []);
+  const beginMangaSelectionKey = useCallback((key: string) => {
+    setSelectedMangaKeys(current => current.includes(key) ? current : [...current, key]);
+  }, []);
   const cardActionsRef = useRef({
     selectionMode,
     blockReason,
@@ -1957,6 +1966,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     setManaging(false);
     setSelectedIds([]);
     setSelectedFavKeys([]);
+    setSelectedMangaKeys([]);
     setRemoveError("");
   };
   const toggleManaging = () => {
@@ -1979,6 +1989,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
       setManaging(false);
       setSelectedIds([]);
       setSelectedFavKeys([]);
+      setSelectedMangaKeys([]);
       setLocalQuery("");
       setRemoveOpen(false);
       setRemoveError("");
@@ -1990,12 +2001,22 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     window.addEventListener("hg:profile-reset", reset);
     return () => window.removeEventListener("hg:profile-reset", reset);
   }, []);
-  const selectedCount = tab === "fav" ? selectedFavKeys.length : selectedIds.length;
-  const allSelected = tab === "fav"
-    ? (favEntries.length > 0 && favEntries.every((entry) => selectedFavKeySet.has(entry.key)))
-    : (ids.length > 0 && ids.every((id) => selectedSet.has(id)));
+  const mangaFilteredKeys = (() => {
+    const q = localQuery.trim().toLowerCase();
+    return showingMangaFav
+      ? mangaFavs.filter((fav) => !q || fav.title.toLowerCase().includes(q)).map((fav) => `${fav.pluginId}|${fav.mangaId}`)
+      : mangaHistory.filter((entry) => !q || entry.title.toLowerCase().includes(q)).map((entry) => `${entry.pluginId}|${entry.mangaId}`);
+  })();
+  const selectedMangaKeySet = new Set(selectedMangaKeys);
+  const selectedCount = showingManga ? selectedMangaKeys.length : tab === "fav" ? selectedFavKeys.length : selectedIds.length;
+  const allSelected = showingManga
+    ? (mangaFilteredKeys.length > 0 && mangaFilteredKeys.every((key) => selectedMangaKeySet.has(key)))
+    : tab === "fav"
+      ? (favEntries.length > 0 && favEntries.every((entry) => selectedFavKeySet.has(entry.key)))
+      : (ids.length > 0 && ids.every((id) => selectedSet.has(id)));
   const selectAll = () => {
-    if (tab === "fav") setSelectedFavKeys(favEntries.map((entry) => entry.key));
+    if (showingManga) setSelectedMangaKeys(mangaFilteredKeys);
+    else if (tab === "fav") setSelectedFavKeys(favEntries.map((entry) => entry.key));
     else setSelectedIds([...ids]);
   };
   const confirmRemoveSelected = async () => {
@@ -2007,6 +2028,22 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     setRemoving(true); setRemoveError("");
     try {
       if (!current()) return;
+      if (showingManga) {
+        const targets = [...selectedMangaKeys];
+        for (const key of targets) {
+          const sep = key.indexOf("|");
+          if (sep < 0) continue;
+          if (tab === "history") removeMangaHistoryEntry(key.slice(0, sep), key.slice(sep + 1));
+          else removeMangaFavorite(key.slice(0, sep), key.slice(sep + 1));
+        }
+        setMangaFavs(readMangaFavorites());
+        setMangaHistory(readMangaHistory());
+        setManaging(false);
+        setSelectedMangaKeys([]);
+        setRemoveOpen(false);
+        toast(tab === "history" ? tr("manga.deletedReadingHistoryItems", targets.length) : tr("manga.removedMangaFromFavorites", targets.length), "info");
+        return;
+      }
       if (tab === "history") {
         const targets = [...selectedIds];
         const targetSet = new Set(targets);
@@ -2133,7 +2170,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
       activeIndex={tabIndex}
     >
       {([["fav", tr("account.favorites")], ["history", showingManga ? tr("manga.readingHistory") : tr("account.watchHistory")]] as const).map(([k, l]) => (
-        <Button aria-pressed={tab === k} key={k} onClick={() => { setTab(k); setManaging(false); setSelectedIds([]); setSelectedFavKeys([]); setLocalQuery(""); }}>{l}</Button>
+        <Button aria-pressed={tab === k} key={k} onClick={() => { setTab(k); setManaging(false); setSelectedIds([]); setSelectedFavKeys([]); setSelectedMangaKeys([]); setLocalQuery(""); }}>{l}</Button>
       ))}
     </SegmentedControl>
   );
@@ -2144,7 +2181,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   const switchKind = (kind: "video" | "post" | "manga") => {
     if (tab === "fav") setFavKind(kind); else setHistoryKind(kind === "manga" ? "manga" : "video");
     setFavFilter("all"); setFavSeriesFilter("all");
-    setManaging(false); setSelectedIds([]); setSelectedFavKeys([]); setLocalQuery("");
+    setManaging(false); setSelectedIds([]); setSelectedFavKeys([]); setSelectedMangaKeys([]); setLocalQuery("");
     if (kind === "manga") { setVideoSwitchOpen(false); setMangaSwitchOpen(true); }
     else { setMangaSwitchOpen(false); setVideoSwitchOpen(true); }
   };
@@ -2179,20 +2216,24 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
 
   const mangaLibraryGrid = showingManga ? (() => {
     const q = localQuery.trim().toLowerCase();
-    const favItems = mangaFavs.filter((fav) => !q || fav.title.toLowerCase().includes(q));
+    const favItems = mangaFavs.filter((fav) => !q || fav.title.toLowerCase().includes(q))
+      .slice().sort((a, b) => mangaFavSort === "title" ? a.title.localeCompare(b.title) : (b.addedAt ?? 0) - (a.addedAt ?? 0));
     const historyItems = mangaHistory.filter((entry) => !q || entry.title.toLowerCase().includes(q));
     if (showingMangaFav) {
       return favItems.length > 0 ? (
-        <div className={`ios-media-grid ${wide ? "is-wide" : ""}`}>
+        <div className={`ios-media-grid manga-library-grid ${wide ? "is-wide" : ""}`}>
           {favItems.map((fav) => (
             <MediaCard
               key={`${fav.pluginId}|${fav.mangaId}`}
+              itemKey={`${fav.pluginId}|${fav.mangaId}`}
               title={fav.title}
               cover={fav.cover}
               coverSourceId={fav.pluginId}
               coverRole="post"
               subtitle={readMangaUpdates()[`${fav.pluginId}|${fav.mangaId}`]?.hasUpdate ? tr("manga.hasUpdate") : undefined}
-              onOpen={() => push({ kind: "mangaDetail", pluginId: fav.pluginId, mangaId: fav.mangaId, title: fav.title, cover: fav.cover })}
+              selectionMode={selectionMode} selected={selectedMangaKeySet.has(`${fav.pluginId}|${fav.mangaId}`)}
+              onLongPressKey={beginMangaSelectionKey}
+              onOpen={() => { if (selectionMode) { toggleMangaSelectionKey(`${fav.pluginId}|${fav.mangaId}`); return; } push({ kind: "mangaDetail", pluginId: fav.pluginId, mangaId: fav.mangaId, title: fav.title, cover: fav.cover }); }}
             />
           ))}
         </div>
@@ -2201,16 +2242,19 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
       );
     }
     return historyItems.length > 0 ? (
-      <div className={`ios-media-grid ${wide ? "is-wide" : ""}`}>
+      <div className={`ios-media-grid manga-library-grid ${wide ? "is-wide" : ""}`}>
         {historyItems.map((entry) => (
           <MediaCard
             key={`${entry.pluginId}|${entry.mangaId}`}
+            itemKey={`${entry.pluginId}|${entry.mangaId}`}
             title={entry.title}
             cover={entry.cover}
             coverSourceId={entry.pluginId}
             coverRole="post"
             subtitle={tr("manga.readTo", entry.chapterTitle)}
-            onOpen={() => push({
+            selectionMode={selectionMode} selected={selectedMangaKeySet.has(`${entry.pluginId}|${entry.mangaId}`)}
+            onLongPressKey={beginMangaSelectionKey}
+            onOpen={() => { if (selectionMode) { toggleMangaSelectionKey(`${entry.pluginId}|${entry.mangaId}`); return; } push({
               kind: "mangaReader",
               pluginId: entry.pluginId,
               mangaId: entry.mangaId,
@@ -2219,7 +2263,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
               chapterId: entry.chapterId,
               chapterTitle: entry.chapterTitle,
               chapters: [{ id: entry.chapterId, title: entry.chapterTitle }],
-            })}
+            }); }}
           />
         ))}
       </div>
@@ -2381,6 +2425,34 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
       <span>{pullRefreshing ? tr("search.refreshing") : tr("common.refresh")}</span>
     </Button>
   ) : null;
+
+  /* 漫画收藏排序：照视频收藏右侧筛选图标位置，菜单照 ios-filter-menu。 */
+  const mangaSortButton = (
+    <div className="relative shrink-0">
+      <Button data-manga-fav-sort="" aria-label={tr("manga.sortFavorites")} aria-haspopup="menu" aria-expanded={mangaSortMenuOpen}
+        aria-pressed={mangaFavSort !== "recent"}
+        className={`ios-filter-pill ${mangaFavSort === "recent" ? "is-icon" : "is-labeled"}`}
+        onClick={() => setMangaSortMenuOpen((v) => !v)}>
+        {mangaFavSort !== "recent" && <span className="ios-filter-active-label">{tr("manga.sortByTitle")}</span>}
+        <IFilter size={19} strokeWidth={1.8} />
+      </Button>
+      {mangaSortMenuOpen && (
+        <div className="ios-filter-menu" role="menu" aria-label={tr("manga.sortFavorites")}
+          style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 60 }}>
+          <div className="ios-filter-menu-section">
+            <span className="ios-filter-menu-title">{tr("manga.sortFavorites")}</span>
+            {([["recent", tr("manga.sortByRecent")], ["title", tr("manga.sortByTitle")]] as const).map(([key, label]) => (
+              <Button key={key} role="menuitemradio" aria-checked={mangaFavSort === key}
+                onClick={() => { setMangaFavSort(key); setMangaSortMenuOpen(false); }}>
+                <span>{label}</span>
+                {mangaFavSort === key && <span className="ios-filter-menu-side"><ICheck size={14} strokeWidth={2.2} aria-hidden="true" /></span>}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   const manageButton = (
     <Button
@@ -2576,8 +2648,8 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
             <Surface className="ios-account-card shrink-0 w-full text-left flex items-center gap-3.5 !py-3.5 !px-4 a-rise">
               <Avatar size={isMobile ? 52 : 42} icon={<IUser size={isMobile ? 24 : 20} />} hue={220} ring />
               <div className="flex-1 min-w-0">
-                <div className="text-[15.5px] font-bold text-on truncate">{tr("account.localLibrary")}</div>
-                <div className="text-[12px] text-mut truncate">{tr("account.currentSourceSupportsLocalFavoritesAnd")}</div>
+                <div className="text-[15.5px] font-bold text-on truncate">{showingManga ? tr("manga.localLibrary") : tr("account.localLibrary")}</div>
+                <div className="text-[12px] text-mut truncate">{showingManga ? tr("manga.localLibraryHint") : tr("account.currentSourceSupportsLocalFavoritesAnd")}</div>
               </div>
             </Surface>
           )
@@ -2646,7 +2718,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
             {segmentedTabs}
             {favSourceSelect}
             <div className="ml-auto flex flex-wrap items-center gap-2">
-              {((tab === "fav" && !favoriteStateUnknown && hasActiveFavItems) || (tab === "history" && history.length > 0)) && (
+              {((tab === "fav" && !favoriteStateUnknown && (hasActiveFavItems || (showingMangaFav && mangaFavs.length > 0))) || (tab === "history" && (history.length > 0 || (showingMangaHistory && mangaHistory.length > 0)))) && (
                 <LocalSearchInput
                   ref={localSearchRef}
                   value={localQuery}
@@ -2662,13 +2734,17 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
                 <>
                   {showFavKindBar && filterControl}
                   {desktopRefreshButton}
-                  {showFavKindBar && hasActiveFavItems && manageButton}
+                  {showingMangaFav && mangaFavs.length > 0 && mangaSortButton}
+                  {showFavKindBar && (hasActiveFavItems || (showingMangaFav && mangaFavs.length > 0)) && manageButton}
                 </>
               )}
               {tab === "history" && showingMangaHistory && mangaHistory.length > 0 && (
-                <Button className="ios-filter-pill is-toolbar-action shrink-0" onClick={() => { clearMangaHistory(); setMangaHistory([]); toast(tr("manga.readingHistoryCleared"), "info"); }}>
-                  {tr("common.clear")}
-                </Button>
+                <div className="flex items-center gap-1.5 shrink-0" role="toolbar" aria-label={tr("manga.readingHistory")}>
+                  {manageButton}
+                  <Button className="ios-filter-pill is-toolbar-action shrink-0" onClick={() => { clearMangaHistory(); setMangaHistory([]); toast(tr("manga.readingHistoryCleared"), "info"); }}>
+                    {tr("common.clear")}
+                  </Button>
+                </div>
               )}
               {tab === "history" && !showingMangaHistory && history.length > 0 && (
                 <div className="flex items-center gap-1.5 shrink-0" role="toolbar" aria-label={tr("account.watchHistoryActions")}>
@@ -2682,7 +2758,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
           <>
             {segmentedTabs}
 
-            {tab === "fav" && !favoriteStateUnknown && (showFavKindBar || !isMobile) && (
+            {tab === "fav" && !favoriteStateUnknown && !showingMangaFav && (showFavKindBar || !isMobile) && (
               <div className="mt-2.5 shrink-0 flex items-center justify-end gap-2">
                 <div className="flex items-center justify-end gap-1.5 shrink-0">
                   {showFavKindBar && filterControl}
@@ -2708,13 +2784,46 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
                 )}
               </div>
             )}
+            {tab === "fav" && showingMangaFav && mangaFavs.length > 0 && (
+              <>
+                <div className="mt-2.5 shrink-0 flex items-center justify-end gap-2">
+                  <div className="flex items-center justify-end gap-1.5 shrink-0">
+                    {mangaSortButton}
+                    {manageButton}
+                  </div>
+                </div>
+                <div className="mt-2.5 shrink-0 flex flex-wrap items-center gap-2">
+                  <LocalSearchInput
+                    ref={localSearchRef}
+                    value={localQuery}
+                    onChange={setLocalQuery}
+                    placeholder={tr("account.filterLoadedItemsPending")}
+                    ariaLabel={tr("account.filterLoadedItems")}
+                    clearLabel={tr("common.clearFilter")}
+                    className="flex-1 min-w-[180px] max-w-full"
+                    data-library-search=""
+                  />
+                </div>
+              </>
+            )}
             {tab === "history" && showingMangaHistory && mangaHistory.length > 0 && (
-              <div className="mt-2.5 shrink-0 flex items-center justify-end gap-2">
-                {(
+              <div className="mt-2.5 shrink-0 flex flex-wrap items-center gap-2" role="toolbar" aria-label={tr("manga.readingHistory")}>
+                <LocalSearchInput
+                  ref={localSearchRef}
+                  value={localQuery}
+                  onChange={setLocalQuery}
+                  placeholder={tr("account.filterLoadedItemsPending")}
+                  ariaLabel={tr("account.filterLoadedItems")}
+                  clearLabel={tr("common.clearFilter")}
+                  className="flex-1 min-w-[180px]"
+                  data-library-search=""
+                />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {manageButton}
                   <Button className="ios-filter-pill is-toolbar-action shrink-0" onClick={() => { clearMangaHistory(); setMangaHistory([]); toast(tr("manga.readingHistoryCleared"), "info"); }}>
                     {tr("common.clear")}
                   </Button>
-                )}
+                </div>
               </div>
             )}
             {tab === "history" && !showingMangaHistory && history.length > 0 && (
@@ -2751,7 +2860,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         {selectionMode && <div role="region" aria-label={tr("common.batchManage")} className="sticky top-0 z-20 -mx-[var(--ios-page-inset)] mt-2 shrink-0 flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-[var(--ios-edge)] bg-bg px-[var(--ios-page-inset)] py-2 text-[13px]">
           <span className="font-semibold text-on tabular-nums min-w-0">{tr("account.selected", selectedCount)}</span>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 min-w-0">
-            <Button disabled={allSelected || (tab === "fav" ? !favEntries.length : !ids.length)} className="min-h-11 px-2 text-primary disabled:opacity-40" onClick={selectAll}>{tr("common.selectAll")}</Button>
+            <Button disabled={allSelected || (showingManga ? !mangaFilteredKeys.length : tab === "fav" ? !favEntries.length : !ids.length)} className="min-h-11 px-2 text-primary disabled:opacity-40" onClick={selectAll}>{tr("common.selectAll")}</Button>
             <Button className="min-h-11 px-2 text-primary" onClick={exitSelectionMode}>{tr("common.cancel")}</Button>
             <Button variant="danger" disabled={!selectedCount} className="min-h-11 rounded-(--r-ctl) px-3.5" onClick={() => { setRemoveError(""); setRemoveOpen(true); }}>{tr("common.remove")}</Button>
           </div>
@@ -2968,14 +3077,16 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
       <ConfirmDialog
         open={removeOpen}
         onClose={() => { if (!removalPending.current) setRemoveOpen(false); }}
-        title={tab === "history" ? tr("account.deleteSelectedWatchHistory") : tr("account.unfavoriteSelectedItems")}
+        title={showingManga ? (tab === "history" ? tr("manga.deleteSelectedReadingHistory") : tr("manga.unfavoriteSelectedManga")) : tab === "history" ? tr("account.deleteSelectedWatchHistory") : tr("account.unfavoriteSelectedItems")}
         label={tr("account.batchRemove")}
         body={
           <p className="text-[14px] text-mut">
-            {tab === "history"
-              ? tr("account.deleteSelectedWatchHistoryItems", selectedCount)
-              : tr("account.removeSelectedItemsFromFavoritesWatch", selectedCount)}
-            {user && (tab === "history" ? accountFeatures.history : accountFeatures.favorites) ? tr("account.bothCloudDataAndLocalCache") : tr("account.thisActionOnlyModifiesLocalRecords")}
+            {showingManga
+              ? (tab === "history" ? tr("manga.deleteSelectedReadingHistoryItems", selectedCount) : tr("manga.removeSelectedMangaFromFavorites", selectedCount))
+              : tab === "history"
+                ? tr("account.deleteSelectedWatchHistoryItems", selectedCount)
+                : tr("account.removeSelectedItemsFromFavoritesWatch", selectedCount)}
+            {!showingManga && user && (tab === "history" ? accountFeatures.history : accountFeatures.favorites) ? tr("account.bothCloudDataAndLocalCache") : tr("account.thisActionOnlyModifiesLocalRecords")}
           </p>
         }
         confirmLabel={removing ? tr("account.removing") : tr("common.remove2")}
