@@ -625,14 +625,24 @@ export function validateSourcePackage(pkg) {
     .some(Boolean);
   urls(pkg.updateUrls, "updateUrls", 8, false);
 
-  const caps = bools(manifest.capabilities, "manifest.capabilities", ["home", "search", "posts", "account", "lines"]);
+  const caps = bools(manifest.capabilities, "manifest.capabilities", ["home", "search", "posts", "account", "lines", "manga"]);
   bools(caps.catalog, "manifest.capabilities.catalog", ["categories", "tags", "rankings", "authors"], ["topics"]);
   const detail = bools(caps.detail, "manifest.capabilities.detail", ["episodes", "related", "comments"]);
   const playback = bools(caps.playback, "manifest.capabilities.playback", ["hls", "mp4", "subtitles"], ["flv"]);
   if (caps.search !== true) fail("manifest.capabilities.search", "必须启用核心搜索能力");
+  const kind = manifest.kind ?? "video";
+  if (kind !== "video" && kind !== "manga") fail("manifest.kind", "只能是 video 或 manga");
+  if (manifest.adult !== undefined && typeof manifest.adult !== "boolean") fail("manifest.adult", "必须是布尔值");
+  if (manifest.tags !== undefined) {
+    if (!Array.isArray(manifest.tags) || manifest.tags.length > 16
+      || manifest.tags.some((tag) => typeof tag !== "string" || !tag.trim() || [...tag].length > 32)) {
+      fail("manifest.tags", "最多 16 个非空标签，每个不超过 32 个字符");
+    }
+  }
   const hasVideoCore = detail.episodes === true && (!hasNetwork || playback.hls === true || playback.mp4 === true || playback.flv === true);
-  if (!hasVideoCore && caps.posts !== true) {
-    fail("manifest.capabilities", "联网源必须启用 detail.episodes + playback（hls/mp4/flv），或启用 posts");
+  const hasMangaCore = kind === "manga" && caps.manga === true;
+  if (!hasVideoCore && caps.posts !== true && !hasMangaCore) {
+    fail("manifest.capabilities", "联网源必须启用 detail.episodes + playback（hls/mp4/flv），或启用 posts，或为漫画源（kind=manga + capabilities.manga）");
   }
 
   const code = string(pkg.code, "code");

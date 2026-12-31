@@ -1,4 +1,4 @@
-/* 漫画本地数据：偏好、收藏、阅读进度。插件包本体由 Rust 侧存储，
+/* 漫画本地数据：偏好、收藏、阅读进度。源包本体由 Rust 侧存储，
    这里只存前端状态，键名遵循 hghubx_* 约定。 */
 
 export const MANGA_ENTERED_KEY = "hghubx_manga_entered_v1";
@@ -13,6 +13,8 @@ export type MangaPrefs = {
   showAdult: boolean;
   readerMode: MangaReaderMode;
   activePluginId: string;
+  /** 最近使用的漫画源（切换 sheet「最近使用」，与视频源对照）。 */
+  recentPluginIds: string[];
 };
 
 export type MangaFavorite = {
@@ -72,6 +74,9 @@ export function readMangaPrefs(): MangaPrefs {
     showAdult: raw.showAdult !== false,
     readerMode: raw.readerMode === "page" ? "page" : "scroll",
     activePluginId: typeof raw.activePluginId === "string" ? raw.activePluginId : "",
+    recentPluginIds: Array.isArray(raw.recentPluginIds)
+      ? raw.recentPluginIds.filter((id): id is string => typeof id === "string").slice(0, 8)
+      : [],
   };
 }
 

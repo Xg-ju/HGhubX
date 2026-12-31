@@ -1,0 +1,17 @@
+{
+  "name": "HGhubX 漫画源",
+  "sources": [
+    {
+      "url": "https://raw.githubusercontent.com/Xg-ju/HGhubX/main/sources/manga/boylove.json",
+      "kind": "manga"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/Xg-ju/HGhubX/main/sources/manga/fumanhua.json",
+      "kind": "manga"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/Xg-ju/HGhubX/main/sources/manga/tibiu.json",
+      "kind": "manga"
+    }
+  ]
+}

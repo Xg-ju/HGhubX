@@ -1325,6 +1325,9 @@ pub(crate) fn build_maccms_package(
             api_version: SUPPORTED_API_VERSION.into(),
             description: format!("MacCMS JSON · {host}"),
             author: "MacCMS Subscription".into(),
+            kind: None,
+            adult: false,
+            tags: Vec::new(),
             runtime: SourceRuntime {
                 kind: "quickjs".into(),
                 entry: "inline".into(),
@@ -1359,6 +1362,7 @@ pub(crate) fn build_maccms_package(
                     danmaku: false,
                 },
                 posts: false,
+                manga: false,
                 account: false,
                 lines: false,
             },

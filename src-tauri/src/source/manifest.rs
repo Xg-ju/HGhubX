@@ -137,6 +137,9 @@ pub struct SourceCapabilities {
     pub playback: PlaybackCapabilities,
     #[serde(default)]
     pub posts: bool,
+    /// 漫画源核心能力：`detail` 返回章节表、`pages` 返回章节图片列表。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub manga: bool,
     #[serde(default)]
     pub account: bool,
     #[serde(default)]
@@ -491,6 +494,16 @@ pub struct SourceManifest {
     pub description: String,
     #[serde(default)]
     pub author: String,
+    /// 源类型：缺省/`"video"` 为视频源，`"manga"` 为漫画源。
+    /// 两类源共用同一包格式、沙箱与导入方式，仅方法集与管理列表分开。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// 成人内容标记（漫画源显隐开关与卡片标签用）。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub adult: bool,
+    /// 分组/标签（如 `BL`），切换与管理列表的分组筛选与卡片标签用。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
     pub runtime: SourceRuntime,
     #[serde(default)]
     pub network: SourceNetwork,
@@ -551,6 +564,15 @@ pub struct SourcePackage {
     pub signature: Option<SourceSignature>,
     #[serde(skip)]
     pub(crate) code_sha256: CachedCodeSha256,
+}
+
+impl SourceManifest {
+    pub fn is_manga(&self) -> bool {
+        self.kind
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|kind| kind.eq_ignore_ascii_case("manga"))
+    }
 }
 
 impl SourcePackage {
@@ -1612,13 +1634,35 @@ pub fn validate_package(pkg: &SourcePackage) -> Result<(), String> {
             "runtime.entry",
         ));
     }
+    if let Some(raw_kind) = pkg.manifest.kind.as_deref() {
+        let kind = raw_kind.trim();
+        if !kind.eq_ignore_ascii_case("video") && !kind.eq_ignore_ascii_case("manga") {
+            return Err(crate::i18n_err::fmt1(
+                "error.sourceManifestInvalidField",
+                "kind",
+            ));
+        }
+    }
+    if pkg.manifest.tags.len() > 16
+        || pkg
+            .manifest
+            .tags
+            .iter()
+            .any(|tag| tag.trim().is_empty() || tag.chars().count() > 32)
+    {
+        return Err(crate::i18n_err::fmt1(
+            "error.sourceManifestInvalidField",
+            "tags",
+        ));
+    }
     let caps = &pkg.manifest.capabilities;
     let has_playback = caps.playback.hls || caps.playback.mp4 || caps.playback.flv;
     let offline_demo = pkg.manifest.network.origins.is_empty()
         && pkg.manifest.network.media_origins.is_empty()
         && pkg.manifest.network.publish_origins.is_empty();
     let has_video_core = caps.detail.episodes && (has_playback || offline_demo);
-    if !caps.search || (!has_video_core && !caps.posts) {
+    let has_manga_core = pkg.manifest.is_manga() && caps.manga;
+    if !caps.search || (!has_video_core && !caps.posts && !has_manga_core) {
         return Err(crate::i18n_err::key("error.sourceMissingCoreCapabilities"));
     }
     if pkg.code.trim().is_empty() {

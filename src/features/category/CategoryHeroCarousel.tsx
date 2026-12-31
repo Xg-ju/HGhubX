@@ -15,11 +15,14 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
   slides,
   showChannelLabel = false,
   loading = false,
+  coverSourceId,
   onOpenSlide,
 }: {
   slides: readonly CategoryHeroSlide[];
   showChannelLabel?: boolean;
   loading?: boolean;
+  /** 跨源封面（如漫画源）附带源 ID 走对应图片防盗链策略；视频侧不传。 */
+  coverSourceId?: string;
   onOpenSlide: (slide: CategoryHeroSlide) => void;
 }) {
   const visibleSlides = slides.slice(0, MAX_HERO_SLIDES);
@@ -273,6 +276,7 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
               <Img
                 src={item.cover}
                 fallbacks={item.cover_fallbacks}
+                sourceId={coverSourceId}
                 alt=""
                 eager={Math.abs(pos) <= 1}
                 fetchPriority={isCenter ? "high" : "auto"}

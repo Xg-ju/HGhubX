@@ -460,6 +460,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
     ? `${formatCacheBytes(cacheInfo.usedBytes)} / ${formatCacheLimitLabel(cacheLimitMb)}`
     : tr("settings.favoritesWatchHistoryItems", favs.length, history.length);
   const sourceSummary = sourceHint || tr("common.notSet");
+  const mangaSourceSummary = mangaSourceCount ? tr("manga.installedCount", mangaSourceCount) : tr("common.notSet");
   const lanSummary = pairedCount > 0 ? tr("settings.paired", pairedCount) : undefined;
   const networkSummary = strictSecurityReady
     ? (strictSecurity ? tr("settings.strictSecurityMode") : tr("settings.compatibilityMode"))
@@ -486,6 +487,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
         playback: playbackSummary,
         content: contentSummary,
         sources: sourceSummary,
+        mangaSources: mangaSourceSummary,
         lan: lanSummary,
         network: networkSummary,
         storage: `${storageSummary} ${diagSummary}`,
@@ -494,7 +496,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
     ),
     [
       normalizedSearch, locale, capabilities.lines, hasPictureEnhance, hasAmbientGlow, hasBalanceVolume, hasAutoPip,
-      generalSummary, playbackSummary, contentSummary, sourceSummary, lanSummary, networkSummary, storageSummary, diagSummary, aboutSummary,
+      generalSummary, playbackSummary, contentSummary, sourceSummary, mangaSourceSummary, lanSummary, networkSummary, storageSummary, diagSummary, aboutSummary,
     ],
   );
   const visibleGroupSet = useMemo(() => new Set(visibleGroups), [visibleGroups]);
@@ -553,6 +555,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
     playback: <IFilm size={16} />,
     content: <IFilter size={16} />,
     sources: <ILayers size={16} />,
+    mangaSources: <IBook size={16} />,
     lan: <LanInterconnectIcon size={16} />,
     network: <ILink size={16} />,
     storage: <IBroom size={16} />,
@@ -921,14 +924,6 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
                   onToggleAutoLine={handleToggleAutoLine}
                 />
               </Suspense>
-              <Button onClick={() => setMangaSourceOpen(true)} className="ios-settings-row text-left pressable">
-              <span className="ios-setting-icon"><IBook size={16} /></span>
-              <div className="flex-1 min-w-0">
-                <div className="text-[14px] text-on">{tr("manga.sources")}</div>
-                <div className="text-[12px] text-mut truncate">{mangaSourceCount ? tr("manga.installedCount", mangaSourceCount) : tr("common.notSet")}</div>
-              </div>
-              <IChevR size={15} className="text-mut" />
-            </Button>
             </>) : null
           ) : <>
             <Button onClick={() => setSourceOpen(true)} className="ios-settings-row text-left pressable">
@@ -936,14 +931,6 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
               <div className="flex-1 min-w-0">
                 <div className="text-[14px] text-on">{tr("nav.sources")}</div>
                 <div className="text-[12px] text-mut truncate">{sourceHint || tr("common.notSet")}</div>
-              </div>
-              <IChevR size={15} className="text-mut" />
-            </Button>
-            <Button onClick={() => setMangaSourceOpen(true)} className="ios-settings-row text-left pressable">
-              <span className="ios-setting-icon"><IBook size={16} /></span>
-              <div className="flex-1 min-w-0">
-                <div className="text-[14px] text-on">{tr("manga.sources")}</div>
-                <div className="text-[12px] text-mut truncate">{mangaSourceCount ? tr("manga.installedCount", mangaSourceCount) : tr("common.notSet")}</div>
               </div>
               <IChevR size={15} className="text-mut" />
             </Button>
@@ -968,6 +955,21 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
               </div>
             )}
           </>), clustered);
+      case "mangaSources":
+        return section("mangaSources", mangaSourceSummary, () => (wideDesktop ? (
+            <Suspense fallback={<div className="flex justify-center py-8"><Loader className="w-6 h-6" /></div>}>
+              <MangaSourceManageSheet embedded open={false} onClose={() => {}} />
+            </Suspense>
+          ) : (
+            <Button onClick={() => setMangaSourceOpen(true)} className="ios-settings-row text-left pressable">
+              <span className="ios-setting-icon"><IBook size={16} /></span>
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] text-on">{tr("manga.sources")}</div>
+                <div className="text-[12px] text-mut truncate">{mangaSourceSummary}</div>
+              </div>
+              <IChevR size={15} className="text-mut" />
+            </Button>
+          )), clustered);
       case "lan":
         return section("lan", lanSummary, () => (wideDesktop ? (
             (lanGroupVisited || lanVisible) ? (

@@ -1,5 +1,5 @@
-/* 漫画插件 API：Rust 侧 QuickJS 垫片执行 iDuanJu 漫画插件，
-   前端只做归一化。插件返回形状以真实订阅实测为准，字段全可选处理。 */
+/* 漫画源 API：与视频源同一包格式（kind="manga"），Rust 侧同一 QuickJS
+   沙箱执行，前端只做归一化。源返回形状字段全可选处理。 */
 import { invoke } from "@tauri-apps/api/core";
 import { tr, trDynamic } from "../../shared/i18n";
 
@@ -9,6 +9,8 @@ export type MangaSourceInfo = {
   version: string;
   adult: boolean;
   description: string;
+  tags: string[];
+  origins: string[];
 };
 
 export type MangaImportResult = {
@@ -46,9 +48,16 @@ export type MangaDetail = {
   chapters: MangaChapter[];
 };
 
+export type MangaSection = {
+  id: string;
+  title: string;
+  items: MangaItem[];
+};
+
 export type MangaListResult = {
   items: MangaItem[];
   categories: MangaCategory[];
+  sections: MangaSection[];
   hasMore: boolean;
 };
 
@@ -102,7 +111,19 @@ function normalizeList(raw: unknown): MangaListResult {
       };
     })
     .filter((cat) => cat.id && cat.name);
-  return { items, categories, hasMore: root.hasMore === true };
+  const sections = asArray(root.sections)
+    .map((entry) => {
+      const section = asRecord(entry);
+      return {
+        id: asString(section.id),
+        title: asString(section.title) || asString(section.name),
+        items: asArray(section.items)
+          .map(normalizeItem)
+          .filter((item): item is MangaItem => item !== null),
+      };
+    })
+    .filter((section) => section.title && section.items.length > 0);
+  return { items, categories, sections, hasMore: root.hasMore === true };
 }
 
 function normalizeDetail(raw: unknown, fallbackTitle: string, fallbackCover: string): MangaDetail {
@@ -139,7 +160,7 @@ function normalizePages(raw: unknown): MangaPagesResult {
   return { images, referer };
 }
 
-/** 插件错误转人话：保留插件给出的原因，去掉内部错误码前缀。 */
+/** 源错误转人话：保留源给出的原因，去掉内部错误码前缀。 */
 export function mangaErrorText(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err ?? "");
   const decoded = trDynamic(raw);
@@ -207,7 +228,7 @@ export async function mangaPages(
   mangaId: string,
   chapterId: string,
 ): Promise<MangaPagesResult> {
-  /* 三个插件读的字段不一致，固定三字段全填（实测结论）。 */
+  /* 三字段全填，源按需取用。 */
   return normalizePages(
     await callPlugin(pluginId, "pages", { id: mangaId, mangaId, chapterId }),
   );

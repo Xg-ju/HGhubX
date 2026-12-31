@@ -162,7 +162,7 @@ pub struct SourceMediaPolicy {
 }
 
 impl SourceMediaPolicy {
-    fn from_package(package: &SourcePackage) -> Self {
+    pub(crate) fn from_package(package: &SourcePackage) -> Self {
         let media = package.manifest.media.as_ref();
         let image_decrypt = media
             .and_then(|m| m.image_decrypt.as_ref())
@@ -1119,6 +1119,9 @@ impl SourceStore {
         if !is_safe_id(&id) {
             return Err(crate::i18n_err::key("error.sourceInvalidId"));
         }
+        if pkg.manifest.is_manga() {
+            return Err(crate::i18n_err::key("error.sourceIsManga"));
+        }
         let _active_io = self.state.active_io_lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut g = self.state.inner.write().unwrap_or_else(|e| e.into_inner());
         let existing_rec = g.registry.records.get(&id);
@@ -1202,6 +1205,9 @@ impl SourceStore {
             let (pkg, _) = entry;
             if !is_safe_id(&pkg.manifest.id) {
                 return Err(crate::i18n_err::key("error.sourceInvalidId"));
+            }
+            if pkg.manifest.is_manga() {
+                return Err(crate::i18n_err::key("error.sourceIsManga"));
             }
             let _ = pkg.code_sha256();
             if let Some(ref root_dir) = root {

@@ -110,6 +110,9 @@ mod tests {
                 api_version: "1".into(),
                 description: "离线契约测试源".into(),
                 author: "test".into(),
+                kind: None,
+                adult: false,
+                tags: Vec::new(),
                 runtime: SourceRuntime {
                     kind: "quickjs".into(),
                     entry: "inline".into(),
@@ -144,6 +147,7 @@ mod tests {
                         danmaku: false,
                     },
                     posts: false,
+                    manga: false,
                     account: false,
                     lines: false,
                 },

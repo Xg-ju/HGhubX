@@ -1,20 +1,30 @@
-/* 漫画：源切换、分类、搜索、书架、详情目录、阅读器。
-   数据来自用户导入的 iDuanJu 漫画插件（Rust QuickJS 垫片执行），不内置任何源。 */
+/* 漫画：版式与源体系对照视频侧——发现页套分类页（标题行+源胶囊、Hero
+   轮播、频道 chips、分区横滑），源切换/管理套视频源 sheet，源包与视频源
+   同一格式（kind="manga"）。不内置任何源，源由用户导入。 */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { cover } from "../../shared/api/api";
+import { cover, isMobile } from "../../shared/api/api";
+import type { VideoCard } from "../../shared/api/types";
 import { useNavigationActions, useToast } from "../../shared/model/store";
-import { Button } from "../../shared/ui/ios/controls";
+import { Button, Surface, TextArea } from "../../shared/ui/ios/controls";
 import { Loader } from "../../shared/ui/ios/effects";
-import { ConfirmDialog, DialogHeader, Empty, Img, Sheet, Toggle } from "../../shared/ui/ui";
+import { ConfirmDialog, DialogHeader, Empty, Img, Modal, Sheet, Toggle } from "../../shared/ui/ui";
+import { MediaCard } from "../../shared/ui/cards";
+import { CollectionLink, CollectionLinks } from "../../shared/ui/CollectionLink";
+import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
+import { LocalSearchInput } from "../../shared/ui/LocalSearchInput";
+import { SourceIconBadge } from "../../shared/ui/SourceIconBadge";
 import {
-  IBack, IBook, IClose, IHeart, IHeartF, IHistory, IRefresh, ISearch, ISettings,
+  IAward, IBack, IBook, ICheck, IChevR, IChevronDown, IClock, IClose, IFlame,
+  IHeart, IHeartF, IHistory, ILayers, ILink, IRefresh, ISearch, ISpark, IStar,
 } from "../../shared/ui/icons";
 import { tr } from "../../shared/i18n";
+import { CategoryHeroCarousel } from "../category/CategoryHeroCarousel";
+import type { CategoryHeroSlide } from "../category/categoryOverview";
 import {
   importMangaSources, listMangaSources, mangaCategory, mangaDetail, mangaErrorText,
   mangaHome, mangaPages, mangaSearch, removeMangaSource,
   type MangaCategory, type MangaChapter, type MangaDetail, type MangaItem,
-  type MangaSourceInfo,
+  type MangaSection, type MangaSourceInfo,
 } from "./api";
 import {
   isMangaFavorite, markEnteredManga, readMangaFavorites, readMangaHistory,
@@ -23,8 +33,10 @@ import {
   type MangaFavorite, type MangaPrefs, type MangaProgress,
 } from "./storage";
 import "./manga.css";
+import "../settings/source-manager.css";
 
 const IMPORT_INPUT_KEY = "hghubx_manga_import_input_v1";
+const CATEGORY_ICONS = [IFlame, IClock, ISpark, IAward, IStar, ILayers];
 
 function usePrefs(): [MangaPrefs, (next: MangaPrefs) => void] {
   const [prefs, setPrefs] = useState<MangaPrefs>(() => readMangaPrefs());
@@ -39,7 +51,7 @@ function visibleSources(sources: MangaSourceInfo[], prefs: MangaPrefs): MangaSou
   return prefs.showAdult ? sources : sources.filter((s) => !s.adult);
 }
 
-/* ================= 漫画根页 ================= */
+/* ================= 漫画根页（对照视频分类页） ================= */
 
 export default function Manga({ active, wide }: { active: boolean; wide: boolean }) {
   const { push } = useNavigationActions();
@@ -49,17 +61,21 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
   const [sourcesErr, setSourcesErr] = useState("");
   const [tab, setTab] = useState<"discover" | "shelf">("discover");
   const [categories, setCategories] = useState<MangaCategory[]>([]);
-  const [categoryId, setCategoryId] = useState("");
+  const [sections, setSections] = useState<MangaSection[]>([]);
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [items, setItems] = useState<MangaItem[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [err, setErr] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [searching, setSearching] = useState("");
+  const [switchOpen, setSwitchOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [reloadSeq, setReloadSeq] = useState(0);
+  const [scrolled, setScrolled] = useState(false);
   const loadSeqRef = useRef(0);
 
   const shown = useMemo(
@@ -68,6 +84,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
   );
   const activeSource = shown.find((s) => s.id === prefs.activePluginId) ?? shown[0] ?? null;
   const activeId = activeSource?.id ?? "";
+  const browsing = searching !== "" || categoryId !== null;
 
   const refreshSources = useCallback(async () => {
     try {
@@ -85,7 +102,6 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
     void refreshSources();
   }, [refreshSources]);
 
-  /* 无源时回到本页重试一次，避免导入后还要重启。 */
   useEffect(() => {
     if (active && sources !== null && sources.length === 0) void refreshSources();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -99,15 +115,16 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
     try {
       const result = searching
         ? await mangaSearch(activeId, searching, 1)
-        : categoryId
+        : categoryId !== null
           ? await mangaCategory(activeId, categoryId, 1)
           : await mangaHome(activeId);
       if (loadSeqRef.current !== seq) return;
       setItems(result.items);
       setPage(1);
       setHasMore(result.hasMore);
-      if (!searching && !categoryId && result.categories.length > 0) {
-        setCategories(result.categories);
+      if (!searching && categoryId === null) {
+        if (result.categories.length > 0) setCategories(result.categories);
+        setSections(result.sections);
       }
     } catch (e) {
       if (loadSeqRef.current !== seq) return;
@@ -120,9 +137,11 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
 
   useEffect(() => {
     setCategories([]);
-    setCategoryId("");
+    setSections([]);
+    setCategoryId(null);
     setSearching("");
     setKeyword("");
+    setSearchOpen(false);
   }, [activeId]);
 
   useEffect(() => {
@@ -136,7 +155,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
     try {
       const result = searching
         ? await mangaSearch(activeId, searching, nextPage)
-        : await mangaCategory(activeId, categoryId || categories[0]?.id || "", nextPage);
+        : await mangaCategory(activeId, categoryId ?? categories[0]?.id ?? "", nextPage);
       setItems((prev) => {
         const seen = new Set(prev.map((item) => item.id));
         return [...prev, ...result.items.filter((item) => !seen.has(item.id))];
@@ -161,115 +180,140 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
     });
   }, [push]);
 
-  const submitSearch = useCallback(() => {
-    setSearching(keyword.trim());
-    setTab("discover");
-  }, [keyword]);
+  const selectSource = useCallback((source: MangaSourceInfo) => {
+    setPrefs({
+      ...prefs,
+      activePluginId: source.id,
+      recentPluginIds: [source.id, ...prefs.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8),
+    });
+    toast(tr("settings.enabled", source.name), "ok");
+  }, [prefs, setPrefs, toast]);
+
+  const heroSlides = useMemo<CategoryHeroSlide[]>(() => {
+    if (browsing) return [];
+    return items.slice(0, 7).map((item, index) => ({
+      video: {
+        id: index + 1,
+        series_id: item.id,
+        title: item.title,
+        cover: item.cover,
+        description: item.author,
+        tags: [],
+        score: 0,
+        episode_count: 0,
+        total_episodes: 0,
+        update_label: item.remarks || undefined,
+        hot: 0,
+        like_count: 0,
+        collect_count: 0,
+        comment_count: 0,
+        is_finished: false,
+        is_original: 0,
+      } satisfies VideoCard,
+      channelId: "",
+      channelLabel: activeSource?.name ?? "",
+      channelVideos: [],
+    }));
+  }, [activeSource?.name, browsing, items]);
+
+  const openHeroSlide = useCallback((slide: CategoryHeroSlide) => {
+    const item = items.find((entry) => entry.id === slide.video.series_id);
+    if (item) openItem(activeId, item);
+  }, [activeId, items, openItem]);
+
+  const shelfSections = useMemo<MangaSection[]>(() => {
+    if (sections.length > 0) return sections;
+    if (items.length > 0) return [{ id: "", title: tr("manga.latest"), items }];
+    return [];
+  }, [items, sections]);
 
   return (
-    <div className="manga-root">
-      <header className="manga-header">
-        <div className="manga-header-row">
-          <h1 className="manga-title">{tr("nav.manga")}</h1>
-          <div className="manga-tabs" role="tablist" aria-label={tr("nav.manga")}>
-            <Button
-              role="tab"
-              aria-selected={tab === "discover"}
-              className={`manga-tab ${tab === "discover" ? "is-active" : ""}`}
-              onClick={() => setTab("discover")}
-            >
-              {tr("manga.discover")}
-            </Button>
-            <Button
-              role="tab"
-              aria-selected={tab === "shelf"}
-              className={`manga-tab ${tab === "shelf" ? "is-active" : ""}`}
-              onClick={() => setTab("shelf")}
-            >
-              {tr("manga.shelf")}
-            </Button>
+    <div className="ios-page absolute inset-0 bg-bg flex flex-col">
+      <div className={`ios-page-heading ios-category-header shrink-0 ${scrolled ? "is-scrolled" : ""}`}>
+        <div className="ios-category-heading-row">
+          <div className="ios-category-heading-title">
+            <h1 className="ios-page-title text-on shrink-0">{tr("nav.manga")}</h1>
+            {categories.length > 0 && (
+              <span className="text-[12.5px] font-medium text-mut whitespace-nowrap">
+                {tr("manga.categoriesCount", categories.length)}
+              </span>
+            )}
           </div>
-          <Button
-            className="manga-icon-btn"
-            aria-label={tr("manga.manageSources")}
-            title={tr("manga.manageSources")}
-            onClick={() => setManageOpen(true)}
-          >
-            <ISettings size={20} />
-          </Button>
-        </div>
-
-        {shown.length > 0 && (
-          <div className="manga-chip-row" aria-label={tr("manga.sources")}>
-            {shown.map((source) => (
+          <div className="manga-heading-actions">
+            <div className="manga-tabs" role="tablist" aria-label={tr("nav.manga")}>
               <Button
-                key={source.id}
-                className={`manga-chip ${source.id === activeId ? "is-active" : ""}`}
-                aria-pressed={source.id === activeId}
-                onClick={() => setPrefs({ ...prefs, activePluginId: source.id })}
+                role="tab"
+                aria-selected={tab === "discover"}
+                className={`manga-tab ${tab === "discover" ? "is-active" : ""}`}
+                onClick={() => setTab("discover")}
               >
-                {source.name}
-                {source.adult && <span className="manga-adult-badge">{tr("manga.adult")}</span>}
+                {tr("manga.discover")}
               </Button>
-            ))}
-          </div>
-        )}
-
-        {tab === "discover" && activeSource && (
-          <form
-            className="manga-search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submitSearch();
-            }}
-          >
-            <ISearch size={17} />
-            <input
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              placeholder={tr("manga.searchPlaceholder")}
-              aria-label={tr("manga.searchPlaceholder")}
-              enterKeyHint="search"
-            />
-            {searching && (
               <Button
-                className="manga-search-clear"
-                aria-label={tr("common.cancel")}
-                onClick={() => {
-                  setKeyword("");
-                  setSearching("");
-                }}
+                role="tab"
+                aria-selected={tab === "shelf"}
+                className={`manga-tab ${tab === "shelf" ? "is-active" : ""}`}
+                onClick={() => setTab("shelf")}
               >
-                <IClose size={15} />
+                {tr("manga.shelf")}
+              </Button>
+            </div>
+            {tab === "discover" && activeSource && (
+              <Button
+                type="button"
+                className="ios-icon-button pressable"
+                aria-label={tr("manga.searchPlaceholder")}
+                title={tr("manga.searchPlaceholder")}
+                onClick={() => setSearchOpen((open) => !open)}
+              >
+                <ISearch size={18} />
               </Button>
             )}
+            {activeSource && (
+              <Button
+                type="button"
+                data-active-source-pill="header"
+                aria-label={tr("manga.switchSourceCurrent", activeSource.name)}
+                title={activeSource.name}
+                onClick={() => setSwitchOpen(true)}
+                className="ios-source-pill pressable"
+              >
+                <SourceIconBadge
+                  source={{ id: activeSource.id, origins: activeSource.origins }}
+                  displayName={activeSource.name}
+                  size="xs"
+                  fallbackIcon={<ILayers size={14} strokeWidth={1.9} className="shrink-0 text-mut" />}
+                />
+                <span className="truncate">{activeSource.name}</span>
+                <IChevronDown size={13} className="shrink-0 text-mut" />
+              </Button>
+            )}
+          </div>
+        </div>
+        {tab === "discover" && searchOpen && activeSource && (
+          <form
+            className="manga-search-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setSearching(keyword.trim());
+              setCategoryId(null);
+            }}
+          >
+            <LocalSearchInput
+              value={keyword}
+              onChange={setKeyword}
+              placeholder={tr("manga.searchPlaceholder")}
+              ariaLabel={tr("manga.searchPlaceholder")}
+              clearLabel={tr("common.clearSearch")}
+            />
           </form>
         )}
+      </div>
 
-        {tab === "discover" && !searching && categories.length > 0 && (
-          <div className="manga-chip-row" aria-label={tr("nav.categories")}>
-            <Button
-              className={`manga-chip ${categoryId === "" ? "is-active" : ""}`}
-              aria-pressed={categoryId === ""}
-              onClick={() => setCategoryId("")}
-            >
-              {tr("manga.all")}
-            </Button>
-            {categories.map((cat) => (
-              <Button
-                key={`${cat.group}|${cat.id}`}
-                className={`manga-chip ${categoryId === cat.id ? "is-active" : ""}`}
-                aria-pressed={categoryId === cat.id}
-                onClick={() => setCategoryId(cat.id)}
-              >
-                {cat.name}
-              </Button>
-            ))}
-          </div>
-        )}
-      </header>
-
-      <div className="manga-scroll">
+      <div
+        className={`ios-category-shelves flex-1 scroll-y ${isMobile ? "pb-24" : "pb-8"} pt-1`}
+        onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)}
+      >
         {sources === null ? (
           <div className="manga-center"><Loader label={tr("common.loading")} /></div>
         ) : sources.length === 0 ? (
@@ -300,31 +344,147 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
             action={tr("common.retry")}
             onAction={() => setReloadSeq((n) => n + 1)}
           />
-        ) : items.length === 0 ? (
-          <Empty icon={<ISearch size={26} />} title={tr("manga.emptyResult")} />
-        ) : (
+        ) : browsing ? (
           <>
-            <div className="manga-grid">
-              {items.map((item) => (
-                <MangaCard
-                  key={item.id}
-                  item={item}
-                  pluginId={activeId}
-                  onOpen={() => openItem(activeId, item)}
-                />
-              ))}
-            </div>
-            {hasMore && (
-              <div className="manga-load-more">
-                <Button className="manga-secondary-btn" disabled={loadingMore} onClick={() => void loadMore()}>
-                  {loadingMore ? tr("common.loading") : tr("manga.loadMore")}
+            {!searching && categories.length > 0 && (
+              <div className="manga-category-row" role="group" aria-label={tr("nav.categories")}>
+                {categories.map((cat) => (
+                  <Button
+                    key={`${cat.group}|${cat.id}`}
+                    aria-pressed={categoryId === cat.id}
+                    onClick={() => setCategoryId(cat.id)}
+                    className="ios-filter-pill shrink-0 whitespace-nowrap"
+                  >
+                    {cat.name}
+                  </Button>
+                ))}
+              </div>
+            )}
+            {searching && (
+              <div className="ios-channel-heading">
+                <span className="flex-1 min-w-0">
+                  <span role="heading" aria-level={2} className="ios-channel-heading-title">
+                    {tr("manga.searchResults", searching)}
+                  </span>
+                </span>
+                <Button
+                  onClick={() => { setSearching(""); setKeyword(""); }}
+                  className="ios-channel-heading-more pressable"
+                >
+                  <span className="truncate">{tr("common.cancel")}</span>
+                  <IClose size={14} className="shrink-0" />
                 </Button>
               </div>
             )}
+            {items.length === 0 ? (
+              <Empty icon={<ISearch size={26} />} title={tr("manga.emptyResult")} />
+            ) : (
+              <>
+                <div className={`ios-media-grid ${wide ? "is-wide" : ""}`}>
+                  {items.map((item) => (
+                    <MangaCard
+                      key={item.id}
+                      item={item}
+                      pluginId={activeId}
+                      onOpen={() => openItem(activeId, item)}
+                    />
+                  ))}
+                </div>
+                {hasMore && (
+                  <div className="manga-load-more">
+                    <Button className="manga-secondary-btn" disabled={loadingMore} onClick={() => void loadMore()}>
+                      {loadingMore ? tr("common.loading") : tr("manga.loadMore")}
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        ) : items.length === 0 && sections.length === 0 ? (
+          <Empty icon={<ISearch size={26} />} title={tr("manga.emptyResult")} />
+        ) : (
+          <>
+            {heroSlides.length >= 3 && (
+              <CategoryHeroCarousel
+                slides={heroSlides}
+                showChannelLabel
+                coverSourceId={activeId}
+                onOpenSlide={openHeroSlide}
+              />
+            )}
+            {categories.length > 0 && (
+              <CollectionLinks className="ios-category-links mb-6" data-count={Math.min(categories.length, 8)}>
+                {categories.slice(0, 8).map((cat, idx) => {
+                  const EntryIcon = CATEGORY_ICONS[idx % CATEGORY_ICONS.length];
+                  return (
+                    <CollectionLink
+                      key={`${cat.group}|${cat.id}`}
+                      icon={<EntryIcon size={16} strokeWidth={1.8} />}
+                      title={cat.name}
+                      onClick={() => setCategoryId(cat.id)}
+                    />
+                  );
+                })}
+              </CollectionLinks>
+            )}
+            {shelfSections.map((section, sectionIndex) => (
+              <section
+                key={`${section.id}|${section.title}`}
+                aria-label={section.title}
+                className="mb-6 a-rise"
+                style={{ animationDelay: `${Math.min(sectionIndex * 50, 300)}ms` }}
+              >
+                <div className="ios-channel-heading">
+                  <span className="flex-1 min-w-0">
+                    <span role="heading" aria-level={2} className="ios-channel-heading-title">
+                      {section.title}
+                    </span>
+                  </span>
+                  <Button
+                    onClick={() => setCategoryId(section.id || categories[0]?.id || "")}
+                    aria-label={`${tr("common.all")} · ${section.title}`}
+                    className="ios-channel-heading-more pressable"
+                  >
+                    <span className="truncate">{tr("common.all")}</span>
+                    <IChevR size={14} className="shrink-0" />
+                  </Button>
+                </div>
+                <HorizontalShelf
+                  label={tr("category.contentPreview", section.title)}
+                  active={active}
+                  itemCount={section.items.length}
+                >
+                  {section.items.map((item) => (
+                    <div key={item.id} className="ios-row-card">
+                      <MangaCard
+                        item={item}
+                        pluginId={activeId}
+                        onOpen={() => openItem(activeId, item)}
+                      />
+                    </div>
+                  ))}
+                </HorizontalShelf>
+              </section>
+            ))}
           </>
         )}
       </div>
 
+      <MangaSourceSwitcher
+        open={switchOpen}
+        onClose={() => setSwitchOpen(false)}
+        sources={shown}
+        activeId={activeId}
+        recentIds={prefs.recentPluginIds}
+        onSelect={(source) => {
+          selectSource(source);
+          setSwitchOpen(false);
+        }}
+        onManage={() => {
+          setSwitchOpen(false);
+          setManageOpen(true);
+        }}
+      />
       <MangaManageSheet
         open={manageOpen}
         onClose={() => setManageOpen(false)}
@@ -348,15 +508,15 @@ const MangaCard = memo(function MangaCard({
   onOpen: () => void;
 }) {
   return (
-    <Button className="manga-card" onClick={onOpen} aria-label={item.title}>
-      <span className="manga-card-cover">
-        <Img src={item.cover} sourceId={pluginId} alt="" className="manga-card-img" />
-      </span>
-      <span className="manga-card-title">{item.title}</span>
-      {(item.remarks || item.author) && (
-        <span className="manga-card-sub">{item.remarks || item.author}</span>
-      )}
-    </Button>
+    <MediaCard
+      title={item.title}
+      cover={item.cover}
+      coverSourceId={pluginId}
+      coverRole="post"
+      episode={item.remarks || undefined}
+      subtitle={item.author || undefined}
+      onOpen={onOpen}
+    />
   );
 });
 
@@ -371,7 +531,6 @@ function MangaShelf({
   const { push } = useNavigationActions();
   const [favorites] = useState<MangaFavorite[]>(() => readMangaFavorites());
   const [history] = useState<MangaProgress[]>(() => readMangaHistory());
-  void wide;
 
   if (favorites.length === 0 && history.length === 0) {
     return (
@@ -386,17 +545,24 @@ function MangaShelf({
   return (
     <div className="manga-shelf">
       {history.length > 0 && (
-        <section>
-          <h2 className="manga-section-title">
-            <IHistory size={17} /> {tr("manga.history")}
-          </h2>
-          <div className="manga-grid">
+        <section className="mb-6">
+          <div className="ios-channel-heading">
+            <span className="flex-1 min-w-0">
+              <span role="heading" aria-level={2} className="ios-channel-heading-title">
+                {tr("manga.history")}
+              </span>
+            </span>
+          </div>
+          <div className={`ios-media-grid ${wide ? "is-wide" : ""}`}>
             {history.map((entry) => (
-              <Button
+              <MediaCard
                 key={`${entry.pluginId}|${entry.mangaId}`}
-                className="manga-card"
-                aria-label={`${entry.title} ${entry.chapterTitle}`}
-                onClick={() => push({
+                title={entry.title}
+                cover={entry.cover}
+                coverSourceId={entry.pluginId}
+                coverRole="post"
+                subtitle={tr("manga.readTo", entry.chapterTitle)}
+                onOpen={() => push({
                   kind: "mangaReader",
                   pluginId: entry.pluginId,
                   mangaId: entry.mangaId,
@@ -406,25 +572,21 @@ function MangaShelf({
                   chapterTitle: entry.chapterTitle,
                   chapters: [{ id: entry.chapterId, title: entry.chapterTitle }],
                 })}
-              >
-                <span className="manga-card-cover">
-                  <Img src={entry.cover} sourceId={entry.pluginId} alt="" className="manga-card-img" />
-                </span>
-                <span className="manga-card-title">{entry.title}</span>
-                <span className="manga-card-sub">
-                  {tr("manga.readTo", entry.chapterTitle)}
-                </span>
-              </Button>
+              />
             ))}
           </div>
         </section>
       )}
       {favorites.length > 0 && (
-        <section>
-          <h2 className="manga-section-title">
-            <IHeartF size={17} /> {tr("common.favorite")}
-          </h2>
-          <div className="manga-grid">
+        <section className="mb-6">
+          <div className="ios-channel-heading">
+            <span className="flex-1 min-w-0">
+              <span role="heading" aria-level={2} className="ios-channel-heading-title">
+                {tr("common.favorite")}
+              </span>
+            </span>
+          </div>
+          <div className={`ios-media-grid ${wide ? "is-wide" : ""}`}>
             {favorites.map((fav) => (
               <MangaCard
                 key={`${fav.pluginId}|${fav.mangaId}`}
@@ -442,10 +604,210 @@ function MangaShelf({
   );
 }
 
-/* ================= 源管理 ================= */
+/* ================= 切换漫画源（对照切换视频源 sheet） ================= */
+
+function MangaSourceSwitcher({
+  open, onClose, sources, activeId, recentIds, onSelect, onManage,
+}: {
+  open: boolean;
+  onClose: () => void;
+  sources: MangaSourceInfo[];
+  activeId: string;
+  recentIds: string[];
+  onSelect: (source: MangaSourceInfo) => void;
+  onManage: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [groupFilter, setGroupFilter] = useState("all");
+  useEffect(() => {
+    if (!open) {
+      setQuery("");
+      setGroupFilter("all");
+    }
+  }, [open]);
+
+  const groups = useMemo(() => {
+    const seen: string[] = [];
+    for (const source of sources) {
+      for (const tag of source.tags) {
+        if (!seen.includes(tag)) seen.push(tag);
+      }
+      if (source.adult && !seen.includes(tr("manga.adult"))) seen.push(tr("manga.adult"));
+    }
+    return seen;
+  }, [sources]);
+  const showDiscovery = sources.length > 6 || groups.length > 0;
+  const filtered = sources.filter((source) => {
+    if (groupFilter !== "all") {
+      const inGroup = source.tags.includes(groupFilter)
+        || (groupFilter === tr("manga.adult") && source.adult);
+      if (!inGroup) return false;
+    }
+    const q = query.trim().toLowerCase();
+    return !q || source.name.toLowerCase().includes(q);
+  });
+  const recent = recentIds
+    .map((id) => sources.find((source) => source.id === id))
+    .filter((source): source is MangaSourceInfo => source !== undefined && source.id !== activeId)
+    .slice(0, 4);
+
+  const content = (
+    <div data-sheet-body="" className={`flex flex-col min-h-0 ${isMobile ? "max-h-full" : "max-h-[82dvh]"}`}>
+      <DialogHeader title={tr("manga.switchSource")} onClose={onClose} />
+      {sources.length === 0 ? (
+        <div className="px-4 pt-3 pb-1">
+          <Surface className="rounded-(--r-md) bg-s2 p-4 text-center space-y-2">
+            <div className="text-[13px] text-mut">{tr("manga.noSources")}</div>
+          </Surface>
+        </div>
+      ) : (
+        <>
+          {(recent.length > 0 || showDiscovery) && (
+            <div className="shrink-0 px-4 pt-3 pb-1.5 space-y-2.5">
+              {recent.length > 0 && !query.trim() && (
+                <div role="group" aria-label={tr("source.recentSources")} className="space-y-1.5">
+                  <div className="text-[11px] font-medium text-mut">{tr("source.recentSources")}</div>
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    {recent.map((source) => (
+                      <Button
+                        key={source.id}
+                        type="button"
+                        onClick={() => onSelect(source)}
+                        className={
+                          isMobile
+                            ? "ios-filter-pill is-toolbar-action min-h-10 shrink-0 whitespace-nowrap max-w-[160px] truncate"
+                            : "ios-filter-pill !min-h-8 !px-3 !py-1 !text-[12px] shrink-0 whitespace-nowrap max-w-[160px] truncate"
+                        }
+                      >
+                        {source.name}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {showDiscovery && (
+                <>
+                  <LocalSearchInput
+                    value={query}
+                    onChange={setQuery}
+                    placeholder={tr("manga.searchSourcesPending")}
+                    ariaLabel={tr("manga.searchSources")}
+                    clearLabel={tr("common.clearSearch")}
+                  />
+                  {groups.length > 0 && (
+                    <div
+                      role="group"
+                      aria-label={tr("settings.filterByGroup")}
+                      className={isMobile ? "flex items-center gap-2 overflow-x-auto pb-0.5" : "flex flex-wrap items-center gap-1.5 max-h-28 overflow-y-auto"}
+                    >
+                      {["all", ...groups].map((group) => (
+                        <Button
+                          key={group}
+                          type="button"
+                          aria-pressed={groupFilter === group}
+                          onClick={() => setGroupFilter(group)}
+                          className={
+                            isMobile
+                              ? "ios-filter-pill is-toolbar-action min-h-11 shrink-0 whitespace-nowrap"
+                              : "ios-filter-pill !min-h-8 !px-3 !py-1 !text-[12px] shrink-0 whitespace-nowrap"
+                          }
+                        >
+                          {group === "all" ? tr("common.all") : group}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+          {filtered.length === 0 ? (
+            <div className="px-4 pt-3 pb-2">
+              <Surface className="rounded-(--r-md) bg-s2 p-4 text-center text-[13px] text-mut">
+                {tr("manga.noMatchingSources")}
+              </Surface>
+            </div>
+          ) : (
+            <div
+              role="radiogroup"
+              aria-label={tr("manga.switchSource")}
+              className="flex-1 min-h-0 scroll-y overflow-y-auto px-4 pt-1.5 pb-2 space-y-1.5"
+            >
+              {filtered.map((source) => {
+                const isActive = source.id === activeId;
+                const labels = [...source.tags, ...(source.adult ? [tr("manga.adult")] : [])];
+                return (
+                  <Button
+                    key={source.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isActive}
+                    onClick={() => (isActive ? onClose() : onSelect(source))}
+                    className={`source-switch-row w-full min-h-12 px-3 py-2.5 rounded-(--r-md) text-left flex items-center justify-between gap-2.5 transition-colors pressable ${
+                      isActive ? "is-active bg-pc text-on-pc inset-ring inset-ring-accent" : "bg-s2 text-on"
+                    }`}
+                  >
+                    <SourceIconBadge
+                      source={{ id: source.id, origins: source.origins }}
+                      displayName={source.name}
+                      active={isActive}
+                      size="md"
+                    />
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-[14px] font-semibold truncate">{source.name}</span>
+                        <span className={`shrink-0 text-[11px] font-mono ${isActive ? "text-on-pc" : "text-dim"}`}>
+                          v{source.version}
+                        </span>
+                      </div>
+                      {labels.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 text-[12px] text-mut">
+                          {labels.map((label) => (
+                            <span key={label} className="px-1.5 py-px rounded-md bg-s3 text-[11px]">
+                              {label}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    {isActive && (
+                      <span className="shrink-0 inline-flex items-center gap-1 text-[12px] font-medium">
+                        <ICheck size={15} aria-hidden="true" />
+                        <span>{tr("common.active")}</span>
+                      </span>
+                    )}
+                  </Button>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+      <div className="shrink-0 px-4 pt-2 pb-4">
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={onManage}
+          className="w-full min-h-11 text-[13px] font-medium inline-flex items-center justify-center gap-1.5"
+        >
+          <ILink size={15} aria-hidden="true" />
+          <span>{tr("manga.manageSources")}</span>
+        </Button>
+      </div>
+    </div>
+  );
+
+  return isMobile ? (
+    <Sheet open={open} onClose={onClose} label={tr("manga.switchSource")} avoidNativeKeyboard>{content}</Sheet>
+  ) : (
+    <Modal open={open} onClose={onClose} label={tr("manga.switchSource")} width={520}>{content}</Modal>
+  );
+}
+
+/* ================= 管理漫画源（对照管理视频源） ================= */
 
 function MangaManageSheet({
-  open, onClose, sources, prefs, onPrefs, onChanged,
+  open, onClose, sources, prefs, onPrefs, onChanged, embedded = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -453,6 +815,7 @@ function MangaManageSheet({
   prefs: MangaPrefs;
   onPrefs: (next: MangaPrefs) => void;
   onChanged: () => void;
+  embedded?: boolean;
 }) {
   const toast = useToast();
   const [input, setInput] = useState(() => {
@@ -465,6 +828,7 @@ function MangaManageSheet({
   const [importing, setImporting] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<MangaSourceInfo | null>(null);
   const [importErr, setImportErr] = useState("");
+  const [query, setQuery] = useState("");
 
   const doImport = useCallback(async () => {
     const text = input.trim();
@@ -479,13 +843,13 @@ function MangaManageSheet({
       markEnteredManga();
       toast(tr("manga.importedCount", result.imported.length), "ok");
       onChanged();
-      if (result.imported.length > 0) onClose();
+      if (result.imported.length > 0 && !embedded) onClose();
     } catch (e) {
       setImportErr(mangaErrorText(e));
     } finally {
       setImporting(false);
     }
-  }, [importing, input, onChanged, onClose, toast]);
+  }, [embedded, importing, input, onChanged, onClose, toast]);
 
   const doRemove = useCallback(async (source: MangaSourceInfo) => {
     try {
@@ -499,24 +863,20 @@ function MangaManageSheet({
     }
   }, [onChanged, toast]);
 
-  return (
-    <Sheet open={open} onClose={onClose} label={tr("manga.manageSources")}>
-      <DialogHeader
-        leading={(
-          <span className="ios-setting-icon" aria-hidden="true"><IBook size={16} /></span>
-        )}
-        title={tr("manga.manageSources")}
-        onClose={onClose}
-      />
-      <div className="manga-manage">
-        <div className="ios-surface rounded-(--r-md) bg-s2 p-3.5 space-y-2.5 manga-import-card">
+  const filtered = sources.filter((source) => {
+    const q = query.trim().toLowerCase();
+    return !q || source.name.toLowerCase().includes(q);
+  });
+
+  const body = (
+    <div className="manga-manage">
+      <Surface className="ios-surface rounded-(--r-md) bg-s2 p-3.5 space-y-2.5">
         <label className="manga-field-label" htmlFor="manga-import-input">
           {tr("manga.importSources")}
         </label>
         <p className="manga-field-hint">{tr("manga.importHint")}</p>
-        <textarea
+        <TextArea
           id="manga-import-input"
-          className="manga-import-input"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder={tr("manga.importPlaceholder")}
@@ -525,77 +885,131 @@ function MangaManageSheet({
           autoCorrect="off"
           spellCheck={false}
         />
-        {importErr && <p className="manga-error-text">{importErr}</p>}
+        {importErr && <p className="manga-error-text" role="alert">{importErr}</p>}
         <Button
-          className="manga-primary-btn"
+          variant="primary"
+          className="w-full min-h-11 text-[13px] font-medium"
           disabled={importing || !input.trim()}
           onClick={() => void doImport()}
         >
           {importing ? tr("manga.importing") : tr("common.import")}
         </Button>
-        </div>
+      </Surface>
 
-        <div className="manga-setting-row">
-          <span>{tr("manga.showAdult")}</span>
-          <Toggle
-            on={prefs.showAdult}
-            label={tr("manga.showAdult")}
-            onChange={(on) => onPrefs({ ...prefs, showAdult: on })}
-          />
+      <div className="ios-settings-row">
+        <span className="ios-setting-icon"><IBook size={16} /></span>
+        <div className="flex-1 min-w-0">
+          <div className="text-[14px] text-on">{tr("manga.showAdult")}</div>
         </div>
-
-        {sources.length > 0 && (
-          <div className="manga-source-list">
-            {sources.map((source) => (
-              <div key={source.id} className="manga-source-row manga-source-card">
-                <div className="manga-source-meta">
-                  <span className="manga-source-name">
-                    {source.name}
-                    {source.adult && (
-                      <span className="manga-adult-badge">{tr("manga.adult")}</span>
-                    )}
-                  </span>
-                  <span className="manga-source-sub">
-                    {source.version ? `v${source.version}` : ""}
-                    {source.description ? ` · ${source.description}` : ""}
-                  </span>
-                </div>
-                <Button
-                  className="manga-remove-btn"
-                  aria-label={`${tr("common.remove")} ${source.name}`}
-                  onClick={() => setConfirmRemove(source)}
-                >
-                  {tr("common.remove")}
-                </Button>
-              </div>
-            ))}
-          </div>
-        )}
+        <Toggle
+          on={prefs.showAdult}
+          label={tr("manga.showAdult")}
+          onChange={(on) => onPrefs({ ...prefs, showAdult: on })}
+        />
       </div>
-      <ConfirmDialog
-        open={open && confirmRemove !== null}
-        onClose={() => setConfirmRemove(null)}
-        title={tr("manga.removeSourceTitle")}
-        body={confirmRemove ? (
-          <p className="break-words">{tr("manga.removeSourceConfirm", confirmRemove.name)}</p>
-        ) : ""}
-        confirmLabel={tr("common.remove2")}
-        danger
-        onConfirm={async () => {
-          if (!confirmRemove) return;
-          if (await doRemove(confirmRemove)) setConfirmRemove(null);
-        }}
-      />
+
+      {sources.length > 6 && (
+        <LocalSearchInput
+          value={query}
+          onChange={setQuery}
+          placeholder={tr("manga.searchSourcesPending")}
+          ariaLabel={tr("manga.searchSources")}
+          clearLabel={tr("common.clearSearch")}
+        />
+      )}
+
+      {filtered.length > 0 && (
+        <div className="manga-source-list">
+          {filtered.map((source) => {
+            const isActive = source.id === prefs.activePluginId;
+            const labels = [...source.tags, ...(source.adult ? [tr("manga.adult")] : [])];
+            return (
+              <Surface
+                key={source.id}
+                className={`src-card ios-surface ${isActive ? "is-active" : ""}`}
+              >
+                <div className="src-card-head">
+                  <SourceIconBadge
+                    source={{ id: source.id, origins: source.origins }}
+                    displayName={source.name}
+                    active={isActive}
+                    size="sm"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="src-card-title-row">
+                      <span className="src-card-name">{source.name}</span>
+                      <span className="src-badge src-badge-ver">v{source.version}</span>
+                      {isActive && (
+                        <span className="src-badge src-badge-active">
+                          <ICheck size={11} strokeWidth={2.4} /> {tr("common.active")}
+                        </span>
+                      )}
+                      {labels.map((label) => (
+                        <span key={label} className="src-badge">{label}</span>
+                      ))}
+                    </div>
+                    {source.description && (
+                      <div className="src-card-id truncate">{source.description}</div>
+                    )}
+                  </div>
+                  <Button
+                    variant="secondary"
+                    className="shrink-0 min-h-9 px-3 text-[12px] font-medium text-danger"
+                    aria-label={`${tr("common.remove")} ${source.name}`}
+                    onClick={() => setConfirmRemove(source)}
+                  >
+                    {tr("common.remove")}
+                  </Button>
+                </div>
+              </Surface>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  const confirm = (
+    <ConfirmDialog
+      open={(embedded || open) && confirmRemove !== null}
+      onClose={() => setConfirmRemove(null)}
+      title={tr("manga.removeSourceTitle")}
+      body={confirmRemove ? (
+        <p className="break-words">{tr("manga.removeSourceConfirm", confirmRemove.name)}</p>
+      ) : ""}
+      confirmLabel={tr("common.remove2")}
+      danger
+      onConfirm={async () => {
+        if (!confirmRemove) return;
+        if (await doRemove(confirmRemove)) setConfirmRemove(null);
+      }}
+    />
+  );
+
+  if (embedded) {
+    return (
+      <>
+        {body}
+        {confirm}
+      </>
+    );
+  }
+  return (
+    <Sheet open={open} onClose={onClose} label={tr("manga.manageSources")} avoidNativeKeyboard>
+      <DialogHeader title={tr("manga.manageSources")} onClose={onClose} />
+      <div className="scroll-y overflow-y-auto px-4 pb-4">{body}</div>
+      {confirm}
     </Sheet>
   );
 }
 
-/* 设置页入口复用同一源管理页：自带源列表与偏好状态，逻辑与漫画页内入口完全一致。 */
+/* 设置页「漫画源」同级入口复用同一管理组件：宽屏内嵌、移动端 sheet。 */
 export function MangaSourceManageSheet({
-  open, onClose,
+  open, onClose, embedded = false,
 }: {
   open: boolean;
   onClose: () => void;
+  embedded?: boolean;
 }) {
   const [prefs, setPrefs] = usePrefs();
   const [sources, setSources] = useState<MangaSourceInfo[]>([]);
@@ -603,12 +1017,13 @@ export function MangaSourceManageSheet({
     listMangaSources().then(setSources).catch(() => setSources([]));
   }, []);
   useEffect(() => {
-    if (open) refresh();
-  }, [open, refresh]);
+    if (open || embedded) refresh();
+  }, [embedded, open, refresh]);
   return (
     <MangaManageSheet
       open={open}
       onClose={onClose}
+      embedded={embedded}
       sources={sources}
       prefs={prefs}
       onPrefs={setPrefs}

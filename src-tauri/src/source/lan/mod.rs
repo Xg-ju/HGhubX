@@ -2986,6 +2986,9 @@ mod tests {
                 api_version: "1".into(),
                 description: "LAN E2E test source".into(),
                 author: "test".into(),
+                kind: None,
+                adult: false,
+                tags: Vec::new(),
                 runtime: SourceRuntime {
                     kind: "quickjs".into(),
                     entry: "inline".into(),
@@ -3014,6 +3017,7 @@ mod tests {
                         danmaku: false,
                     },
                     posts: false,
+                    manga: false,
                     account: false,
                     lines: false,
                 },

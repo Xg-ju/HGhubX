@@ -1,14 +1,17 @@
-//! iDuanJu 漫画插件兼容层。
+//! 漫画源：与视频源同一包格式（`SourcePackage` v1，`manifest.kind = "manga"`）。
 //!
-//! 用户导入的漫画插件（`.idjplugin`：manifest + main.js）在这里被合成为
-//! HGhubX `SourcePackage`，复用既有 QuickJS 沙箱、白名单 fetch 与 htmlQuery，
-//! 不新写运行时。垫片 prelude 把插件的 `host.http.request` / `host.html.parse`
-//! / `host.error` / `host.log` 映射到宿主 `host.fetch` / `host.htmlQuery`。
-//! 插件包本体存 `<app_data_dir>/manga_sources/<id>.json`，与视频源分开，
-//! 不进视频源列表；图片走既有 `/img` 路由，`sid` 传插件 id 时由
-//! `media_policy` 提供 Referer 策略。
+//! 漫画源与视频源共用 manifest 结构、QuickJS 沙箱、host API、图片路由与
+//! 导入输入形状（远程 URL、包 JSON、`hghubx-src://` 分享码、多源包、
+//! 订阅清单），区别只在方法集（home/category/search/detail/pages）与
+//! 管理列表分开：漫画包存 `<app_data_dir>/manga_sources/<id>.json`，
+//! 不进视频源注册表，视频源安装路径也会拒绝漫画包（见 `store.rs`）。
+//! 旧 iDuanJu 插件格式已移除：升级后旧格式文件在列举时清理，不留僵尸条目；
+//! 书架/进度在前端按源 id 保存，新源沿用旧 id 即可续上。
 
-use super::manifest::{validate_package, ImageHeadersPolicy, SourcePackage, MAX_IMPORT_PAYLOAD_BYTES};
+use super::manifest::{
+    decode_package_input, is_safe_id, validate_package, SourcePackage,
+    MAX_IMPORT_PAYLOAD_BYTES,
+};
 use super::runtime::{host_http_request, invoke_source_with_ctx};
 use super::store::SourceMediaPolicy;
 use super::store_arc;
@@ -21,12 +24,12 @@ use std::sync::{Arc, Mutex, RwLock};
 
 static MANGA_DIR: RwLock<Option<PathBuf>> = RwLock::new(None);
 
-/// 同一插件串行调用：插件有模块级预算计时与镜像状态，并发会互相踩。
+/// 同一源串行调用：源脚本有模块级镜像/预算状态，并发会互相踩。
 static CALL_LOCKS: Lazy<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
 
-const MAX_SUBSCRIPTION_PLUGINS: usize = 64;
-const MANGA_METHODS: [&str; 6] = ["home", "category", "search", "detail", "pages", "filterPanel"];
+const MAX_SUBSCRIPTION_SOURCES: usize = 64;
+const MANGA_METHODS: [&str; 5] = ["home", "category", "search", "detail", "pages"];
 
 pub(crate) fn bind(app_data_dir: &Path) {
     let dir = app_data_dir.join("manga_sources");
@@ -46,6 +49,8 @@ pub struct MangaSourceInfo {
     pub version: String,
     pub adult: bool,
     pub description: String,
+    pub tags: Vec<String>,
+    pub origins: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -54,133 +59,64 @@ pub struct MangaImportResult {
     pub skipped: usize,
 }
 
-struct MangaPlugin {
-    info: MangaSourceInfo,
-    http_domains: Vec<String>,
-    media_domains: Vec<String>,
-    code: String,
-    raw: Value,
-}
-
-fn as_str(value: Option<&Value>) -> String {
-    value
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .trim()
-        .to_string()
-}
-
-fn domain_list(manifest: &Value, key: &str) -> Vec<String> {
-    manifest
-        .get("permissions")
-        .and_then(|p| p.get(key))
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// 插件 id 只允许安全字符，既作文件名也作图片 sid。
-fn is_safe_plugin_id(id: &str) -> bool {
-    id.len() >= 3
-        && id.len() <= 96
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'_'))
-        && !id.starts_with('.')
-        && !id.ends_with('.')
-        && !id.contains("..")
-}
-
-fn parse_plugin_package(raw: Value) -> Result<MangaPlugin, String> {
-    let manifest = raw
-        .get("manifest")
-        .cloned()
-        .ok_or_else(|| crate::i18n_err::key("error.mangaImportInvalid"))?;
-    if as_str(manifest.get("type")) != "comic" {
-        return Err(crate::i18n_err::key("error.mangaImportInvalid"));
+fn info_of(package: &SourcePackage) -> MangaSourceInfo {
+    MangaSourceInfo {
+        id: package.manifest.id.clone(),
+        name: package.manifest.name.trim().to_string(),
+        version: package.manifest.version.clone(),
+        adult: package.manifest.adult,
+        description: package.manifest.description.clone(),
+        tags: package.manifest.tags.clone(),
+        origins: package.manifest.network.origins.clone(),
     }
-    let id = as_str(manifest.get("id"));
-    let name = as_str(manifest.get("name"));
-    if !is_safe_plugin_id(&id) || name.is_empty() || name.chars().count() > 80 {
-        return Err(crate::i18n_err::key("error.mangaImportInvalid"));
-    }
-    let entry = {
-        let entry = as_str(manifest.get("entry"));
-        if entry.is_empty() {
-            "main.js".to_string()
-        } else {
-            entry
-        }
-    };
-    let code = raw
-        .get("files")
-        .and_then(|files| files.get(&entry))
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    if code.trim().is_empty() || code.len() > 2 * 1024 * 1024 {
-        return Err(crate::i18n_err::key("error.mangaImportInvalid"));
-    }
-    Ok(MangaPlugin {
-        info: MangaSourceInfo {
-            id,
-            name,
-            version: as_str(manifest.get("version")),
-            adult: manifest
-                .get("adult")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
-            description: as_str(manifest.get("description")),
-        },
-        http_domains: domain_list(&manifest, "http"),
-        media_domains: domain_list(&manifest, "media"),
-        code,
-        raw,
-    })
 }
 
-fn plugin_path(dir: &Path, id: &str) -> PathBuf {
+fn package_path(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.json"))
 }
 
-fn store_plugin(plugin: &MangaPlugin) -> Result<(), String> {
+/// 校验并确认是漫画包：与视频源同一 `validate_package`，再查 kind。
+fn ensure_manga_package(package: &SourcePackage) -> Result<(), String> {
+    validate_package(package)?;
+    if !package.manifest.is_manga() || !package.manifest.capabilities.manga {
+        return Err(crate::i18n_err::key("error.mangaImportInvalid"));
+    }
+    Ok(())
+}
+
+fn store_package(package: &SourcePackage) -> Result<(), String> {
     let dir = manga_dir().ok_or_else(|| crate::i18n_err::key("error.mangaSourceNotFound"))?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = plugin_path(&dir, &plugin.info.id);
-    let tmp = dir.join(format!(".{}.json.tmp", plugin.info.id));
-    let text = serde_json::to_string(&plugin.raw).map_err(|e| e.to_string())?;
+    let path = package_path(&dir, &package.manifest.id);
+    let tmp = dir.join(format!(".{}.json.tmp", package.manifest.id));
+    let text = serde_json::to_string(package).map_err(|e| e.to_string())?;
     std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
     Ok(())
 }
 
-fn load_plugin(id: &str) -> Result<MangaPlugin, String> {
-    if !is_safe_plugin_id(id) {
+fn load_package(id: &str) -> Result<Arc<SourcePackage>, String> {
+    if !is_safe_id(id) {
         return Err(crate::i18n_err::key("error.mangaSourceNotFound"));
     }
     let dir = manga_dir().ok_or_else(|| crate::i18n_err::key("error.mangaSourceNotFound"))?;
-    let text = std::fs::read_to_string(plugin_path(&dir, id))
+    let text = std::fs::read_to_string(package_path(&dir, id))
         .map_err(|_| crate::i18n_err::key("error.mangaSourceNotFound"))?;
-    let raw: Value =
+    let package: SourcePackage =
         serde_json::from_str(&text).map_err(|_| crate::i18n_err::key("error.mangaImportInvalid"))?;
-    parse_plugin_package(raw)
+    ensure_manga_package(&package)?;
+    Ok(Arc::new(package))
 }
 
-fn list_plugins() -> Vec<MangaPlugin> {
+/// 列举已装漫画源；旧 iDuanJu 插件格式文件顺手清理（格式已移除）。
+fn list_packages() -> Vec<Arc<SourcePackage>> {
     let Some(dir) = manga_dir() else {
         return Vec::new();
     };
     let Ok(entries) = std::fs::read_dir(&dir) else {
         return Vec::new();
     };
-    let mut plugins = Vec::new();
+    let mut packages = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
         if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
@@ -189,276 +125,24 @@ fn list_plugins() -> Vec<MangaPlugin> {
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
         };
-        let Ok(raw) = serde_json::from_str::<Value>(&text) else {
-            continue;
-        };
-        if let Ok(plugin) = parse_plugin_package(raw) {
-            plugins.push(plugin);
-        }
-    }
-    plugins.sort_by(|a, b| a.info.name.cmp(&b.info.name));
-    plugins
-}
-
-/// 插件 permissions 里的域名（`example.com` / `*.example.com`）转宿主 origin。
-fn domain_to_origin(domain: &str) -> Option<String> {
-    let trimmed = domain
-        .trim()
-        .trim_start_matches("https://")
-        .trim_start_matches("http://")
-        .trim_end_matches('/');
-    let (wildcard, host) = match trimmed.strip_prefix("*.") {
-        Some(rest) => (true, rest),
-        None => (false, trimmed),
-    };
-    let valid = host.contains('.')
-        && host.len() <= 253
-        && host
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-'))
-        && !host.starts_with('.')
-        && !host.ends_with('.')
-        && !host.contains("..");
-    if !valid {
-        return None;
-    }
-    Some(if wildcard {
-        format!("https://*.{host}")
-    } else {
-        format!("https://{host}")
-    })
-}
-
-fn origins_from(domains: &[String]) -> Vec<String> {
-    let mut origins: Vec<String> = Vec::new();
-    for domain in domains {
-        if let Some(origin) = domain_to_origin(domain) {
-            if !origins.contains(&origin) {
-                origins.push(origin);
+        match serde_json::from_str::<SourcePackage>(&text) {
+            Ok(package) if ensure_manga_package(&package).is_ok() => {
+                packages.push(Arc::new(package));
+            }
+            _ => {
+                /* 旧格式或损坏文件：删掉，避免僵尸条目与反复解析失败。 */
+                let _ = std::fs::remove_file(&path);
             }
         }
     }
-    origins.truncate(64);
-    origins
+    packages.sort_by(|a, b| a.manifest.name.cmp(&b.manifest.name));
+    packages
 }
 
-fn semver_or_default(version: &str) -> String {
-    let parts: Vec<&str> = version.split('.').collect();
-    let valid = parts.len() == 3
-        && parts
-            .iter()
-            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()));
-    if valid {
-        version.to_string()
-    } else {
-        "1.0.0".to_string()
-    }
-}
-
-/// 垫片 prelude：把 iDuanJu 插件的 host 形状映射到宿主 host。
-/// 插件代码随后以 `host` 形参遮蔽全局宿主对象执行。
-const IDJ_PRELUDE_JS: &str = r##"
-const __hgHost = host;
-function __idjWrapNode(item) {
-  return {
-    text: function () { return item && item.text ? String(item.text) : ""; },
-    attr: function (name) {
-      const attrs = (item && item.attrs) || {};
-      const value = attrs[name];
-      return value === undefined || value === null ? null : String(value);
-    },
-    html: function () { return item && item.html ? String(item.html) : ""; },
-    select: function (selector) {
-      const inner = item && item.html ? String(item.html) : "";
-      if (!inner) return [];
-      return __hgHost.htmlQuery(inner, String(selector)).map(__idjWrapNode);
-    },
-    selectFirst: function (selector) {
-      const inner = item && item.html ? String(item.html) : "";
-      if (!inner) return null;
-      const found = __hgHost.htmlQuery(inner, String(selector));
-      return found.length ? __idjWrapNode(found[0]) : null;
-    },
-  };
-}
-const __idjHost = {
-  http: {
-    request: async function (req) {
-      const request = req || {};
-      const res = __hgHost.fetch({
-        url: String(request.url || ""),
-        method: String(request.method || "GET"),
-        headers: request.headers || {},
-        timeoutMs: Number(request.timeout) > 0 ? Number(request.timeout) : 20000,
-      });
-      const text = res && res.text != null ? String(res.text) : "";
-      return {
-        status: Number((res && res.status) || 0),
-        ok: Boolean(res && res.ok),
-        url: res && res.url ? String(res.url) : String(request.url || ""),
-        headers: (res && res.headers) || {},
-        text: text,
-        body: text,
-      };
-    },
-  },
-  html: {
-    parse: function (html) {
-      const source = String(html == null ? "" : html);
-      return {
-        text: function () { return ""; },
-        attr: function () { return null; },
-        html: function () { return source; },
-        select: function (selector) {
-          return __hgHost.htmlQuery(source, String(selector)).map(__idjWrapNode);
-        },
-        selectFirst: function (selector) {
-          const found = __hgHost.htmlQuery(source, String(selector));
-          return found.length ? __idjWrapNode(found[0]) : null;
-        },
-      };
-    },
-  },
-  error: function (code, message) {
-    const err = new Error(String(message || code || "plugin error"));
-    err.code = String(code || "");
-    return err;
-  },
-  log: function () {},
-};
-try {
-  if (typeof globalThis.setTimeout !== "function") {
-    globalThis.setTimeout = function () { return 0; };
-    globalThis.clearTimeout = function () {};
-  }
-} catch (e) {}
-try {
-  if (typeof globalThis.console !== "object" || !globalThis.console) {
-    globalThis.console = { log: function () {}, warn: function () {}, error: function () {} };
-  }
-} catch (e) {}
-"##;
-
-fn synthesize_package(plugin: &MangaPlugin) -> Result<Arc<SourcePackage>, String> {
-    let origins = origins_from(&plugin.http_domains);
-    let mut media_origins = origins_from(&plugin.media_domains);
-    for origin in &origins {
-        if !media_origins.contains(origin) {
-            media_origins.push(origin.clone());
-        }
-    }
-    media_origins.truncate(64);
-    /* 图片防盗链：Referer 用首个业务域；允许附带 Referer 的图片域包含
-       声明域及其子域（插件实测图片常在未声明的子域上）。 */
-    let first_origin = origins
-        .iter()
-        .find(|origin| !origin.contains('*'))
-        .cloned()
-        .unwrap_or_default();
-    let mut image_hosts = media_origins.clone();
-    for origin in &origins {
-        if let Some(host) = origin.strip_prefix("https://") {
-            if !host.starts_with('*') {
-                let wildcard = format!("https://*.{host}");
-                if !image_hosts.contains(&wildcard) {
-                    image_hosts.push(wildcard);
-                }
-            }
-        }
-    }
-    image_hosts.truncate(64);
-    let media = if first_origin.is_empty() {
-        Value::Null
-    } else {
-        json!({
-            "imageHosts": image_hosts,
-            "imageHeaders": { "Referer": format!("{first_origin}/") },
-            "coverAspect": "portrait",
-        })
-    };
-
-    let body = if plugin.code.contains("export default") {
-        let transformed = plugin.code.replacen("export default", "return", 1);
-        format!("module.exports = (function (host) {{\n{transformed}\n}})(__idjHost);")
-    } else {
-        format!("(function (host) {{\n{}\n}})(__idjHost);", plugin.code)
-    };
-    let code = format!("{IDJ_PRELUDE_JS}\n{body}");
-
-    let package_json = json!({
-        "schemaVersion": 1,
-        "manifest": {
-            "schemaVersion": 1,
-            "id": plugin.info.id,
-            "name": plugin.info.name,
-            "version": semver_or_default(&plugin.info.version),
-            "apiVersion": "1",
-            "description": plugin.info.description,
-            "author": "",
-            "runtime": { "kind": "quickjs", "entry": "inline" },
-            "network": {
-                "origins": origins,
-                "mediaOrigins": media_origins,
-                "publishOrigins": [],
-            },
-            "capabilities": {
-                "home": true,
-                "search": true,
-                "catalog": { "categories": true, "tags": false, "rankings": false, "authors": false },
-                "detail": { "episodes": true, "related": false, "comments": false },
-                "playback": { "hls": false, "mp4": false, "flv": false, "subtitles": false, "qualities": false, "danmaku": false },
-                "posts": true,
-                "account": false,
-                "lines": false,
-            },
-            "media": media,
-        },
-        "code": code,
-        "updateUrls": [],
-    });
-    let package: SourcePackage = serde_json::from_value(package_json)
-        .map_err(|_| crate::i18n_err::key("error.mangaImportInvalid"))?;
-    validate_package(&package)?;
-    Ok(Arc::new(package))
-}
-
-/// `/img?sid=<漫画插件 id>` 的图片策略：默认 Referer 用首个业务域，
-/// 附带范围与合成包的 imageHosts 一致。
-pub(crate) fn media_policy(plugin_id: &str) -> Option<Arc<SourceMediaPolicy>> {
-    let plugin = load_plugin(plugin_id).ok()?;
-    let origins = origins_from(&plugin.http_domains);
-    let first_origin = origins
-        .iter()
-        .find(|origin| !origin.contains('*'))
-        .cloned()
-        .unwrap_or_default();
-    if first_origin.is_empty() {
-        return None;
-    }
-    let mut allowed_origins = origins_from(&plugin.media_domains);
-    for origin in &origins {
-        if !allowed_origins.contains(origin) {
-            allowed_origins.push(origin.clone());
-        }
-        if let Some(host) = origin.strip_prefix("https://") {
-            if !host.starts_with('*') {
-                let wildcard = format!("https://*.{host}");
-                if !allowed_origins.contains(&wildcard) {
-                    allowed_origins.push(wildcard);
-                }
-            }
-        }
-    }
-    allowed_origins.truncate(64);
-    Some(Arc::new(SourceMediaPolicy {
-        image_decrypt: None,
-        image_headers: Some(ImageHeadersPolicy {
-            referer: Some(format!("{first_origin}/")),
-            user_agent: None,
-            allowed_origins,
-        }),
-        default_origin: first_origin,
-    }))
+/// `/img?sid=<漫画源 id>` 的图片策略：与视频源同一构造（manifest.media）。
+pub(crate) fn media_policy(source_id: &str) -> Option<Arc<SourceMediaPolicy>> {
+    let package = load_package(source_id).ok()?;
+    Some(Arc::new(SourceMediaPolicy::from_package(&package)))
 }
 
 async fn fetch_text(url: &str) -> Result<String, String> {
@@ -483,22 +167,113 @@ async fn fetch_text(url: &str) -> Result<String, String> {
         .to_string())
 }
 
-async fn import_package_url(package_url: &str) -> Result<MangaSourceInfo, String> {
-    if !package_url.starts_with("https://") && !package_url.starts_with("http://") {
+fn as_str(value: Option<&Value>) -> String {
+    value
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
+/// 从一份已取到的文本里收集漫画包：单包 / 分享码 / 多源包 / 订阅清单。
+/// 订阅清单形状与视频源订阅对照：`{sources: [{url, kind?, ...}]}`，
+/// 也接受裸 URL 数组；非漫画条目计入 skipped。
+async fn collect_packages(
+    text: &str,
+    depth: usize,
+) -> Result<(Vec<SourcePackage>, usize), String> {
+    let trimmed = text.trim();
+    /* 单包 JSON 或 hghubx-src:// 分享码（与视频源同一解码路径）。 */
+    if let Ok(package) = decode_package_input(trimmed) {
+        ensure_manga_package(&package)?;
+        return Ok((vec![package], 0));
+    }
+    let parsed: Value = serde_json::from_str(trimmed)
+        .map_err(|_| crate::i18n_err::key("error.mangaImportInvalid"))?;
+
+    /* 多源包：{bundleVersion, sources: [SourcePackage, ...]}，只取漫画包。 */
+    if parsed.get("bundleVersion").is_some() {
+        let entries = parsed
+            .get("sources")
+            .and_then(Value::as_array)
+            .cloned()
+            .ok_or_else(|| crate::i18n_err::key("error.mangaImportInvalid"))?;
+        if entries.len() > MAX_SUBSCRIPTION_SOURCES {
+            return Err(crate::i18n_err::key("error.mangaImportInvalid"));
+        }
+        let mut packages = Vec::new();
+        let mut skipped = 0usize;
+        for entry in entries {
+            match serde_json::from_value::<SourcePackage>(entry) {
+                Ok(package) if ensure_manga_package(&package).is_ok() => packages.push(package),
+                _ => skipped += 1,
+            }
+        }
+        return Ok((packages, skipped));
+    }
+
+    /* 订阅清单：{sources: [{url, kind}]} 或裸数组，只跟一层链接。 */
+    let entries = match parsed.get("sources").and_then(Value::as_array) {
+        Some(list) => list.clone(),
+        None => match parsed.as_array() {
+            Some(list) => list.clone(),
+            None => return Err(crate::i18n_err::key("error.mangaImportInvalid")),
+        },
+    };
+    if entries.len() > MAX_SUBSCRIPTION_SOURCES || depth > 0 {
         return Err(crate::i18n_err::key("error.mangaImportInvalid"));
     }
-    let package_text = fetch_text(package_url).await?;
-    let package_raw: Value = serde_json::from_str(&package_text)
-        .map_err(|_| crate::i18n_err::key("error.mangaImportInvalid"))?;
-    let plugin = parse_plugin_package(package_raw)?;
-    synthesize_package(&plugin)?;
-    store_plugin(&plugin)?;
-    Ok(plugin.info)
+    let mut packages = Vec::new();
+    let mut skipped = 0usize;
+    let mut first_error: Option<String> = None;
+    for entry in &entries {
+        let (url, kind) = if let Some(raw) = entry.as_str() {
+            (raw.trim().to_string(), String::new())
+        } else {
+            (
+                as_str(entry.get("url").or_else(|| entry.get("manifest"))),
+                as_str(entry.get("kind").or_else(|| entry.get("type"))),
+            )
+        };
+        if !kind.is_empty() && !kind.eq_ignore_ascii_case("manga") {
+            skipped += 1;
+            continue;
+        }
+        if !url.starts_with("https://") && !url.starts_with("http://") {
+            skipped += 1;
+            continue;
+        }
+        match fetch_text(&url).await {
+            Ok(package_text) => match Box::pin(collect_packages(&package_text, depth + 1)).await {
+                Ok((mut found, inner_skipped)) => {
+                    packages.append(&mut found);
+                    skipped += inner_skipped;
+                }
+                Err(err) => {
+                    if first_error.is_none() {
+                        first_error = Some(err);
+                    }
+                }
+            },
+            Err(err) => {
+                if first_error.is_none() {
+                    first_error = Some(err);
+                }
+            }
+        }
+    }
+    if packages.is_empty() {
+        if let Some(err) = first_error {
+            return Err(err);
+        }
+        return Err(crate::i18n_err::key("error.mangaNoSourcesInSubscription"));
+    }
+    Ok((packages, skipped))
 }
 
 #[tauri::command]
 pub async fn manga_list_sources() -> Result<Vec<MangaSourceInfo>, String> {
-    Ok(list_plugins().into_iter().map(|plugin| plugin.info).collect())
+    Ok(list_packages().iter().map(|package| info_of(package)).collect())
 }
 
 #[tauri::command]
@@ -512,64 +287,22 @@ pub async fn manga_import_sources(input: String) -> Result<MangaImportResult, St
     } else {
         trimmed
     };
-    let parsed: Value = serde_json::from_str(&text)
-        .map_err(|_| crate::i18n_err::key("error.mangaImportInvalid"))?;
-
-    /* 单个插件包 */
-    if parsed.get("manifest").is_some() && parsed.get("files").is_some() {
-        let plugin = parse_plugin_package(parsed)?;
-        synthesize_package(&plugin)?;
-        store_plugin(&plugin)?;
-        return Ok(MangaImportResult {
-            imported: vec![plugin.info],
-            skipped: 0,
-        });
-    }
-
-    /* 插件订阅：只取 type=comic，逐个下载插件包。 */
-    let entries = parsed
-        .get("plugins")
-        .and_then(Value::as_array)
-        .cloned()
-        .ok_or_else(|| crate::i18n_err::key("error.mangaImportInvalid"))?;
-    if entries.len() > MAX_SUBSCRIPTION_PLUGINS {
-        return Err(crate::i18n_err::key("error.mangaImportInvalid"));
-    }
+    let (packages, skipped) = collect_packages(&text, 0).await?;
     let mut imported = Vec::new();
-    let mut skipped = 0usize;
-    let mut first_error: Option<String> = None;
-    for entry in &entries {
-        if as_str(entry.get("type")) != "comic" {
-            skipped += 1;
-            continue;
-        }
-        let package_url = as_str(entry.get("manifest"));
-        let result = import_package_url(&package_url).await;
-        match result {
-            Ok(info) => imported.push(info),
-            Err(err) => {
-                if first_error.is_none() {
-                    first_error = Some(err);
-                }
-            }
-        }
-    }
-    if imported.is_empty() {
-        if let Some(err) = first_error {
-            return Err(err);
-        }
-        return Err(crate::i18n_err::key("error.mangaNoComicPlugins"));
+    for package in &packages {
+        store_package(package)?;
+        imported.push(info_of(package));
     }
     Ok(MangaImportResult { imported, skipped })
 }
 
 #[tauri::command]
 pub async fn manga_remove_source(plugin_id: String) -> Result<(), String> {
-    if !is_safe_plugin_id(&plugin_id) {
+    if !is_safe_id(&plugin_id) {
         return Err(crate::i18n_err::key("error.mangaSourceNotFound"));
     }
     let dir = manga_dir().ok_or_else(|| crate::i18n_err::key("error.mangaSourceNotFound"))?;
-    match std::fs::remove_file(plugin_path(&dir, &plugin_id)) {
+    match std::fs::remove_file(package_path(&dir, &plugin_id)) {
         Ok(()) => Ok(()),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             Err(crate::i18n_err::key("error.mangaSourceNotFound"))
@@ -578,7 +311,7 @@ pub async fn manga_remove_source(plugin_id: String) -> Result<(), String> {
     }
 }
 
-fn clean_plugin_error(err: String) -> String {
+fn clean_source_error(err: String) -> String {
     let mut message = err.trim().to_string();
     for prefix in ["SRC_RUNTIME: ", "SRC_UNSUPPORTED: ", "SRC_PARSE: "] {
         if let Some(rest) = message.strip_prefix(prefix) {
@@ -606,8 +339,7 @@ pub async fn manga_plugin_call(
         serde_json::from_str(&args_json)
             .map_err(|_| crate::i18n_err::key("error.mangaImportInvalid"))?
     };
-    let plugin = load_plugin(&plugin_id)?;
-    let package = synthesize_package(&plugin)?;
+    let package = load_package(&plugin_id)?;
     let base_override = package
         .manifest
         .network
@@ -634,6 +366,6 @@ pub async fn manga_plugin_call(
         Some(20),
     )
     .await
-    .map_err(clean_plugin_error)?;
+    .map_err(clean_source_error)?;
     serde_json::to_string(&result).map_err(|e| e.to_string())
 }
