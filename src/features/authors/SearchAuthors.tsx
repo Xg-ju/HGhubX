@@ -82,7 +82,7 @@ export function SearchAuthors({ active }: { active: boolean }) {
     {error && <p role="status" className="mt-2 text-[12px] text-mut break-words">
       {authors?.length ? tr("authors.refreshFailedKeepingLoadedAuthors") : tr("authors.authorsHaventLoaded")}{error}
     </p>}
-    {visible.length > 0 ? <div className="mt-3 flex flex-wrap gap-2">
+    {visible.length > 0 ? <div className="mt-3 hg-tag-row gap-2">
       {visible.map(author => <AuthorChip key={author.id} author={author} followed={followSet.has(author.id)} showFollowers={false} holdToFollow={false}
         locale={locale} onOpen={openAuthor} />)}
     </div> : !error && <p role="status" className="mt-3 text-[13px] text-mut">

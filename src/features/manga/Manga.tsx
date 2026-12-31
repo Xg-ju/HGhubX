@@ -16,7 +16,7 @@ import { LocalSearchInput } from "../../shared/ui/LocalSearchInput";
 import { SourceIconBadge } from "../../shared/ui/SourceIconBadge";
 import {
   IAward, IBack, IBook, ICheck, IChevR, IChevronDown, IClipboard, IClock, IClose, IFileText, IFlame,
-  IHeart, IHeartF, IHistory, ILayers, ILink, IMore, IRefresh, ISearch, ISettings, ISpark, IStar,
+  IHistory, ILayers, ILink, IMore, IRefresh, ISearch, ISettings, ISpark, IStar, IStarF,
 } from "../../shared/ui/icons";
 import { SourceSelect } from "../../shared/ui/SourceSelect";
 import { tr } from "../../shared/i18n";
@@ -41,6 +41,25 @@ import "../settings/source-manager.css";
 /* 频道图标语义对位（照视频侧 resolveCatalogIcon 的映射习惯）：
    最新/更新=时钟、热门/人气=火焰、榜=奖杯、全部/综合=层叠，其余按序轮换。 */
 const CHANNEL_FALLBACK_ICONS = [ISpark, IAward, IStar, ILayers];
+
+/* 漫画源检测结果持久化（照视频源 readSourceChecks）：切换列表状态点
+   绿=通过、红=未通过、灰=未检测。 */
+const MANGA_CHECKS_KEY = "hghubx_manga_source_checks_v1";
+type MangaCheckRecord = { version: string; result: "passed" | "failed"; checkedAt: number };
+function readMangaChecks(): Record<string, MangaCheckRecord> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MANGA_CHECKS_KEY) ?? "{}") as Record<string, MangaCheckRecord>;
+    return raw && typeof raw === "object" ? raw : {};
+  } catch { return {}; }
+}
+function writeMangaCheck(source: MangaSourceInfo, result: "passed" | "failed") {
+  try {
+    const all = readMangaChecks();
+    all[source.id] = { version: source.version, result, checkedAt: Date.now() };
+    localStorage.setItem(MANGA_CHECKS_KEY, JSON.stringify(all));
+  } catch { /* 存储满时保留内存态 */ }
+}
+
 function channelIcon(title: string, index: number) {
   if (/榜|排行/.test(title)) return IAward;
   if (/热门|人气|热度/.test(title)) return IFlame;
@@ -684,6 +703,7 @@ export function MangaSourceSwitcher({
   }, [open]);
 
   const groups = userGroups;
+  const mangaChecks = readMangaChecks();
   const showDiscovery = sources.length > 6 || groups.length > 0;
   const filtered = sources.filter((source) => {
     if (groupFilter !== "all") {
@@ -805,6 +825,16 @@ export function MangaSourceSwitcher({
                     />
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center gap-1.5 min-w-0">
+                        {(() => {
+                          const check = mangaChecks[source.id];
+                          const result = check?.version === source.version ? check.result : null;
+                          const label = result === "passed" ? tr("settings.checkPassed") : result === "failed" ? tr("settings.checkDidNotPass") : tr("manga.notChecked");
+                          return (<>
+                            <span data-source-health={result ?? "unchecked"} title={label} aria-hidden="true"
+                              className={`shrink-0 inline-block w-2 h-2 rounded-full ${result === "passed" ? "bg-mint" : result === "failed" ? "bg-danger" : "bg-dim"}`} />
+                            <span className="sr-only">{label}</span>
+                          </>);
+                        })()}
                         <span className="text-[14px] font-semibold truncate">{source.name}</span>
                         <span className={`shrink-0 text-[11px] font-mono ${isActive ? "text-on-pc" : "text-dim"}`}>
                           v{source.version}
@@ -974,12 +1004,14 @@ function MangaManageSheet({
     try {
       const home = await mangaHome(source.id);
       const count = home.items.length + home.sections.reduce((n, sec) => n + sec.items.length, 0);
+      writeMangaCheck(source, "passed");
       setChecks((prev) => ({
         ...prev,
         [source.id]: { state: "passed", ms: Date.now() - started, count },
       }));
       return true;
     } catch (e) {
+      writeMangaCheck(source, "failed");
       setChecks((prev) => ({
         ...prev,
         [source.id]: { state: "failed", error: mangaErrorText(e) },
@@ -1716,7 +1748,7 @@ export function MangaDetailPage({
           aria-pressed={favorited}
           onClick={toggleFavorite}
         >
-          {favorited ? <IHeartF size={20} /> : <IHeart size={20} />}
+          {favorited ? <IStarF size={20} className="hg-gold" /> : <IStar size={20} />}
         </Button>
       </header>
 

@@ -2004,6 +2004,11 @@ html[data-cover-aspect="square"] .category-hero-skeleton { width:188px; }
   .category-hero-card[data-hero-pos="1"]:hover { opacity:.92; }
 }
 
+/* 标签行永远一行横滑不换行（全 App 统一，用户点名） */
+.hg-tag-row { display:flex; flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; -webkit-overflow-scrolling:touch; padding-bottom:2px; }
+.hg-tag-row::-webkit-scrollbar { display:none; }
+.hg-tag-row > * { flex:0 0 auto; }
+
 /* 分类入口永远一行横滑不换行（与漫画频道行一致，用户点名），
    保留圆润高光胶囊与强调色图标（无滚动区 backdrop-filter）。 */
 .ios-collection-links.ios-category-links {

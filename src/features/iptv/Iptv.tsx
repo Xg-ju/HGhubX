@@ -1,82 +1,257 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { tr } from "../../shared/i18n";
 import { Button } from "../../shared/ui/ios/controls";
-import { IBack, IPlayF, IRefresh, IClose, ITv } from "../../shared/ui/icons";
+import { IBack, IHistory, INext, IPlayF, IPrev, IRefresh, IClose, IStar, IStarF, ITv } from "../../shared/ui/icons";
 import { Empty } from "../../shared/ui/ui";
 import { useToast } from "../../shared/model/store";
 
-/* 电视直播：用户自导入 m3u，不内置任何源。频道点开用现有 HLS 播放路径
-   （iOS 原生 HLS，其余 hls.js，与 VideoSurface 同库）。 */
+/* 电视直播：用户自导入 m3u/txt 订阅，不内置任何源。拉取走原生请求
+   （iptv_fetch_playlist）避开 WebView 跨域，预览环境回退 fetch。
+   频道点开用现有 HLS 播放路径（iOS 原生 HLS，其余 hls.js）。 */
 
-type Channel = { name: string; group: string; logo?: string; url: string };
-type Playlist = { url: string; channels: Channel[] };
+type Channel = { name: string; group: string; logo?: string; tvgId?: string; lines: string[] };
+type Playlist = { url: string; channels: Channel[]; epgUrl?: string };
+type Programme = { channel: string; start: number; stop: number; title: string };
 
 const STORAGE_KEY = "hghubx_iptv_playlists_v1";
+const FAV_KEY = "hghubx_iptv_favorites_v1";
+const RECENT_KEY = "hghubx_iptv_recent_v1";
+const FAV_GROUP = "__fav__";
+const RECENT_GROUP = "__recent__";
+
+function channelKey(c: Channel): string {
+  return `${c.group}\n${c.name}`;
+}
+
+function normalizeChannel(raw: unknown): Channel | null {
+  if (!raw || typeof raw !== "object") return null;
+  const c = raw as Record<string, unknown>;
+  const lines = Array.isArray(c.lines)
+    ? c.lines.filter((x): x is string => typeof x === "string" && /^https?:\/\//i.test(x))
+    : typeof c.url === "string" && /^https?:\/\//i.test(c.url) ? [c.url] : [];
+  if (!lines.length || typeof c.name !== "string" || !c.name) return null;
+  return {
+    name: c.name,
+    group: typeof c.group === "string" ? c.group : "",
+    logo: typeof c.logo === "string" ? c.logo : undefined,
+    tvgId: typeof c.tvgId === "string" ? c.tvgId : undefined,
+    lines: [...new Set(lines)],
+  };
+}
 
 function loadPlaylists(): Playlist[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]") as Playlist[];
-    return Array.isArray(raw) ? raw.filter((p) => p && typeof p.url === "string" && Array.isArray(p.channels)) : [];
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]") as unknown[];
+    if (!Array.isArray(raw)) return [];
+    return raw.flatMap((p) => {
+      if (!p || typeof p !== "object") return [];
+      const item = p as Record<string, unknown>;
+      if (typeof item.url !== "string" || !Array.isArray(item.channels)) return [];
+      return [{
+        url: item.url,
+        channels: item.channels.flatMap((c) => { const n = normalizeChannel(c); return n ? [n] : []; }),
+        epgUrl: typeof item.epgUrl === "string" ? item.epgUrl : undefined,
+      }];
+    });
   } catch { return []; }
 }
 
-function savePlaylists(list: Playlist[]) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch { /* 存储满时保留内存态 */ }
+function loadStringList(key: string): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) ?? "[]") as unknown;
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
+  } catch { return []; }
 }
 
-export function parseM3u(text: string): Channel[] {
+function save(key: string, value: unknown) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 存储满时保留内存态 */ }
+}
+
+function mergeChannels(list: Channel[]): Channel[] {
+  const byKey = new Map<string, Channel>();
+  for (const c of list) {
+    const key = channelKey(c);
+    const prev = byKey.get(key);
+    if (prev) {
+      prev.lines = [...new Set([...prev.lines, ...c.lines])];
+      prev.logo ??= c.logo;
+      prev.tvgId ??= c.tvgId;
+    } else {
+      byKey.set(key, { ...c, lines: [...new Set(c.lines)] });
+    }
+  }
+  return [...byKey.values()];
+}
+
+function cleanStreamUrl(url: string): string {
+  // txt/m3u 常见「url$线路名」后缀，去掉 $ 后注释部分
+  return url.split("$")[0].trim();
+}
+
+export function parsePlaylist(text: string): { channels: Channel[]; epgUrl?: string } {
   const channels: Channel[] = [];
-  let pending: Omit<Channel, "url"> | null = null;
+  let epgUrl: string | undefined;
+  let pending: Omit<Channel, "lines"> | null = null;
+  let txtGroup = "";
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) continue;
+    if (line.startsWith("#EXTM3U")) {
+      epgUrl = /(?:x-tvg-url|url-tvg|tvg-url)=["']([^"']+)["']/i.exec(line)?.[1]?.split(",")[0]?.trim() || epgUrl;
+      continue;
+    }
     if (line.startsWith("#EXTINF")) {
       const name = line.slice(line.lastIndexOf(",") + 1).trim();
-      const group = /group-title="([^"]*)"/.exec(line)?.[1]?.trim() || "";
-      const logo = /tvg-logo="([^"]*)"/.exec(line)?.[1]?.trim() || undefined;
-      pending = { name: name || group, group, logo };
-    } else if (!line.startsWith("#") && pending) {
-      if (/^https?:\/\//i.test(line)) channels.push({ ...pending, url: line });
+      const attr = (key: string) => new RegExp(`${key}=["']([^"']*)["']`, "i").exec(line)?.[1]?.trim() || undefined;
+      pending = { name: name || attr("tvg-name") || "", group: attr("group-title") || "", logo: attr("tvg-logo"), tvgId: attr("tvg-id") || attr("tvg-name") };
+      continue;
+    }
+    if (line.startsWith("#")) continue;
+    if (pending) {
+      const url = cleanStreamUrl(line);
+      if (/^https?:\/\//i.test(url) && pending.name) channels.push({ ...pending, lines: [url] });
       pending = null;
+      continue;
+    }
+    // txt 格式：分组名,#genre# / 频道名,url / 频道名,url1#url2
+    const comma = line.indexOf(",");
+    if (comma > 0) {
+      const name = line.slice(0, comma).trim();
+      const rest = line.slice(comma + 1).trim();
+      if (rest.startsWith("#genre#")) { txtGroup = name; continue; }
+      const lines = rest.split("#").map(cleanStreamUrl).filter((u) => /^https?:\/\//i.test(u));
+      if (name && lines.length) channels.push({ name, group: txtGroup, lines });
     }
   }
-  return channels;
+  return { channels: mergeChannels(channels), epgUrl };
 }
 
-async function fetchPlaylist(url: string): Promise<Channel[]> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(String(res.status));
-  const channels = parseM3u(await res.text());
-  if (!channels.length) throw new Error("empty");
-  return channels;
+function decodeBytes(bytes: Uint8Array): string {
+  const body = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? bytes.slice(3) : bytes;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(body);
+  } catch {
+    try { return new TextDecoder("gbk").decode(body); } catch { return new TextDecoder().decode(body); }
+  }
+}
+
+async function fetchTextNative(url: string): Promise<string> {
+  const b64 = await invoke<string>("iptv_fetch_playlist", { url });
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return decodeBytes(bytes);
+}
+
+async function fetchText(url: string): Promise<string> {
+  try {
+    return await fetchTextNative(url);
+  } catch (error) {
+    // 预览/无原生宿主时回退 WebView fetch；真机原生失败直接报具体原因
+    const message = error instanceof Error ? error.message : String(error);
+    if (!/not.*tauri|__TAURI|invoke/i.test(message) && typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+      throw error;
+    }
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return decodeBytes(new Uint8Array(await res.arrayBuffer()));
+  }
+}
+
+function parseXmltv(text: string): Programme[] {
+  const programmes: Programme[] = [];
+  const parseTime = (value: string): number => {
+    const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\s*([+-]\d{4})?/.exec(value.trim());
+    if (!m) return 0;
+    const [, y, mo, d, h, mi, s, tz] = m;
+    const offset = tz ? (tz[0] === "-" ? -1 : 1) * (Number(tz.slice(1, 3)) * 60 + Number(tz.slice(3))) : 0;
+    return Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s)) - offset * 60000;
+  };
+  for (const match of text.matchAll(/<programme\b([^>]*)>([\s\S]*?)<\/programme>/gi)) {
+    const attrs = match[1];
+    const channel = /channel=["']([^"']+)["']/i.exec(attrs)?.[1] ?? "";
+    const start = parseTime(/start=["']([^"']+)["']/i.exec(attrs)?.[1] ?? "");
+    const stop = parseTime(/stop=["']([^"']+)["']/i.exec(attrs)?.[1] ?? "");
+    const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(match[2])?.[1]?.replace(/<!\[CDATA\[|\]\]>/g, "").trim() ?? "";
+    if (channel && start && title) programmes.push({ channel, start, stop, title });
+  }
+  return programmes;
+}
+
+function importErrorMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const http = /HTTP\s*(\d{3})/i.exec(message)?.[1] ?? (/^\d{3}$/.test(message) ? message : null);
+  if (http) return tr("iptv.importFailedHttp", http);
+  if (message === "empty") return tr("iptv.importFailedEmpty");
+  if (/NET_INVALID_URL/i.test(message)) return tr("iptv.importFailedInvalidUrl");
+  if (/NET_TOO_LARGE/i.test(message)) return tr("iptv.importFailedTooLarge");
+  return tr("iptv.importFailedNetwork", message.slice(0, 80));
 }
 
 export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: boolean }) {
   const toast = useToast();
   const [playlists, setPlaylists] = useState<Playlist[]>(loadPlaylists);
+  const [favorites, setFavorites] = useState<string[]>(() => loadStringList(FAV_KEY));
+  const [recent, setRecent] = useState<string[]>(() => loadStringList(RECENT_KEY));
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [group, setGroup] = useState("");
   const [query, setQuery] = useState("");
-  const [current, setCurrent] = useState<Channel | null>(null);
+  const [currentKey, setCurrentKey] = useState("");
+  const [lineIndex, setLineIndex] = useState(0);
+  const [programmes, setProgrammes] = useState<Programme[]>([]);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  const channels = useMemo(() => playlists.flatMap((p) => p.channels), [playlists]);
+  const channels = useMemo(() => mergeChannels(playlists.flatMap((p) => p.channels)), [playlists]);
   const groups = useMemo(() => [...new Set(channels.map((c) => c.group || tr("iptv.ungrouped")))], [channels]);
-  const visible = channels.filter((c) =>
-    (!group || (c.group || tr("iptv.ungrouped")) === group)
-    && (!query.trim() || c.name.toLowerCase().includes(query.trim().toLowerCase())));
+  const byKey = useMemo(() => new Map(channels.map((c) => [channelKey(c), c])), [channels]);
+  const visible = useMemo(() => {
+    const base = group === FAV_GROUP
+      ? favorites.flatMap((k) => { const c = byKey.get(k); return c ? [c] : []; })
+      : group === RECENT_GROUP
+        ? recent.flatMap((k) => { const c = byKey.get(k); return c ? [c] : []; })
+        : channels.filter((c) => !group || (c.group || tr("iptv.ungrouped")) === group);
+    const q = query.trim().toLowerCase();
+    return q ? base.filter((c) => c.name.toLowerCase().includes(q)) : base;
+  }, [channels, group, query, favorites, recent, byKey]);
+  const current = byKey.get(currentKey) ?? null;
+  const currentUrl = current?.lines[Math.min(lineIndex, current.lines.length - 1)] ?? "";
 
-  useEffect(() => { savePlaylists(playlists); }, [playlists]);
+  const epg = useMemo(() => {
+    if (!current || !programmes.length) return null;
+    const now = Date.now();
+    const mine = programmes
+      .filter((p) => p.channel === current.tvgId || p.channel === current.name)
+      .sort((a, b) => a.start - b.start);
+    const nowP = mine.find((p) => p.start <= now && (!p.stop || p.stop > now));
+    const nextP = mine.find((p) => p.start > now);
+    return nowP || nextP ? { nowP, nextP } : null;
+  }, [current, programmes]);
+
+  useEffect(() => { save(STORAGE_KEY, playlists); }, [playlists]);
+  useEffect(() => { save(FAV_KEY, favorites); }, [favorites]);
+  useEffect(() => { save(RECENT_KEY, recent); }, [recent]);
+
+  // 节目单：订阅声明 x-tvg-url 时拉 XMLTV（失败静默，不阻断看台）
+  useEffect(() => {
+    const epgUrl = playlists.find((p) => p.epgUrl)?.epgUrl;
+    if (!epgUrl) { setProgrammes([]); return; }
+    let cancelled = false;
+    void fetchText(epgUrl)
+      .then((text) => { if (!cancelled) setProgrammes(parseXmltv(text)); })
+      .catch(() => { if (!cancelled) setProgrammes([]); });
+    return () => { cancelled = true; };
+  }, [playlists]);
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !current) return;
+    if (!video || !currentUrl) return;
     let hls: { destroy: () => void } | null = null;
     let cancelled = false;
     const fail = () => { if (!cancelled) toast(tr("iptv.playFailed"), "info"); };
     if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = current.url;
+      video.src = currentUrl;
       video.play().catch(fail);
     } else {
       void import("hls.js").then(({ default: Hls }) => {
@@ -85,26 +260,53 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
         const instance = new Hls();
         hls = instance;
         instance.on(Hls.Events.ERROR, (_e, data) => { if (data.fatal) fail(); });
-        instance.loadSource(current.url);
+        instance.loadSource(currentUrl);
         instance.attachMedia(video);
         video.play().catch(() => {});
       }).catch(fail);
     }
     return () => { cancelled = true; hls?.destroy(); video.removeAttribute("src"); video.load(); };
-  }, [current, toast]);
+  }, [currentUrl, toast]);
+
+  const playChannel = (channel: Channel, line = 0) => {
+    const key = channelKey(channel);
+    setCurrentKey(key);
+    setLineIndex(line);
+    setRecent((prev) => [key, ...prev.filter((k) => k !== key)].slice(0, 30));
+  };
+
+  const stepChannel = (delta: number) => {
+    if (!visible.length) return;
+    const index = visible.findIndex((c) => channelKey(c) === currentKey);
+    const next = visible[(index + delta + visible.length) % visible.length] ?? visible[0];
+    if (next) playChannel(next);
+  };
+
+  const toggleFavorite = (channel: Channel) => {
+    const key = channelKey(channel);
+    setFavorites((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [key, ...prev]));
+  };
 
   const importUrl = async (url: string) => {
     const trimmed = url.trim();
-    if (!/^https?:\/\//i.test(trimmed) || busy) return;
+    if (busy) return;
+    if (!/^https?:\/\//i.test(trimmed)) {
+      toast(tr("iptv.importFailedInvalidUrl"), "info");
+      return;
+    }
     setBusy(true);
     try {
-      const fetched = await fetchPlaylist(trimmed);
-      setPlaylists((prev) => [...prev.filter((p) => p.url !== trimmed), { url: trimmed, channels: fetched }]);
+      const parsed = parsePlaylist(await fetchText(trimmed));
+      if (!parsed.channels.length) throw new Error("empty");
+      setPlaylists((prev) => [...prev.filter((p) => p.url !== trimmed), { url: trimmed, channels: parsed.channels, epgUrl: parsed.epgUrl }]);
       setInput("");
-    } catch {
-      toast(tr("iptv.importFailed"), "info");
+      toast(tr("iptv.importDone", parsed.channels.length), "ok");
+    } catch (error) {
+      toast(importErrorMessage(error), "info");
     } finally { setBusy(false); }
   };
+
+  const fmtTime = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
   return (
     <div className="ios-page absolute inset-0 bg-bg flex flex-col">
@@ -117,7 +319,28 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
         {current && (
           <div className="mb-4">
             <video ref={videoRef} controls playsInline autoPlay className="w-full rounded-(--r-md) bg-black" style={{ aspectRatio: "16 / 9" }} />
-            <div className="mt-2 text-[15px] font-semibold text-on">{current.name}</div>
+            <div className="mt-2 flex items-center gap-2">
+              <div className="flex-1 min-w-0">
+                <div className="truncate text-[15px] font-semibold text-on">{current.name}</div>
+                {epg?.nowP && <div className="truncate text-[12.5px] text-mut">{tr("iptv.epgNow", fmtTime(epg.nowP.start), epg.nowP.title)}</div>}
+                {epg?.nextP && <div className="truncate text-[12.5px] text-mut">{tr("iptv.epgNext", fmtTime(epg.nextP.start), epg.nextP.title)}</div>}
+              </div>
+              <Button aria-label={tr("iptv.prevChannel")} onClick={() => stepChannel(-1)} className="ios-icon-button shrink-0"><IPrev size={17} /></Button>
+              <Button aria-label={tr("iptv.nextChannel")} onClick={() => stepChannel(1)} className="ios-icon-button shrink-0"><INext size={17} /></Button>
+              <Button aria-label={tr("iptv.favorite")} onClick={() => toggleFavorite(current)} className="ios-icon-button shrink-0">
+                {favorites.includes(currentKey) ? <IStarF size={17} className="hg-gold" /> : <IStar size={17} />}
+              </Button>
+            </div>
+            {current.lines.length > 1 && (
+              <div className="mt-2 flex gap-2 overflow-x-auto pb-1" style={{ flexWrap: "nowrap" }}>
+                {current.lines.map((_, i) => (
+                  <Button key={i} aria-pressed={lineIndex === i} onClick={() => setLineIndex(i)}
+                    className={`ios-filter-pill shrink-0 ${lineIndex === i ? "is-active" : ""}`}>
+                    {tr("iptv.line", i + 1)}
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
         )}
         <div className="flex items-center gap-2">
@@ -133,6 +356,7 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
         {playlists.map((p) => (
           <div key={p.url} className="mt-2 flex items-center gap-2 text-[12.5px] text-mut">
             <span className="flex-1 min-w-0 truncate">{p.url}</span>
+            <span className="shrink-0">{tr("iptv.channels", p.channels.length)}</span>
             <Button aria-label={tr("iptv.refreshPlaylist")} onClick={() => void importUrl(p.url)} className="ios-icon-button shrink-0"><IRefresh size={15} /></Button>
             <Button aria-label={tr("iptv.removePlaylist")} onClick={() => setPlaylists((prev) => prev.filter((x) => x.url !== p.url))} className="ios-icon-button shrink-0"><IClose size={15} /></Button>
           </div>
@@ -140,28 +364,55 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
         {channels.length > 0 && (
           <>
             <div className="mt-4 flex gap-2 overflow-x-auto pb-1" style={{ flexWrap: "nowrap" }}>
-              {["", ...groups].map((g) => (
-                <Button key={g || "__all"} aria-pressed={group === g} onClick={() => setGroup(g)}
+              <Button aria-pressed={group === ""} onClick={() => setGroup("")}
+                className={`ios-filter-pill shrink-0 ${group === "" ? "is-active" : ""}`}>
+                {tr("iptv.allGroups")}
+              </Button>
+              {favorites.length > 0 && (
+                <Button aria-pressed={group === FAV_GROUP} onClick={() => setGroup(FAV_GROUP)}
+                  className={`ios-filter-pill shrink-0 ${group === FAV_GROUP ? "is-active" : ""}`}>
+                  <IStar size={13} /> {tr("iptv.favorites")}
+                </Button>
+              )}
+              {recent.length > 0 && (
+                <Button aria-pressed={group === RECENT_GROUP} onClick={() => setGroup(RECENT_GROUP)}
+                  className={`ios-filter-pill shrink-0 ${group === RECENT_GROUP ? "is-active" : ""}`}>
+                  <IHistory size={13} /> {tr("iptv.recent")}
+                </Button>
+              )}
+              {groups.map((g) => (
+                <Button key={g} aria-pressed={group === g} onClick={() => setGroup(g)}
                   className={`ios-filter-pill shrink-0 ${group === g ? "is-active" : ""}`}>
-                  {g || tr("iptv.allGroups")}
+                  {g}
                 </Button>
               ))}
             </div>
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("iptv.searchChannels")}
               className="mt-2 w-full h-11 rounded-full bg-s2 px-4 text-[14px] text-on outline-none" />
             <div className="mt-3 grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))" }}>
-              {visible.map((c, i) => (
-                <Button key={`${c.url}-${i}`} onClick={() => setCurrent(c)} data-iptv-channel=""
-                  className={`flex items-center gap-2.5 rounded-(--r-md) px-3.5 py-3 text-left pressable ${current?.url === c.url ? "bg-s3" : "bg-s2"}`}>
-                  {c.logo
-                    ? <img src={c.logo} alt="" className="w-9 h-9 rounded-lg object-contain shrink-0" loading="lazy" />
-                    : <span className="w-9 h-9 rounded-lg bg-s3 flex items-center justify-center shrink-0"><IPlayF size={14} /></span>}
-                  <span className="flex-1 min-w-0">
-                    <span className="block truncate text-[14px] font-medium text-on">{c.name}</span>
-                    <span className="block truncate text-[12px] text-mut">{c.group || tr("iptv.ungrouped")}</span>
-                  </span>
-                </Button>
-              ))}
+              {visible.map((c) => {
+                const key = channelKey(c);
+                const fav = favorites.includes(key);
+                return (
+                  <div key={key} className={`flex items-center gap-1 rounded-(--r-md) pr-1.5 ${currentKey === key ? "bg-s3" : "bg-s2"}`}>
+                    <Button onClick={() => playChannel(c)} data-iptv-channel=""
+                      className="flex flex-1 min-w-0 items-center gap-2.5 px-3.5 py-3 text-left pressable">
+                      {c.logo
+                        ? <img src={c.logo} alt="" className="w-9 h-9 rounded-lg object-contain shrink-0" loading="lazy" />
+                        : <span className="w-9 h-9 rounded-lg bg-s3 flex items-center justify-center shrink-0"><IPlayF size={14} /></span>}
+                      <span className="flex-1 min-w-0">
+                        <span className="block truncate text-[14px] font-medium text-on">{c.name}</span>
+                        <span className="block truncate text-[12px] text-mut">
+                          {c.group || tr("iptv.ungrouped")}{c.lines.length > 1 ? ` · ${tr("iptv.lines", c.lines.length)}` : ""}
+                        </span>
+                      </span>
+                    </Button>
+                    <Button aria-label={tr("iptv.favorite")} aria-pressed={fav} onClick={() => toggleFavorite(c)} className="ios-icon-button shrink-0">
+                      {fav ? <IStarF size={15} className="hg-gold" /> : <IStar size={15} />}
+                    </Button>
+                  </div>
+                );
+              })}
             </div>
           </>
         )}

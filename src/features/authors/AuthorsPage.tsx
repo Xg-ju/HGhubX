@@ -223,7 +223,7 @@ export function AuthorsPage({ onBack, wide }: { onBack: () => void; wide: boolea
             ? tr("authors.desktopFollowHint")
             : follows.length ? tr("authors.longPressAnAuthorToFollow") : tr("authors.longPressAnAuthorBelowTo")}
         </p>
-        {followedAuthors.length > 0 && <div className="mt-3 flex flex-wrap gap-2">
+        {followedAuthors.length > 0 && <div className="mt-3 hg-tag-row gap-2">
           {followedAuthors.map(author => renderAuthorChip(author, { showFollowers: false, highlight: false }))}
         </div>}
       </Surface> : null}
@@ -251,7 +251,7 @@ export function AuthorsPage({ onBack, wide }: { onBack: () => void; wide: boolea
                 {filterActive ? tr("authors.fractionCount", filteredAuthors.length, authors.length) : tr("authors.count", total)}
               </span>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-3 hg-tag-row gap-2">
               {renderedAuthors.map(author => renderAuthorChip(author))}
             </div>
             {hasMoreAuthors && <div ref={sentinelRef} className="h-4" aria-hidden="true" />}

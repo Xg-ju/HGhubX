@@ -101,7 +101,7 @@ export function SearchHistory({ items, onPick, onRemove, onClear, className = ""
           )}
         </div>
       </div>
-      <div className="flex flex-wrap gap-2 mt-2.5">
+      <div className="hg-tag-row gap-2 mt-2.5">
         {items.map((term) => {
           const chipButton = (
             <Button

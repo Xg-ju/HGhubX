@@ -198,12 +198,16 @@
 .manga-detail-head {
   display: flex;
   gap: 18px;
-  align-items: flex-start;
+  align-items: stretch;
 }
 
+/* 海报比例不变、放大尺寸容纳右侧（标题/作者/状态/标签/开始阅读），
+   高度随右侧列拉伸，底边与开始阅读按钮对齐。 */
 .manga-detail-cover {
   position: relative;
-  flex: 0 0 132px;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 132px;
   aspect-ratio: 3 / 4;
   border-radius: var(--r-md, 20px);
   overflow: hidden;
@@ -212,7 +216,7 @@
 
 @media (min-width: 900px) {
   .manga-detail-cover {
-    flex-basis: 176px;
+    min-width: 176px;
   }
 }
 
@@ -239,11 +243,19 @@
 
 .manga-tag-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
 }
+.manga-tag-row::-webkit-scrollbar { display: none; }
+.manga-tag-row > * { flex: 0 0 auto; }
 
 .manga-tag {
+  white-space: nowrap;
   font-size: 12px;
   padding: 3px 10px;
   border-radius: var(--r-ctl, 999px);
@@ -253,7 +265,7 @@
 
 .manga-continue-btn {
   align-self: flex-start;
-  margin-top: 6px;
+  margin-top: auto;
   max-width: 100%;
   white-space: nowrap;
   overflow: hidden;

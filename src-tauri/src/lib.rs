@@ -13,6 +13,7 @@ mod i18n_packs;
 mod ios_browser_fetch;
 #[cfg(target_os = "ios")]
 mod ios_layout;
+mod iptv;
 mod ios_media_http;
 #[cfg(target_os = "ios")]
 mod ios_media_session;
@@ -1157,6 +1158,7 @@ pub fn run() {
             danmaku::danmaku_fetch_comments,
             danmaku::danmaku_fetch_url,
             danmaku::danmaku_source_fetch,
+            iptv::iptv_fetch_playlist,
             api::interact::api_like,
             api::interact::api_collect,
             api::interact::api_follow,

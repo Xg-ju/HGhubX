@@ -131,12 +131,12 @@ export function SearchTags({ active }: { active: boolean }) {
     {error && <p role="status" className="mt-2 text-[12px] text-mut break-words">
       {totalLoaded > 0 ? tr("search.refreshFailedKeepingLoadedGenres") : tr("search.tagsHaveNotLoadedYet")}{error}
     </p>}
-    {count > 0 ? <div className="flex flex-wrap gap-2 mt-3">
+    {count > 0 ? <div className="hg-tag-row gap-2 mt-3">
       {visible.map(tag => <Button key={tag.name}
         onClick={() => push({ kind: "tag", tag: tag.name, name: tag.name })}
-        style={isMobile ? { minBlockSize: 40 } : undefined} className="ios-filter-pill min-w-11 max-w-full whitespace-normal break-words text-left text-on/90">{tag.name}</Button>)}
+        style={isMobile ? { minBlockSize: 40 } : undefined} className="ios-filter-pill min-w-11 whitespace-nowrap text-left text-on/90">{tag.name}</Button>)}
     </div> : !error && (loading || tags === null ? (
-      <div role="status" aria-busy="true" aria-label={tr("search.loadingGenres")} className="flex flex-wrap gap-2 mt-3">
+      <div role="status" aria-busy="true" aria-label={tr("search.loadingGenres")} className="hg-tag-row gap-2 mt-3">
         {(isMobile ? [72, 60, 84, 68, 76, 64] : [76, 64, 92, 70, 82, 68, 88, 72, 66, 80]).map((w, idx) => (
           <span key={idx} aria-hidden="true" className="shimmer inline-block rounded-full" style={{ width: w, height: isMobile ? 40 : 36 }} />
         ))}

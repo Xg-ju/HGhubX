@@ -448,7 +448,7 @@ export function TopicsPage({ onBack, wide }: { onBack: () => void; wide: boolean
               ? tr("discover.desktopPinCollectionHint")
               : pinnedTopics.length ? tr("discover.longPressACollectionToPin") : tr("discover.longPressACollectionBelowTo")}
           </p>
-          {pinnedTopics.length > 0 && <div className="mt-3 flex flex-wrap gap-2">
+          {pinnedTopics.length > 0 && <div className="mt-3 hg-tag-row gap-2">
             {pinnedTopics.map(topic => <TopicPinChip key={topic.slug} topic={topic} editing={pinEditing} locale={locale} onOpen={openTopic} onTogglePin={togglePin} />)}
           </div>}
         </Surface>}
@@ -1111,7 +1111,7 @@ export function TagsPage({ onBack, wide }: { onBack: () => void; wide: boolean }
               ? tr("content.desktopPinTagHint")
               : pinnedTags.length ? tr("discover.longPressATagToPin") : tr("discover.longPressATagBelowTo")}
           </p>
-          {pinnedTags.length > 0 && <div className="mt-3 flex flex-wrap gap-2">
+          {pinnedTags.length > 0 && <div className="mt-3 hg-tag-row gap-2">
             {pinnedTags.map(name => <TagPinChip key={name} name={name} pinned board editing={pinEditing} locale={locale} onOpen={openTag} onTogglePin={togglePin} />)}
           </div>}
         </Surface>}
@@ -1138,7 +1138,7 @@ export function TagsPage({ onBack, wide }: { onBack: () => void; wide: boolean }
                   <h2 className="text-[14.5px] font-bold text-on">{g.name}</h2>
                   <span className="text-[12px] text-dim tabular-nums">{tr("discover.count", g.tags?.length || 0)}</span>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="hg-tag-row gap-2">
                   {g.tags.map((t) => (
                     <TagPinChip key={`${g.name}:${t.id}`} name={t.name} hotScore={t.hot_score} pinned={isTagPinned(t.name, sourceId)} editing={pinEditing}
                       locale={locale} onOpen={openTag} onTogglePin={togglePin} />

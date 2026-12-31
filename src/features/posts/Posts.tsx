@@ -471,7 +471,7 @@ export function PostDetail({ id, onBack, active = true }: { id: number; onBack: 
                 })()}
                 <span className="flex items-center gap-1"><IFireF size={10} />{fmt(postHot(currentPost))}</span>
               </div>
-              <div className="flex flex-wrap gap-2 mt-3">
+              <div className="hg-tag-row gap-2 mt-3">
                 {(currentPost.tags || []).slice(0, 8).map((t) => (
                   <Button key={t} onClick={() => push({ kind: "tag", tag: t, name: t })}
                     className="ios-post-tag inline-flex items-center justify-center rounded-(--r-ctl) bg-s3 text-on/90 hover:bg-s4 pressable">

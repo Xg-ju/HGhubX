@@ -647,7 +647,7 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
   const shortcutCount = mergedEntries.inlineCategories.length
     + (capabilities.catalog.topics ? 1 : 0)
     + (capabilities.catalog.tags ? 1 : 0)
-    + (capabilities.catalog.authors ? 1 : 0) + 1;
+    + (capabilities.catalog.authors ? 1 : 0);
   const hasShortcuts = shortcutCount > 0;
   const [scrolled, setScrolled] = useState(false);
   const scrolledRef = useRef(false);
@@ -668,7 +668,14 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
             <h1 className="ios-page-title text-on shrink-0">{tr("nav.video")}</h1>
             <span className="text-[12.5px] font-medium text-mut whitespace-nowrap">{tr("category.channels", totalChannels)}</span>
           </div>
-          {isMobile && <ActiveSourcePill className="ios-category-source-pill" />}
+          <div className="flex items-center gap-2 shrink-0">
+            <Button type="button" data-iptv-entry="" onClick={() => push({ kind: "iptv" })}
+              className="ios-source-pill pressable shrink-0">
+              <ITv size={15} strokeWidth={1.9} className="shrink-0 text-mut" />
+              <span className="truncate">{tr("iptv.title")}</span>
+            </Button>
+            {isMobile && <ActiveSourcePill className="ios-category-source-pill" />}
+          </div>
         </div>
       </div>
 
@@ -705,8 +712,6 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
                   onClick={() => push({ kind: "channel", cate: entry.id, name: entry.label })} />
               );
             })}
-            <CollectionLink icon={<ITv size={16} strokeWidth={1.8} />} title={tr("iptv.title")}
-              onClick={() => push({ kind: "iptv" })} />
             {capabilities.catalog.topics && (
               <CollectionLink icon={<ILayers size={16} strokeWidth={1.8} />} title={tr("common.collections")}
                 onClick={() => push({ kind: "topics" })} />
@@ -733,7 +738,7 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
                 <span role="heading" aria-level={2} className="ios-channel-heading-title">{tr("category.allCategories")}</span>
               </span>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="hg-tag-row gap-2">
               {mergedEntries.overflowCategories.map((item) => (
                 <Button key={item.id} onClick={() => push({ kind: "channel", cate: item.id, name: item.name })}
                   className="ios-filter-pill shrink-0 max-w-full">
