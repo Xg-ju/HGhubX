@@ -32,6 +32,7 @@ import {
 import { useAutoLoadMore } from "../../shared/lib/useAutoLoadMore";
 import { cardEpisodeLabel } from "../../shared/lib/episodeDisplay";
 import { MediaCard, Masonry, RankRow, VirtualMediaGrid, type RankRowItem } from "../../shared/ui/cards";
+import { adjacentCoverVariants } from "../../shared/ui/defaultCover";
 import { FilteredContent } from "../../shared/ui/FilteredContent";
 import { DialogHeader, Empty, PosterGridSkeleton } from "../../shared/ui/ui";
 import { ErrorRecoveryActions } from "../../shared/ui/ErrorRecoveryActions";
@@ -1013,7 +1014,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                       <p role="status" className="text-[13px] text-mut px-1 py-2">{tr(tab === "novel" ? "novel.emptyResult" : "manga.emptyResult")}</p>
                     ) : (
                       <div className={`ios-media-grid manga-library-grid ${wide ? "is-wide" : ""}`}>
-                        {group.items.map((item) => (
+                        {group.items.map((item, itemIndex) => (
                           <MediaCard
                             key={item.id}
                             title={item.title}
@@ -1021,7 +1022,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                             coverSourceId={group.source.id}
                             coverRole="post"
                             coverVote={false}
-                            fallbackCover={tab === "novel" ? { title: item.title, author: item.author || undefined } : undefined}
+                            fallbackCover={{ title: item.title, author: item.author || undefined, force: tab === "novel", variant: tab === "novel" ? adjacentCoverVariants(group.items.map((entry) => entry.title))[itemIndex] : undefined }}
                             cornerBadges={item.status ? [{ label: item.status, tone: "update" as const }] : undefined}
                             score={item.score}
                             episode={tab === "novel" ? undefined : item.remarks || undefined}

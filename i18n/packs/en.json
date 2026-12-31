@@ -1764,6 +1764,8 @@
     "novel.sources": "Novel sources",
     "novel.subscriptionSynced": "Synced {0} novel sources, removed {1}",
     "novel.switchSource": "Switch novel source",
+    "novel.systemCover": "Unified system covers",
+    "novel.systemCoverHint": "On: every novel uses the system cover set. Off: use source cover art, with system covers as fallback",
     "novel.switchSourceCurrent": "Current novel source: {0}, tap to switch",
     "novel.unfavoriteSelectedManga": "Unfavorite selected novel",
     "novel.updateSubscription": "Update subscription",

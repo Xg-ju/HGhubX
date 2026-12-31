@@ -1764,6 +1764,8 @@
     "novel.sources": "小說源",
     "novel.subscriptionSynced": "已同步 {0} 個小說源，移除 {1} 個",
     "novel.switchSource": "切換小說源",
+    "novel.systemCover": "統一系統封面",
+    "novel.systemCoverHint": "開：所有小說都用系統封面；關：用源站封面圖，沒圖的仍用系統封面",
     "novel.switchSourceCurrent": "目前小說源：{0}，點擊切換",
     "novel.unfavoriteSelectedManga": "取消收藏所選小說",
     "novel.updateSubscription": "更新訂閱",

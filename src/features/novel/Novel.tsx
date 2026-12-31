@@ -10,6 +10,7 @@ import { Button, Input, SegmentedControl, Surface, TextArea } from "../../shared
 import { Loader } from "../../shared/ui/ios/effects";
 import { ConfirmDialog, DialogHeader, Empty, Img, Modal, Sheet, ShelfSkeleton, Toggle } from "../../shared/ui/ui";
 import { MediaCard } from "../../shared/ui/cards";
+import { adjacentCoverVariants, setNovelSystemCover, useNovelSystemCover } from "../../shared/ui/defaultCover";
 import { CollectionLink, CollectionLinks } from "../../shared/ui/CollectionLink";
 import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
 import { LocalSearchInput } from "../../shared/ui/LocalSearchInput";
@@ -316,6 +317,7 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
       channelLabel: "",
       channelVideos: [],
       author: item.author || "",
+      forceDefaultCover: true,
     }));
   }, [browsing, categories, items, sections]);
 
@@ -536,10 +538,11 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
             ) : (
               <>
                 <div className={`ios-media-grid ${wide ? "is-wide" : ""}`}>
-                  {(sectionView ? sectionView.items : items).map((item) => (
+                  {(sectionView ? sectionView.items : items).map((item, itemIndex, list) => (
                     <NovelCard
                       key={item.id}
                       item={item}
+                      coverVariant={adjacentCoverVariants(list.map((entry) => entry.title))[itemIndex]}
                       pluginId={activeId}
                       onOpen={() => openItem(activeId, item)}
                     />
@@ -634,10 +637,11 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
                       active={active}
                       itemCount={shelfItems.length}
                     >
-                      {shelfItems.map((item) => (
+                      {shelfItems.map((item, itemIndex) => (
                         <div key={item.id} className="ios-row-card">
                           <NovelCard
                             item={item}
+                            coverVariant={adjacentCoverVariants(shelfItems.map((entry) => entry.title))[itemIndex]}
                             pluginId={activeId}
                             onOpen={() => openItem(activeId, item)}
                           />
@@ -687,11 +691,12 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
 }
 
 const NovelCard = memo(function NovelCard({
-  item, pluginId, onOpen,
+  item, pluginId, onOpen, coverVariant,
 }: {
   item: NovelItem;
   pluginId: string;
   onOpen: () => void;
+  coverVariant?: number;
 }) {
   return (
     <MediaCard
@@ -700,7 +705,7 @@ const NovelCard = memo(function NovelCard({
       coverSourceId={pluginId}
       coverRole="post"
       coverVote={false}
-      fallbackCover={{ title: item.title, author: item.author || undefined }}
+      fallbackCover={{ title: item.title, author: item.author || undefined, force: true, variant: coverVariant }}
       cornerBadges={item.status ? [{ label: item.status, tone: "update" as const }] : undefined}
       score={item.score}
       subtitle={item.author || item.category || (item.tags.length > 0 ? item.tags.join(" · ") : undefined)}
@@ -1022,6 +1027,20 @@ function NovelGroupPicker({ groups, value, onChange, disabled }: {
 
 const NOVEL_SOURCE_ACTION = isMobile ? "min-h-11 text-[13px] font-medium" : "min-h-[38px] text-[13px] font-medium";
 
+/* 「统一系统封面」开关：只放小说源管理这一处。 */
+function SystemCoverRow() {
+  const on = useNovelSystemCover();
+  return (
+    <Surface className="ios-surface rounded-(--r-md) bg-s2 p-3.5 flex items-center gap-3">
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px] font-semibold text-on">{tr("novel.systemCover")}</div>
+        <div className="text-[12px] text-mut mt-0.5 leading-relaxed">{tr("novel.systemCoverHint")}</div>
+      </div>
+      <Toggle on={on} onChange={setNovelSystemCover} label={tr("novel.systemCover")} />
+    </Surface>
+  );
+}
+
 function NovelManageSheet({
   open, onClose, sources, prefs, onPrefs, onChanged, embedded = false,
 }: {
@@ -1277,6 +1296,7 @@ function NovelManageSheet({
 
   const body = (
     <div className="novel-manage space-y-2.5">
+      <SystemCoverRow />
       {showImportCard && (
         <Surface className={embedded ? "rounded-(--r-md) bg-s2 border border-[var(--ios-edge)] p-4 space-y-3" : "ios-surface rounded-(--r-md) bg-s2 p-3.5 space-y-2.5"}>
           <div className={`src-import-header ${isMobile ? "is-mobile" : ""}`}>
@@ -1983,7 +2003,7 @@ export function NovelDetailPage({
           <div className="novel-detail">
             <div className="novel-detail-head">
               <span className="novel-detail-cover">
-                <Img src={detail.cover} sourceId={pluginId} alt="" className="novel-card-img" fallbackCover={{ title: detail.title, author: detail.author || undefined }} />
+                <Img src={detail.cover} sourceId={pluginId} alt="" className="novel-card-img" fallbackCover={{ title: detail.title, author: detail.author || undefined, force: true }} />
               </span>
               <div className="novel-detail-meta">
                 <h2>{detail.title}</h2>

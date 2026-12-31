@@ -166,9 +166,20 @@ html[data-cover-aspect="square"] {
 .ios-image[data-cover-fit="contain"] .ios-image-fg { position:relative; top:auto; right:auto; bottom:auto; left:auto; display:block; flex:none; width:100%; height:auto; max-width:100%; max-height:100%; object-fit:contain; border-top:1px solid rgb(255 255 255 / .09); border-bottom:1px solid rgb(255 255 255 / .09); }
 html[data-cover-aspect="landscape"] .ios-image[data-cover-fit="contain"] .ios-image-fg { width:auto; height:100%; border-top:0; border-bottom:0; border-left:1px solid rgb(255 255 255 / .09); border-right:1px solid rgb(255 255 255 / .09); }
 html[data-cover-aspect="square"] .ios-image[data-cover-fit="contain"] .ios-image-fg { width:100%; height:100%; border:0; }
-.ios-default-cover { position:absolute; inset:0; z-index:2; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:18px 14px; text-align:center; background:linear-gradient(160deg,var(--p-s3),var(--p-s2)); color:var(--p-on); }
-.ios-default-cover-title { font-size:17px; line-height:1.45; font-weight:var(--hg-fw-750,750); display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
-.ios-default-cover-author { font-size:12px; color:var(--p-mut); }
+/* 系统默认封面（小说统一使用，漫画无封面兜底）：版式与字号随卡片宽度等比缩放 */
+.ios-default-cover { position:absolute; inset:0; z-index:2; overflow:hidden; container-type:inline-size; text-align:center; }
+.ios-default-cover::before { content:""; position:absolute; inset:0 0 auto; height:42%; background:linear-gradient(180deg,rgb(8 10 18 / .34),transparent); pointer-events:none; }
+.ios-default-cover.is-light::before { background:linear-gradient(180deg,rgb(255 252 244 / .35),transparent); }
+.ios-default-cover-art { position:absolute; inset:0; width:100%; height:100%; }
+.ios-default-cover.is-long-title .ios-default-cover-motif { transform:translateY(26px); opacity:.55; }
+.ios-default-cover-title { position:absolute; top:9%; left:8%; right:8%; display:flex; flex-direction:column; align-items:center; font-family:"Songti SC","STSong","Noto Serif SC",serif; font-weight:700; letter-spacing:.08em; line-height:1.32; }
+.ios-default-cover.is-dark .ios-default-cover-title { text-shadow:0 1px 6px rgb(0 0 0 / .45); }
+.ios-default-cover-title.lines-1 { font-size:11cqw; }
+.ios-default-cover-title.lines-2 { font-size:9cqw; }
+.ios-default-cover-title.lines-3 { font-size:7.6cqw; top:7%; }
+.ios-default-cover-title span { white-space:nowrap; }
+.ios-default-cover-author { position:absolute; bottom:5.5%; left:10%; right:10%; font-size:4.6cqw; letter-spacing:.22em; opacity:.92; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ios-default-cover.is-dark .ios-default-cover-author { text-shadow:0 1px 4px rgb(0 0 0 / .4); }
 .ios-image-error { position:absolute; inset:0; z-index:2; display:grid; place-items:center; background:var(--p-s3); color:var(--p-dim); font-size:24px; font-weight:var(--hg-fw-600, 600); letter-spacing:2px; }
 .ios-media-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px 14px; align-items:start; }
 .ios-media-grid.is-wide { grid-template-columns:repeat(auto-fill,minmax(var(--poster-grid-min,164px),1fr)); gap:24px 18px; }

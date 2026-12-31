@@ -9,6 +9,7 @@ import { useToasts } from "../model/store";
 import { Loader } from "./ios/effects";
 import { IBoltF, ICheck, IClose, IGlobe, IHeartF, ISparkF, IStarF } from "./icons";
 import { tr } from "../i18n";
+import { DefaultCover, useNovelSystemCover } from "./defaultCover";
 import {
   getActiveCoverAspect,
   getActiveCoverAspectEpoch,
@@ -221,7 +222,7 @@ export function observeShimmer(el: HTMLElement, fallbackVisible = false): () => 
 }
 
 export function Img({ src, fallbacks, sourceId, alt = "", className = "", eager = false, fetchPriority, raw = false, loadingIndicator = false, adaptive = false, coverRole = "video", coverVote = true, fallbackCover, shimmer = true, onError, onDimensions }: {
-  src: string; fallbacks?: readonly string[]; sourceId?: string | null; alt?: string; className?: string; eager?: boolean; fetchPriority?: "high" | "low" | "auto"; raw?: boolean; loadingIndicator?: boolean; adaptive?: boolean; coverRole?: CoverRole; coverVote?: boolean; fallbackCover?: { title: string; author?: string }; shimmer?: boolean; onError?: () => void; onDimensions?: (width: number, height: number) => void;
+  src: string; fallbacks?: readonly string[]; sourceId?: string | null; alt?: string; className?: string; eager?: boolean; fetchPriority?: "high" | "low" | "auto"; raw?: boolean; loadingIndicator?: boolean; adaptive?: boolean; coverRole?: CoverRole; coverVote?: boolean; fallbackCover?: { title: string; author?: string; force?: boolean; variant?: number }; shimmer?: boolean; onError?: () => void; onDimensions?: (width: number, height: number) => void;
 }) {
   const urls = coverCandidates(src, fallbacks, raw, sourceId);
   // 每个候选列表独立持有状态，避免换图后的 effect 把缓存命中的 onLoad 重置掉。
@@ -242,9 +243,11 @@ function rememberLoadedImageUrl(url: string): void {
 }
 
 function ImageLoad({ urls, alt, className, eager, fetchPriority, raw, loadingIndicator, adaptive, coverRole, coverVote, fallbackCover, shimmer, onError, onDimensions }: {
-  urls: string[]; alt: string; className: string; eager: boolean; fetchPriority?: "high" | "low" | "auto"; raw: boolean; loadingIndicator: boolean; adaptive: boolean; coverRole: CoverRole; coverVote: boolean; fallbackCover?: { title: string; author?: string }; shimmer: boolean; onError?: () => void; onDimensions?: (width: number, height: number) => void;
+  urls: string[]; alt: string; className: string; eager: boolean; fetchPriority?: "high" | "low" | "auto"; raw: boolean; loadingIndicator: boolean; adaptive: boolean; coverRole: CoverRole; coverVote: boolean; fallbackCover?: { title: string; author?: string; force?: boolean; variant?: number }; shimmer: boolean; onError?: () => void; onDimensions?: (width: number, height: number) => void;
 }) {
   const frameAspect = useCoverAspect(adaptive);
+  const systemCoverOn = useNovelSystemCover();
+  const forceDefault = Boolean(fallbackCover?.force) && systemCoverOn;
   const [index, setIndex] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const url = urls[index] ?? "";
@@ -268,7 +271,7 @@ function ImageLoad({ urls, alt, className, eager, fetchPriority, raw, loadingInd
   const coverRatio = adaptive && !err && Boolean(url) ? (ratioRef.current.ratio ?? getCachedCoverRatio(url)) : undefined;
   const useContain = adaptive && coverRatio !== undefined && shouldContainCoverForAspect(coverRatio, frameAspect);
   const [, setContainState] = useState(useContain);
-  const wantShimmer = shimmer && Boolean(url) && !ok && !err;
+  const wantShimmer = shimmer && Boolean(url) && !ok && !err && !forceDefault;
   const syncLoaded = (img: HTMLImageElement) => {
     if (retryUrl) rememberLoadedImageUrl(retryUrl);
     if (img.naturalWidth > 0 && img.naturalHeight > 0) {
@@ -310,8 +313,8 @@ function ImageLoad({ urls, alt, className, eager, fetchPriority, raw, loadingInd
     <div className={`ios-image absolute inset-0 overflow-hidden ${className}`} data-ui="image-frame" data-cover-fit={useContain ? "contain" : "cover"}>
       {wantShimmer && <div ref={shimmerRef} className="absolute inset-0 shimmer" />}
       {loadingIndicator && !ok && !err && Boolean(url) && <div className="absolute inset-0 grid place-items-center"><Loader label={tr("shared.loadingCover")} /></div>}
-      {(err || !url) && fallbackCover ? <div className="ios-default-cover" role="img" aria-label={fallbackCover.title}><span className="ios-default-cover-title">{fallbackCover.title}</span>{fallbackCover.author && <span className="ios-default-cover-author">{fallbackCover.author}</span>}</div> : err && !loadingIndicator && <div className="ios-image-error" role="img" aria-label={alt || tr("shared.coverUnavailable")}>HG</div>}
-      {url && <Image ref={imgRef} src={retryUrl} alt={alt} loading={eager ? "eager" : "lazy"} fetchPriority={fetchPriority}
+      {fallbackCover && (forceDefault || err || !url) ? <DefaultCover title={fallbackCover.title} author={fallbackCover.author} variant={fallbackCover.variant} /> : err && !loadingIndicator && <div className="ios-image-error" role="img" aria-label={alt || tr("shared.coverUnavailable")}>HG</div>}
+      {url && !forceDefault && <Image ref={imgRef} src={retryUrl} alt={alt} loading={eager ? "eager" : "lazy"} fetchPriority={fetchPriority}
         onLoad={(event) => syncLoaded(event.currentTarget)}
         onError={handleError}
         className={`ios-image-fg transition-opacity duration-300 ${ok ? "opacity-100" : "opacity-0"}`} draggable={false} />}

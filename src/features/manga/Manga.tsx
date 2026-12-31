@@ -315,6 +315,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
       channelId: "",
       channelLabel: sections[0]?.title ?? categories[0]?.name ?? "",
       channelVideos: [],
+      author: item.author || "",
     }));
   }, [browsing, categories, items, sections]);
 
@@ -699,6 +700,7 @@ const MangaCard = memo(function MangaCard({
       coverSourceId={pluginId}
       coverRole="post"
       coverVote={false}
+      fallbackCover={{ title: item.title, author: item.author || undefined }}
       cornerBadges={item.status ? [{ label: item.status, tone: "update" as const }] : undefined}
       score={item.score}
       episode={item.remarks || undefined}
@@ -1983,7 +1985,7 @@ export function MangaDetailPage({
           <div className="manga-detail">
             <div className="manga-detail-head">
               <span className="manga-detail-cover">
-                <Img src={detail.cover} sourceId={pluginId} alt="" className="manga-card-img" />
+                <Img src={detail.cover} sourceId={pluginId} alt="" className="manga-card-img" fallbackCover={{ title: detail.title, author: detail.author || undefined }} />
               </span>
               <div className="manga-detail-meta">
                 <h2>{detail.title}</h2>

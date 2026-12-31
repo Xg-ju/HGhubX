@@ -4,6 +4,7 @@ import { cardEpisodeLabel } from "../../shared/lib/episodeDisplay";
 import { tr } from "../../shared/i18n";
 import { Button } from "../../shared/ui/ios/controls";
 import { Img } from "../../shared/ui/ui";
+import { adjacentCoverVariants } from "../../shared/ui/defaultCover";
 import { IChevL, IChevR, IStarF } from "../../shared/ui/icons";
 import { MAX_HERO_SLIDES, MIN_HERO_SLIDES, type CategoryHeroSlide } from "./categoryOverview";
 
@@ -286,7 +287,7 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
                 fetchPriority={isCenter ? "high" : "auto"}
                 adaptive
                 coverVote={coverVote}
-                fallbackCover={slide.author !== undefined ? { title: item.title, author: slide.author } : undefined}
+                fallbackCover={slide.author !== undefined ? { title: item.title, author: slide.author || undefined, force: slide.forceDefaultCover, variant: slide.forceDefaultCover ? adjacentCoverVariants(visibleSlides.map((s) => s.video.title))[i] : undefined } : undefined}
               />
               {hasScore && (
                 <span className="category-hero-score" aria-hidden="true">

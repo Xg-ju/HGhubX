@@ -34,6 +34,8 @@ export type CategoryHeroSlide = {
   channelLabel: string;
   channelVideos: VideoCard[];
   author?: string;
+  /** 小说统一系统封面：不加载源站封面图。 */
+  forceDefaultCover?: boolean;
 };
 
 export type MergedCategoryEntries = {

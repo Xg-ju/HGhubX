@@ -39,6 +39,7 @@ import { LocalSearchInput } from "../../shared/ui/LocalSearchInput";
 import { ScrollEdgeButtons } from "../../shared/ui/ScrollEdgeButtons";
 import AppUpdateDot from "../../shared/ui/AppUpdateDot";
 import { MediaCard, VirtualMediaGrid } from "../../shared/ui/cards";
+import { adjacentCoverVariants } from "../../shared/ui/defaultCover";
 import { classifyCoverAspect, type CoverAspect } from "../../shared/ui/coverFit";
 import { cardEpisodeLabel } from "../../shared/lib/episodeDisplay";
 import { useContentPreferences } from "../../shared/model/contentPreferences";
@@ -2319,7 +2320,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     if (showingMangaFav) {
       return favItems.length > 0 ? (
         <div className={`ios-media-grid manga-library-grid ${wide ? "is-wide" : ""}`}>
-          {favItems.map((fav) => (
+          {favItems.map((fav, favIndex) => (
             <MediaCard
               key={`${fav.pluginId}|${fav.mangaId}`}
               itemKey={`${fav.pluginId}|${fav.mangaId}`}
@@ -2328,7 +2329,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
               coverSourceId={fav.pluginId}
               coverRole="post"
               coverVote={false}
-              fallbackCover={showingNovel ? { title: fav.title } : undefined}
+              fallbackCover={{ title: fav.title, force: showingNovel, variant: showingNovel ? adjacentCoverVariants(favItems.map((entry) => entry.title))[favIndex] : undefined }}
               subtitle={(showingNovel ? readNovelUpdates() : readMangaUpdates())[`${fav.pluginId}|${fav.mangaId}`]?.hasUpdate ? tr(showingNovel ? "novel.hasUpdate" : "manga.hasUpdate") : undefined}
               selectionMode={selectionMode} selected={selectedMangaKeySet.has(`${fav.pluginId}|${fav.mangaId}`)}
               onLongPressKey={beginMangaSelectionKey}
@@ -2342,7 +2343,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     }
     return historyItems.length > 0 ? (
       <div className={`ios-media-grid manga-library-grid ${wide ? "is-wide" : ""}`}>
-        {historyItems.map((entry) => (
+        {historyItems.map((entry, entryIndex) => (
           <MediaCard
             key={`${entry.pluginId}|${entry.mangaId}`}
             itemKey={`${entry.pluginId}|${entry.mangaId}`}
@@ -2351,7 +2352,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
             coverSourceId={entry.pluginId}
             coverRole="post"
               coverVote={false}
-            fallbackCover={showingNovel ? { title: entry.title } : undefined}
+            fallbackCover={{ title: entry.title, force: showingNovel, variant: showingNovel ? adjacentCoverVariants(historyItems.map((item) => item.title))[entryIndex] : undefined }}
             subtitle={tr(showingNovel ? "novel.readTo" : "manga.readTo", entry.chapterTitle)}
             selectionMode={selectionMode} selected={selectedMangaKeySet.has(`${entry.pluginId}|${entry.mangaId}`)}
             onLongPressKey={beginMangaSelectionKey}
@@ -2399,8 +2400,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
           aria-label={`${tr(showingNovel ? "novel.continueReadingTitle" : "manga.continueReadingTitle")} ${entry.title} ${tr(showingNovel ? "novel.readTo" : "manga.readTo", entry.chapterTitle)}`}
           className={`continue-card ${isSingle ? "is-single" : "is-rail"} pressable a-rise`}>
           <span className="continue-card-thumb">
-            {entry.cover ? <Img src={entry.cover} sourceId={entry.pluginId} coverRole="post" coverVote={false} fallbackCover={showingNovel ? { title: entry.title } : undefined} alt="" eager />
-              : <span aria-hidden="true" className="continue-card-fallback"><IBook size={15} /></span>}
+            <Img src={entry.cover} sourceId={entry.pluginId} coverRole="post" coverVote={false} fallbackCover={{ title: entry.title, force: showingNovel }} alt="" eager />
           </span>
           <span className="continue-card-copy">
             {isSingle ? (<>
