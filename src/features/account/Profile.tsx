@@ -2179,7 +2179,9 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
      下方收藏/历史分段与卡片照官方原样，不再放视频/漫画小标签。
      分段只显示类型名，不带计数。 */
   const switchKind = (kind: "video" | "post" | "manga") => {
-    if (tab === "fav") setFavKind(kind); else setHistoryKind(kind === "manga" ? "manga" : "video");
+    /* 类型是全局的：收藏/历史两份状态一次同步，切换分段不重置胶囊与类型。 */
+    setFavKind(kind);
+    setHistoryKind(kind === "manga" ? "manga" : "video");
     setFavFilter("all"); setFavSeriesFilter("all");
     setManaging(false); setSelectedIds([]); setSelectedFavKeys([]); setSelectedMangaKeys([]); setLocalQuery("");
     if (kind === "manga") { setVideoSwitchOpen(false); setMangaSwitchOpen(true); }
@@ -2785,26 +2787,23 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
               </div>
             )}
             {tab === "fav" && showingMangaFav && mangaFavs.length > 0 && (
-              <>
-                <div className="mt-2.5 shrink-0 flex items-center justify-end gap-2">
-                  <div className="flex items-center justify-end gap-1.5 shrink-0">
-                    {mangaSortButton}
-                    {manageButton}
-                  </div>
+              /* 漫画收藏工具行照历史行：筛选占左，排序+管理在右，同一行。 */
+              <div className="mt-2.5 shrink-0 flex flex-wrap items-center gap-2">
+                <LocalSearchInput
+                  ref={localSearchRef}
+                  value={localQuery}
+                  onChange={setLocalQuery}
+                  placeholder={tr("account.filterLoadedItemsPending")}
+                  ariaLabel={tr("account.filterLoadedItems")}
+                  clearLabel={tr("common.clearFilter")}
+                  className="flex-1 min-w-[180px]"
+                  data-library-search=""
+                />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {mangaSortButton}
+                  {manageButton}
                 </div>
-                <div className="mt-2.5 shrink-0 flex flex-wrap items-center gap-2">
-                  <LocalSearchInput
-                    ref={localSearchRef}
-                    value={localQuery}
-                    onChange={setLocalQuery}
-                    placeholder={tr("account.filterLoadedItemsPending")}
-                    ariaLabel={tr("account.filterLoadedItems")}
-                    clearLabel={tr("common.clearFilter")}
-                    className="flex-1 min-w-[180px] max-w-full"
-                    data-library-search=""
-                  />
-                </div>
-              </>
+              </div>
             )}
             {tab === "history" && showingMangaHistory && mangaHistory.length > 0 && (
               <div className="mt-2.5 shrink-0 flex flex-wrap items-center gap-2" role="toolbar" aria-label={tr("manga.readingHistory")}>
