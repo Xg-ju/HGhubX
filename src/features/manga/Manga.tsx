@@ -880,14 +880,6 @@ function MangaManageSheet({
   const [checkingAll, setCheckingAll] = useState(false);
   const [cookieManagerOpen, setCookieManagerOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [cacheBytes, setCacheBytes] = useState<number | null>(null);
-  const [clearCacheOpen, setClearCacheOpen] = useState(false);
-  useEffect(() => {
-    if (!open && !embedded) return;
-    let alive = true;
-    void api.cacheStats().then((s) => { if (alive) setCacheBytes(s.usedBytes); }).catch(() => {});
-    return () => { alive = false; };
-  }, [embedded, open]);
 
   const showImportCard = sources.length === 0 || importExpanded || Boolean(draft.trim()) || Boolean(importErr) || importing;
   const activeId = sources.find((s) => s.id === prefs.activePluginId)?.id ?? sources[0]?.id ?? "";
@@ -1448,15 +1440,6 @@ function MangaManageSheet({
           })}
         </div>
       )}
-      <Button onClick={() => setClearCacheOpen(true)} className="ios-settings-row text-left pressable w-full">
-        <div className="flex-1 min-w-0">
-          <div className="text-[14px] text-on">{tr("settings.clearCache")}</div>
-          <div className="text-[12px] text-mut">
-            {tr("manga.cacheHint", cacheBytes === null ? "…" : cacheBytes >= 1048576 ? `${(cacheBytes / 1048576).toFixed(1)} MB` : `${Math.round(cacheBytes / 1024)} KB`)}
-          </div>
-        </div>
-        <IChevR size={15} className="text-mut" />
-      </Button>
     </div>
   );
 
@@ -1473,22 +1456,6 @@ function MangaManageSheet({
       onConfirm={async () => {
         if (!confirmRemove) return;
         if (await doRemove(confirmRemove)) setConfirmRemove(null);
-      }}
-    />
-  );
-
-  const clearCacheConfirm = (
-    <ConfirmDialog
-      open={clearCacheOpen}
-      onClose={() => setClearCacheOpen(false)}
-      title={tr("settings.clearCache")}
-      body={<p>{tr("manga.cacheHint", cacheBytes === null ? "…" : `${(cacheBytes / 1048576).toFixed(1)} MB`)}</p>}
-      confirmLabel={tr("settings.clearCache")}
-      onConfirm={async () => {
-        await api.clearCache().catch(() => null);
-        setCacheBytes(0);
-        setClearCacheOpen(false);
-        toast(tr("manga.cacheCleared"), "ok");
       }}
     />
   );
@@ -1573,7 +1540,6 @@ function MangaManageSheet({
         {/* 照视频源 SourceManager embedded 容器 px-5 py-4，内容不贴卡边 */}
         <div className="px-5 py-4">{body}</div>
         {confirm}
-        {clearCacheConfirm}
         {groupsSheet}
         {cookieSheet}
       </>
@@ -1588,7 +1554,6 @@ function MangaManageSheet({
       />
       <div className="scroll-y overflow-y-auto p-4">{body}</div>
       {confirm}
-      {clearCacheConfirm}
       {groupsSheet}
       {cookieSheet}
     </div>

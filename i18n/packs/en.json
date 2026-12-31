@@ -1524,8 +1524,6 @@
     "manga.readTo": "Read to {0}",
     "manga.readerMode": "Reading mode",
     "manga.readerSettings": "Reading settings",
-    "manga.cacheHint": "Manga image cache {0}, shared with video",
-    "manga.cacheCleared": "Cache cleared",
     "manga.hasUpdate": "Updated",
     "manga.updatesCount": "{0} updated",
     "manga.readerWidth": "Image width",

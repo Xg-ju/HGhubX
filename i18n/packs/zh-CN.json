@@ -1524,8 +1524,6 @@
     "manga.readTo": "读到 {0}",
     "manga.readerMode": "阅读模式",
     "manga.readerSettings": "阅读设置",
-    "manga.cacheHint": "漫画图片缓存 {0}，与视频共用",
-    "manga.cacheCleared": "缓存已清理",
     "manga.hasUpdate": "有更新",
     "manga.updatesCount": "{0} 部有更新",
     "manga.readerWidth": "图片宽度",
