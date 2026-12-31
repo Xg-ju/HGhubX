@@ -1401,25 +1401,24 @@ html[data-oled-guard="on"] .win-sidebar {
   100% { opacity: 0; scale: 1.15; translate: 0 -7px; }
 }
 
-/* 自定义背景（设置「外观与通用」，默认关）：图片铺在最底层并压暗，
+/* 自定义背景（设置「外观与通用」，默认关）：图片铺在最底层，清晰原图不模糊，透明度控制露出程度，
    页面底色变透明露出背景；卡片/弹窗/底栏保持官方不透明表面，
    阅读器与播放页根节点自带不透明底，不套背景。关掉即官方原样。 */
 html.hg-custom-bg body::before {
   content: "";
   position: fixed;
-  inset: -24px;
+  inset: 0;
   z-index: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(rgb(4 6 10 / var(--hg-custom-bg-dim, 0.55)), rgb(4 6 10 / var(--hg-custom-bg-dim, 0.55))),
+    linear-gradient(rgb(4 6 10 / var(--hg-custom-bg-transparency, 0.55)), rgb(4 6 10 / var(--hg-custom-bg-transparency, 0.55))),
     var(--hg-custom-bg-image);
   background-size: cover;
   background-position: center;
-  filter: blur(2px) saturate(0.92);
 }
 html.hg-custom-bg.theme-light body::before {
   background-image:
-    linear-gradient(rgb(243 245 248 / var(--hg-custom-bg-dim, 0.55)), rgb(243 245 248 / var(--hg-custom-bg-dim, 0.55))),
+    linear-gradient(rgb(243 245 248 / var(--hg-custom-bg-transparency, 0.55)), rgb(243 245 248 / var(--hg-custom-bg-transparency, 0.55))),
     var(--hg-custom-bg-image);
 }
 html.hg-custom-bg [id="root"] { position: relative; z-index: 1; }
@@ -1445,20 +1444,3 @@ html.hg-custom-bg .continue-watching-shelf.is-contained::after { --shelf-fade-bg
 html.hg-custom-bg .video-details-panel .ios-shelf-wrap { --shelf-fade-bg: var(--p-s1); }
 html.hg-custom-bg .sticky.bg-bg { background-color: var(--glass-bg-strong) !important; }
 
-/* 主题色（设置「外观与通用」，默认官方）：只换强调色及派生色，不动布局 */
-html[data-hg-accent] {
-  --p-accent: var(--hg-accent-dark);
-  --motion-accent: var(--hg-accent-dark);
-  --p-pc: color-mix(in srgb, var(--hg-accent-dark) 18%, var(--p-s1));
-  --p-on-pc: var(--hg-accent-dark);
-  --p-glow: color-mix(in srgb, var(--hg-accent-dark) 22%, transparent);
-  --p-tint: color-mix(in srgb, var(--hg-accent-dark) 16%, transparent);
-}
-html[data-hg-accent].theme-light {
-  --p-accent: var(--hg-accent-light);
-  --motion-accent: var(--hg-accent-light);
-  --p-pc: color-mix(in srgb, var(--hg-accent-light) 12%, var(--p-s1));
-  --p-on-pc: var(--hg-accent-light);
-  --p-glow: color-mix(in srgb, var(--hg-accent-light) 16%, transparent);
-  --p-tint: color-mix(in srgb, var(--hg-accent-light) 12%, transparent);
-}

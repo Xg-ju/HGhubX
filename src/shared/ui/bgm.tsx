@@ -9,7 +9,7 @@ import { useNavigation, useNavigationStack, useSourceState } from "../model/stor
 
 export const BGM_KEY = "hghubx_bgm_v1";
 export const BGM_CUSTOM_KEY = "hghubx_bgm_custom_v1";
-export const BGM_CUSTOM_MAX_BYTES = 6 * 1024 * 1024;
+export const BGM_CUSTOM_MAX_BYTES = 50 * 1024 * 1024;
 
 export type BgmTrack = "piano" | "rain" | "waves" | "custom";
 
@@ -66,6 +66,26 @@ export function useBgm(): BgmState {
   );
 }
 
+export type BgmPlayError = "blocked" | "failed" | null;
+let playError: BgmPlayError = null;
+export function useBgmPlayError(): BgmPlayError {
+  return useSyncExternalStore(
+    (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
+    () => playError,
+    () => null,
+  );
+}
+function setPlayError(next: BgmPlayError) {
+  if (playError === next) return;
+  playError = next;
+  listeners.forEach((fn) => fn());
+}
+/** 用户点按重试（手势内调用，满足 iOS 自动播放限制）。 */
+export function retryBgm() {
+  setPlayError(null);
+  engine.sync();
+}
+
 export function setBgmOn(on: boolean): boolean {
   return commit({ ...bgmState(), on });
 }
@@ -78,32 +98,75 @@ export function setBgmVolume(volume: number): boolean {
   return commit({ ...bgmState(), volume: Math.min(1, Math.max(0, volume)) });
 }
 
-/** 导入自己的音频（本地存储，不进备份）。超限或存不下返回 false。 */
+/* 导入音频本体存 IndexedDB（Blob 原样存，不占 localStorage 配额，
+ * 上限 50MB）；旧版 localStorage dataURL 首次读取时自动迁移。 */
+const BGM_DB = "hghubx_bgm";
+function idbOpen(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(BGM_DB, 1);
+    req.onupgradeneeded = () => { req.result.createObjectStore("files"); };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbPutCustom(name: string, blob: Blob): Promise<boolean> {
+  try {
+    const db = await idbOpen();
+    return await new Promise<boolean>((resolve) => {
+      const tx = db.transaction("files", "readwrite");
+      tx.objectStore("files").put({ name, blob }, "custom");
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch { return false; }
+}
+async function idbGetCustom(): Promise<{ name: string; blob: Blob } | null> {
+  try {
+    const db = await idbOpen();
+    return await new Promise((resolve) => {
+      const req = db.transaction("files", "readonly").objectStore("files").get("custom");
+      req.onsuccess = () => resolve(
+        req.result && req.result.blob instanceof Blob ? req.result : null);
+      req.onerror = () => resolve(null);
+    });
+  } catch { return null; }
+}
+async function idbClearCustom(): Promise<void> {
+  try {
+    const db = await idbOpen();
+    db.transaction("files", "readwrite").objectStore("files").delete("custom");
+  } catch { /* ignore */ }
+}
+
+/** 导入自己的音频（IndexedDB 本地存储，不进备份）。超限或存不下返回 false。 */
 export async function importBgmCustom(file: File): Promise<boolean> {
   if (file.size > BGM_CUSTOM_MAX_BYTES) return false;
-  const dataUrl = await new Promise<string>((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
-    reader.onerror = () => resolve("");
-    reader.readAsDataURL(file);
+  if (!(await idbPutCustom(file.name, file))) return false;
+  try { localStorage.removeItem(BGM_CUSTOM_KEY); } catch { /* ignore */ }
+  engine.customDataUrl = "";
+  if (engine.customObjectUrl) URL.revokeObjectURL(engine.customObjectUrl);
+  engine.customObjectUrl = URL.createObjectURL(file);
+  engine.customSrcKey = "";
+  engine.customLoaded = true;
+  const current = bgmState();
+  return commit({
+    ...current,
+    on: true,
+    track: "custom",
+    customName: file.name,
+    volume: Math.max(current.volume, 0.4),
   });
-  if (!dataUrl.startsWith("data:audio/") && !dataUrl.startsWith("data:application/octet-stream")) {
-    return false;
-  }
-  try {
-    localStorage.setItem(BGM_CUSTOM_KEY, JSON.stringify({ name: file.name, dataUrl }));
-  } catch {
-    return false;
-  }
-  engine.customDataUrl = dataUrl;
-  return commit({ ...bgmState(), track: "custom", customName: file.name });
 }
 
 export function clearBgmCustom(): boolean {
-  try {
-    localStorage.removeItem(BGM_CUSTOM_KEY);
-  } catch { /* ignore */ }
+  try { localStorage.removeItem(BGM_CUSTOM_KEY); } catch { /* ignore */ }
+  void idbClearCustom();
   engine.customDataUrl = "";
+  if (engine.customObjectUrl) URL.revokeObjectURL(engine.customObjectUrl);
+  engine.customObjectUrl = "";
+  engine.customSrcKey = "";
+  engine.customLoaded = false;
+  setPlayError(null);
   const current = bgmState();
   return commit({
     ...current,
@@ -112,12 +175,55 @@ export function clearBgmCustom(): boolean {
   });
 }
 
-function readCustomDataUrl(): string {
+function readLegacyDataUrl(): string {
   try {
     const raw = localStorage.getItem(BGM_CUSTOM_KEY);
     if (!raw) return "";
     const parsed = JSON.parse(raw) as { dataUrl?: string };
     return typeof parsed.dataUrl === "string" ? parsed.dataUrl : "";
+  } catch {
+    return "";
+  }
+}
+
+/** 异步装载导入音频：IndexedDB 优先，旧 dataURL 迁移后删除。 */
+async function loadCustomObjectUrl(): Promise<void> {
+  if (engine.customLoaded || engine.customLoading) return;
+  engine.customLoading = true;
+  try {
+    const stored = await idbGetCustom();
+    if (stored) {
+      engine.customObjectUrl = URL.createObjectURL(stored.blob);
+    } else {
+      const legacy = readLegacyDataUrl();
+      if (legacy) {
+        const url = dataUrlToObjectUrl(legacy);
+        if (url) {
+          engine.customObjectUrl = url;
+          const blob = await (await fetch(url)).blob().catch(() => null);
+          if (blob && await idbPutCustom(bgmState().customName, blob)) {
+            try { localStorage.removeItem(BGM_CUSTOM_KEY); } catch { /* ignore */ }
+          }
+        }
+      }
+    }
+    engine.customLoaded = true;
+  } finally {
+    engine.customLoading = false;
+  }
+  engine.sync();
+}
+
+function dataUrlToObjectUrl(dataUrl: string): string {
+  try {
+    const comma = dataUrl.indexOf(",");
+    if (comma < 0) return "";
+    const meta = dataUrl.slice(0, comma);
+    const mime = /data:([^;]+)/.exec(meta)?.[1] || "audio/mpeg";
+    const binary = atob(dataUrl.slice(comma + 1));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return URL.createObjectURL(new Blob([bytes], { type: mime }));
   } catch {
     return "";
   }
@@ -132,6 +238,11 @@ interface Engine {
   playingTrack: BgmTrack | null;
   audioEl: HTMLAudioElement | null;
   customDataUrl: string;
+  customObjectUrl: string;
+  customSrcKey: string;
+  playPending: boolean;
+  customLoaded: boolean;
+  customLoading: boolean;
   /** 视频页/切后台等外部暂停原因。 */
   suspended: boolean;
   sync: () => void;
@@ -145,6 +256,11 @@ const engine: Engine = {
   playingTrack: null,
   audioEl: null,
   customDataUrl: "",
+  customObjectUrl: "",
+  customSrcKey: "",
+  playPending: false,
+  customLoaded: false,
+  customLoading: false,
   suspended: false,
   sync() {
     const current = bgmState();
@@ -160,17 +276,44 @@ const engine: Engine = {
       engine.stopCurrent?.();
       engine.stopCurrent = null;
       engine.playingTrack = "custom";
-      if (!engine.customDataUrl) engine.customDataUrl = readCustomDataUrl();
-      if (!engine.customDataUrl) return;
+      if (!engine.customObjectUrl) {
+        if (!engine.customLoaded) {
+          void loadCustomObjectUrl();
+          return;
+        }
+        setPlayError("failed");
+        return;
+      }
       if (!engine.audioEl) {
         engine.audioEl = new Audio();
         engine.audioEl.loop = true;
+        engine.audioEl.preload = "auto";
+        engine.audioEl.setAttribute("playsinline", "");
+        engine.audioEl.addEventListener("playing", () => setPlayError(null));
+        engine.audioEl.addEventListener("error", () => {
+          if (bgmState().on && bgmState().track === "custom") setPlayError("failed");
+        });
       }
-      if (engine.audioEl.src !== engine.customDataUrl) {
-        engine.audioEl.src = engine.customDataUrl;
+      /* src 只在曲目变化时赋值：反复赋同一 dataURL 会打断加载，
+       * play() 以 AbortError 失败且被吞，表现为一直没声。 */
+      if (engine.customSrcKey !== engine.customObjectUrl) {
+        engine.customSrcKey = engine.customObjectUrl;
+        engine.audioEl.src = engine.customObjectUrl;
+        engine.audioEl.load();
       }
       engine.audioEl.volume = current.volume;
-      void engine.audioEl.play().catch(() => { /* 等用户手势时由 host 再触发 */ });
+      if (!engine.audioEl.paused || engine.playPending) return;
+      engine.playPending = true;
+      engine.audioEl.play().then(
+        () => { engine.playPending = false; setPlayError(null); },
+        (err: unknown) => {
+          engine.playPending = false;
+          const name = err instanceof Error ? err.name : "";
+          /* 导入是异步读文件，手势激活已过期，iOS 会以
+           * NotAllowedError 拒绝——别静默，提示用户点按播放。 */
+          setPlayError(name === "NotAllowedError" ? "blocked" : "failed");
+        },
+      );
       return;
     }
     engine.audioEl?.pause();
@@ -332,18 +475,24 @@ export function BgmHost() {
       }
     };
     const onGesture = () => {
-      if (bgmState().on) {
-        if (engine.ctx?.state === "suspended") void engine.ctx.resume().catch(() => {});
-        engine.sync();
-      }
+      if (!bgmState().on) return;
+      if (engine.ctx?.state === "suspended") void engine.ctx.resume().catch(() => {});
+      /* 只在确实没出声时补触发，避免每次点按重走播放链。 */
+      const customPaused = bgmState().track === "custom"
+        && (!engine.audioEl || engine.audioEl.paused);
+      if (customPaused || playError) engine.sync();
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pointerdown", onGesture);
+    window.addEventListener("touchend", onGesture);
+    window.addEventListener("click", onGesture);
     window.addEventListener("keydown", onGesture);
     engine.sync();
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pointerdown", onGesture);
+      window.removeEventListener("touchend", onGesture);
+      window.removeEventListener("click", onGesture);
       window.removeEventListener("keydown", onGesture);
     };
   }, []);

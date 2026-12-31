@@ -15,7 +15,6 @@ import { LanInterconnectIcon } from "./lan/lanIcons";
 import ContentPreferencesSettings from "./ContentPreferencesSettings";
 import BackupRestore from "./BackupRestore";
 import CustomBackgroundSetting from "./CustomBackgroundSetting";
-import ThemeColorSetting from "./ThemeColorSetting";
 import BgmSetting from "./BgmSetting";
 import { setSeasonParticles, useSeasonParticles } from "../../shared/ui/seasonParticles";
 import SettingsSection from "./SettingsSection";
@@ -788,7 +787,6 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
             </div>
             <SeasonParticlesSetting />
             <CustomBackgroundSetting />
-            <ThemeColorSetting />
             <BgmSetting />
             {isMobile && <div className="ios-settings-row flex-wrap">
               <span className="ios-setting-icon"><IBoltF size={16} /></span>

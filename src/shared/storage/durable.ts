@@ -33,7 +33,6 @@ const DURABLE_KEYS = new Set([
   "hghubx_iptv_recent_v1",
   "hghubx_custom_background_v1", // 自定义背景图/压暗/开关
   "hghubx_season_particles_v1",
-  "hghubx_theme_color_v1",
   "hghubx_bgm_v1", // 背景音乐开关/选曲/音量（导入音频本体不镜像）
 ]);
 
@@ -100,6 +99,9 @@ export async function hydrateDurable(): Promise<void> {
     return;
   }
   if (!remote || typeof remote !== "object") return;
+  /* 已移除的主题色偏好：本地与镜像文件一并清掉，免得继续生效。 */
+  try { window.localStorage.removeItem("hghubx_theme_color_v1"); } catch { /* ignore */ }
+  void invoke("durable_kv_set", { key: "hghubx_theme_color_v1", value: null }).catch(() => {});
   hydrating = true;
   try {
     for (const key of DURABLE_KEYS) {

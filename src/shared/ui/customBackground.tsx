@@ -1,5 +1,5 @@
 /* 自定义背景：盖在官方 UI 下面的一层皮。
- * 默认关；开启后 body::before 铺用户图片（压暗+轻模糊，见 index.css
+ * 默认关；开启后 body::before 铺用户图片（清晰原图+透明度，见 index.css
  * html.hg-custom-bg 规则），页面底色变透明露出背景，卡片/弹窗/底栏
  * 保持官方不透明表面。阅读器与播放页根节点自带不透明底，不套背景。
  * 关掉或恢复默认即完全回到官方原样，不动布局与入口。 */
@@ -7,27 +7,29 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 export const CUSTOM_BG_KEY = "hghubx_custom_background_v1";
-export const CUSTOM_BG_DIM_DEFAULT = 0.55;
-export const CUSTOM_BG_DIM_MIN = 0.15;
-export const CUSTOM_BG_DIM_MAX = 0.9;
+/* 透明度：数值越大背景越淡、字越清楚。默认 0.55 与旧版压暗默认值
+ * 等效（旧 dim 直接迁移为同数值 transparency，观感不变、只去模糊）。 */
+export const CUSTOM_BG_TRANSPARENCY_DEFAULT = 0.55;
+export const CUSTOM_BG_TRANSPARENCY_MIN = 0.15;
+export const CUSTOM_BG_TRANSPARENCY_MAX = 0.9;
 
 export interface CustomBackgroundState {
   /** 是否启用（默认关；上传图片后自动开，关掉保留图片可再开）。 */
   on: boolean;
   /** 压缩后的 JPEG data URL；空串表示未上传。 */
   image: string;
-  /** 压暗程度 0.15–0.9（浅色主题为压淡，保证文字可读）。 */
-  dim: number;
+  /** 背景透明度 0.15–0.9，越大越淡（保证文字可读下限）。 */
+  transparency: number;
 }
 
-const DEFAULT_STATE: CustomBackgroundState = { on: false, image: "", dim: CUSTOM_BG_DIM_DEFAULT };
+const DEFAULT_STATE: CustomBackgroundState = { on: false, image: "", transparency: CUSTOM_BG_TRANSPARENCY_DEFAULT };
 
 let state: CustomBackgroundState | null = null;
 const listeners = new Set<() => void>();
 
-function clampDim(dim: number): number {
-  if (!Number.isFinite(dim)) return CUSTOM_BG_DIM_DEFAULT;
-  return Math.min(CUSTOM_BG_DIM_MAX, Math.max(CUSTOM_BG_DIM_MIN, dim));
+function clampTransparency(value: number): number {
+  if (!Number.isFinite(value)) return CUSTOM_BG_TRANSPARENCY_DEFAULT;
+  return Math.min(CUSTOM_BG_TRANSPARENCY_MAX, Math.max(CUSTOM_BG_TRANSPARENCY_MIN, value));
 }
 
 export function customBackgroundState(): CustomBackgroundState {
@@ -36,11 +38,11 @@ export function customBackgroundState(): CustomBackgroundState {
     try {
       const raw = localStorage.getItem(CUSTOM_BG_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as Partial<CustomBackgroundState>;
+        const parsed = JSON.parse(raw) as Partial<CustomBackgroundState> & { dim?: number };
         state = {
           on: parsed.on === true && typeof parsed.image === "string" && parsed.image.startsWith("data:image/"),
           image: typeof parsed.image === "string" && parsed.image.startsWith("data:image/") ? parsed.image : "",
-          dim: clampDim(Number(parsed.dim)),
+          transparency: clampTransparency(Number(parsed.transparency ?? parsed.dim)),
         };
       }
     } catch { /* 损坏数据按默认关处理，不挡启动 */ }
@@ -53,11 +55,11 @@ function applyToDocument(next: CustomBackgroundState) {
   if (next.on && next.image) {
     root.classList.add("hg-custom-bg");
     root.style.setProperty("--hg-custom-bg-image", `url("${next.image}")`);
-    root.style.setProperty("--hg-custom-bg-dim", String(clampDim(next.dim)));
+    root.style.setProperty("--hg-custom-bg-transparency", String(clampTransparency(next.transparency)));
   } else {
     root.classList.remove("hg-custom-bg");
     root.style.removeProperty("--hg-custom-bg-image");
-    root.style.removeProperty("--hg-custom-bg-dim");
+    root.style.removeProperty("--hg-custom-bg-transparency");
   }
 }
 
@@ -96,9 +98,9 @@ export function setCustomBackgroundOn(on: boolean): boolean {
   return commit({ ...current, on });
 }
 
-export function setCustomBackgroundDim(dim: number): boolean {
+export function setCustomBackgroundTransparency(transparency: number): boolean {
   const current = customBackgroundState();
-  return commit({ ...current, dim: clampDim(dim) });
+  return commit({ ...current, transparency: clampTransparency(transparency) });
 }
 
 /** 上传新图并自动开启。 */
@@ -107,7 +109,7 @@ export function setCustomBackgroundImage(image: string): boolean {
   return commit({ ...current, image, on: Boolean(image) });
 }
 
-/** 一键恢复官方：清掉图片与开关，压暗程度回到默认。 */
+/** 一键恢复官方：清掉图片与开关，透明度回到默认。 */
 export function clearCustomBackground(): boolean {
   return commit({ ...DEFAULT_STATE });
 }

@@ -72,7 +72,6 @@ const BASE_KEYWORDS: Record<SettingGroup, KeywordSpec> = {
       N_("settings.boldTextOff"),
       N_("settings.seasonParticles"),
       N_("settings.customBackground"),
-      N_("settings.themeColor"),
       N_("settings.bgm"),
       N_("settings.startupPage"),
       N_("settings.language.title"),

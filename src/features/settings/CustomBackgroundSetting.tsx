@@ -1,6 +1,6 @@
 /* 设置「自定义背景」：外观组内，照季节粒子行与备份行样式。
  * 上传图片后自动开启并套到所有页面（阅读器/播放页除外），
- * 压暗程度可调，恢复官方一键清掉。默认关。 */
+ * 透明度可调，恢复官方一键清掉。默认关。 */
 import { useRef } from "react";
 import { useToast } from "../../shared/model/store";
 import { tr } from "../../shared/i18n";
@@ -9,10 +9,10 @@ import { Toggle } from "../../shared/ui/ui";
 import { ILayers } from "../../shared/ui/icons";
 import {
   clearCustomBackground,
-  CUSTOM_BG_DIM_MAX,
-  CUSTOM_BG_DIM_MIN,
+  CUSTOM_BG_TRANSPARENCY_MAX,
+  CUSTOM_BG_TRANSPARENCY_MIN,
   fileToBackgroundDataUrl,
-  setCustomBackgroundDim,
+  setCustomBackgroundTransparency,
   setCustomBackgroundImage,
   setCustomBackgroundOn,
   useCustomBackground,
@@ -84,21 +84,26 @@ export default function CustomBackgroundSetting() {
         />
       </div>
       {bg.image && (
+        <>
         <label className="ios-settings-row">
-          <span className="text-[14px] text-on shrink-0">{tr("settings.customBackground.dim")}</span>
+          <span className="text-[14px] text-on shrink-0">{tr("settings.customBackground.transparency")}</span>
           <input
             type="range"
             className="hg-range flex-1 min-w-0"
-            min={CUSTOM_BG_DIM_MIN}
-            max={CUSTOM_BG_DIM_MAX}
+            min={CUSTOM_BG_TRANSPARENCY_MIN}
+            max={CUSTOM_BG_TRANSPARENCY_MAX}
             step={0.05}
-            value={bg.dim}
-            aria-label={tr("settings.customBackground.dim")}
-            data-custom-bg-dim=""
-            onChange={(e) => setCustomBackgroundDim(Number(e.target.value))}
+            value={bg.transparency}
+            aria-label={tr("settings.customBackground.transparency")}
+            data-custom-bg-transparency=""
+            onChange={(e) => setCustomBackgroundTransparency(Number(e.target.value))}
           />
-          <span className="text-[12px] text-mut shrink-0 tabular-nums">{Math.round(bg.dim * 100)}%</span>
+          <span className="text-[12px] text-mut shrink-0 tabular-nums">{Math.round(bg.transparency * 100)}%</span>
         </label>
+        <div className="ios-settings-row">
+          <span className="text-[12px] text-mut">{tr("settings.customBackground.transparencyHint")}</span>
+        </div>
+        </>
       )}
     </>
   );

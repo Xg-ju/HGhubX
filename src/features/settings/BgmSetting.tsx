@@ -10,8 +10,10 @@ import {
   importBgmCustom,
   setBgmOn,
   setBgmTrack,
+  retryBgm,
   setBgmVolume,
   useBgm,
+  useBgmPlayError,
   type BgmTrack,
 } from "../../shared/ui/bgm";
 
@@ -25,6 +27,7 @@ const TRACKS: { id: BgmTrack; labelKey: Parameters<typeof tr>[0] }[] = [
 export default function BgmSetting() {
   const toast = useToast();
   const bgm = useBgm();
+  const playError = useBgmPlayError();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const onPick = async (file: File | undefined) => {
@@ -85,6 +88,16 @@ export default function BgmSetting() {
         </div>
         {bgm.customName && (
           <div className="w-full text-[12px] text-mut truncate">{bgm.customName}</div>
+        )}
+        {bgm.on && playError && (
+          <button
+            type="button"
+            data-bgm-retry=""
+            onClick={() => retryBgm()}
+            className="w-full text-left text-[13px] text-primary pressable"
+          >
+            {playError === "blocked" ? tr("settings.bgm.tapToPlay") : tr("settings.bgm.playFailed")}
+          </button>
         )}
         <input
           ref={fileRef}
