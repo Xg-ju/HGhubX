@@ -1486,6 +1486,7 @@
     "manga.chaptersDesc": "Newest first",
     "manga.completed": "Completed",
     "manga.continueReading": "Continue · {0}",
+    "manga.continueReadingTitle": "Continue reading",
     "manga.createGroup": "Create group",
     "manga.emptyResult": "No manga found",
     "manga.enterManga": "Read manga first",

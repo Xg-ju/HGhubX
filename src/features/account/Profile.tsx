@@ -33,7 +33,7 @@ import { readFavoriteOrderMap } from "../../shared/storage/storage";
 import type { SourceSessionSummary } from "../../shared/api/api";
 import { SourceSelect } from "../../shared/ui/SourceSelect";
 import { useAccount, useAccountScope, useHistory, useNavigationActions, useSourceState, useToast, type WatchProgress } from "../../shared/model/store";
-import { Avatar, ConfirmDialog, Empty, Modal, PosterGridSkeleton, Sheet } from "../../shared/ui/ui";
+import { Avatar, ConfirmDialog, Empty, Img, Modal, PosterGridSkeleton, Sheet } from "../../shared/ui/ui";
 import { ActiveSourcePill } from "../../shared/ui/ActiveSourcePill";
 import { LocalSearchInput } from "../../shared/ui/LocalSearchInput";
 import { ScrollEdgeButtons } from "../../shared/ui/ScrollEdgeButtons";
@@ -43,8 +43,9 @@ import { classifyCoverAspect, type CoverAspect } from "../../shared/ui/coverFit"
 import { cardEpisodeLabel } from "../../shared/lib/episodeDisplay";
 import { useContentPreferences } from "../../shared/model/contentPreferences";
 import { CollectionLink, CollectionLinks } from "../../shared/ui/CollectionLink";
-import { ICheck, IChevR, IChevronDown, IClock, IHeart, ILayers, ILogout, IRefresh, IScan, ISearch, ISettingsF, IStar, IUser, IFilter } from "../../shared/ui/icons";
+import { IBook, ICheck, IChevR, IChevronDown, IClock, IHeart, ILayers, ILogout, IRefresh, IScan, ISearch, ISettingsF, IStar, IUser, IFilter } from "../../shared/ui/icons";
 import { ContinueWatchingRail, type ContinueWatchingItem } from "./ContinueWatchingRail";
+import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
 import { PULL_REFRESHING_HEIGHT, usePullToRefresh } from "./usePullToRefresh";
 import { formatI18nList, tr } from "../../shared/i18n";
 import { notifySourceChanged } from "../../shared/lib/sourceEvents";
@@ -2141,7 +2142,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
 
   /* 类型切换只在右上胶囊弹窗顶部分段（照搜索页分段样式），
      下方收藏/历史分段与卡片照官方原样，不再放视频/漫画小标签。
-     计数并入分段标签。 */
+     分段只显示类型名，不带计数。 */
   const switchKind = (kind: "video" | "post" | "manga") => {
     if (tab === "fav") setFavKind(kind); else setHistoryKind(kind === "manga" ? "manga" : "video");
     setFavFilter("all"); setFavSeriesFilter("all");
@@ -2149,15 +2150,15 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     if (kind === "manga") { setVideoSwitchOpen(false); setMangaSwitchOpen(true); }
     else { setMangaSwitchOpen(false); setVideoSwitchOpen(true); }
   };
-  const kindOptions: { kind: "video" | "post" | "manga"; label: string; count: number }[] = tab === "fav"
+  const kindOptions: { kind: "video" | "post" | "manga"; label: string }[] = tab === "fav"
     ? [
-        { kind: "video", label: tr("common.video"), count: isMultiSource ? scopedVideoEntries.length : favoriteFilterData.seriesCounts.all },
-        ...(anyPostsSupported ? [{ kind: "post" as const, label: tr("common.posts"), count: isMultiSource ? scopedPostEntries.length : postFavs.length }] : []),
-        { kind: "manga", label: tr("nav.manga"), count: mangaFavs.length },
+        { kind: "video", label: tr("common.video") },
+        ...(anyPostsSupported ? [{ kind: "post" as const, label: tr("common.posts") }] : []),
+        { kind: "manga", label: tr("nav.manga") },
       ]
     : [
-        { kind: "video", label: tr("common.video"), count: history.length },
-        { kind: "manga", label: tr("nav.manga"), count: mangaHistory.length },
+        { kind: "video", label: tr("common.video") },
+        { kind: "manga", label: tr("nav.manga") },
       ];
   const currentKind = tab === "fav" ? favKind : historyKind;
   const kindSegment = (
@@ -2171,7 +2172,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
           <Button key={o.kind} aria-pressed={currentKind === o.kind}
             style={currentKind === o.kind ? undefined : { color: "var(--p-on)" }}
             onClick={() => switchKind(o.kind)}>
-            {o.label}{o.count > 0 ? ` ${o.count}` : ""}
+            {o.label}
           </Button>
         ))}
       </SegmentedControl>
@@ -2228,6 +2229,55 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
       </div>
     ) : (
       <Empty icon={<IClock size={24} />} title={tr("manga.noReadingHistoryYet")} sub={tr("manga.readMangaWillAppearHere")} action={tr("account.explore")} onAction={() => setAppTab("manga")} />
+    );
+  })() : null;
+
+
+  /* 漫画类型下继续阅读：照继续观看卡片样式，数据换漫画历史进度。 */
+  const mangaContinueRail = showingManga && mangaHistory.length > 0 ? (() => {
+    const items = mangaHistory.slice(0, MAX_CONTINUE_WATCHING);
+    const renderCard = (entry: MangaProgress, mode: "single" | "rail") => {
+      const isSingle = mode === "single";
+      return (
+        <Button key={`${entry.pluginId}|${entry.mangaId}`} data-card="" data-continue-reading=""
+          onClick={() => push({ kind: "mangaReader", pluginId: entry.pluginId, mangaId: entry.mangaId,
+            mangaTitle: entry.title, cover: entry.cover, chapterId: entry.chapterId,
+            chapterTitle: entry.chapterTitle, chapters: [{ id: entry.chapterId, title: entry.chapterTitle }] })}
+          aria-label={`${tr("manga.continueReadingTitle")} ${entry.title} ${tr("manga.readTo", entry.chapterTitle)}`}
+          className={`continue-card ${isSingle ? "is-single" : "is-rail"} pressable a-rise`}>
+          <span className="continue-card-thumb">
+            {entry.cover ? <Img src={entry.cover} sourceId={entry.pluginId} coverRole="post" alt="" eager />
+              : <span aria-hidden="true" className="continue-card-fallback"><IBook size={15} /></span>}
+          </span>
+          <span className="continue-card-copy">
+            {isSingle ? (<>
+              <span className="continue-card-meta-row">
+                <span className="continue-card-tag">{tr("manga.continueReadingTitle")}</span>
+                <span aria-hidden="true" className="continue-card-dot">·</span>
+                <span className="continue-card-progress">{tr("manga.readTo", entry.chapterTitle)}</span>
+              </span>
+              <span className="continue-card-title is-single">{entry.title}</span>
+            </>) : (<>
+              <span className="continue-card-title">{entry.title}</span>
+              <span className="continue-card-progress">{tr("manga.readTo", entry.chapterTitle)}</span>
+            </>)}
+          </span>
+          {isSingle && <IChevR aria-hidden="true" size={16} className="continue-card-chev" />}
+        </Button>
+      );
+    };
+    if (items.length === 1) return <div className={`${compactDesktop ? "mt-2.5" : "mt-4"} shrink-0`}>{renderCard(items[0], "single")}</div>;
+    return (
+      <section className={`continue-watching-section ${compactDesktop ? "mt-3" : "mt-4"} shrink-0`} aria-label={tr("manga.continueReadingTitle")}>
+        <div className="continue-watching-head">
+          <h2 className="continue-watching-title">{tr("manga.continueReadingTitle")}</h2>
+          <span className="continue-watching-count">{items.length}</span>
+        </div>
+        <HorizontalShelf label={tr("manga.continueReadingTitle")} active={active} itemCount={items.length}
+          bleed={isMobile} className="continue-watching-shelf" railClassName="continue-watching-rail">
+          {items.map((entry) => renderCard(entry, "rail"))}
+        </HorizontalShelf>
+      </section>
     );
   })() : null;
 
@@ -2563,7 +2613,8 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
           </CollectionLinks>
         )}
 
-        {/* 继续观看：单条宽卡或多条横向续播轨，一键直达断点 */}
+        {/* 继续观看/继续阅读：随当前类型切换，漫画类型不显示视频继续观看 */}
+        {showingManga ? mangaContinueRail : (
         <ContinueWatchingRail
           items={continueWatchingItems}
           active={active}
@@ -2591,7 +2642,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
           }}
           onCoverDimensions={handleContinueCoverDimensions}
           onCoverError={handleContinueCoverError}
-        />
+        />)}
 
         {/* 我的内容 */}
         {compactDesktop ? (

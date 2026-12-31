@@ -1486,6 +1486,7 @@
     "manga.chaptersDesc": "倒序",
     "manga.completed": "已完结",
     "manga.continueReading": "继续阅读 · {0}",
+    "manga.continueReadingTitle": "继续阅读",
     "manga.createGroup": "新建分组",
     "manga.emptyResult": "没有找到漫画",
     "manga.enterManga": "先看漫画",
