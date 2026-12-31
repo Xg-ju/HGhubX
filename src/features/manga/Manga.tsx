@@ -64,6 +64,38 @@ function writeMangaCheck(source: MangaSourceInfo, result: "passed" | "failed") {
   } catch { /* 存储满时保留内存态 */ }
 }
 
+/* 新导入/未检测过的漫画源自动检测（切换弹窗与管理页共用）：
+   无有效记录（版本已变也算）才探，并发 2，结果持久化出状态点；
+   在途去重，记录写不进存储时本会话不反复重探同一源。 */
+const mangaCheckInFlight = new Map<string, Promise<boolean>>();
+const mangaAutoAttempted = new Set<string>();
+function autoCheckMangaSources(sources: MangaSourceInfo[], onDone?: () => void) {
+  const records = readMangaChecks();
+  const pending = sources.filter((src) =>
+    records[src.id]?.version !== src.version
+    && !mangaAutoAttempted.has(`${src.id}@${src.version}`));
+  if (pending.length === 0) return;
+  for (const src of pending) mangaAutoAttempted.add(`${src.id}@${src.version}`);
+  let index = 0;
+  const worker = async () => {
+    while (index < pending.length) {
+      const source = pending[index++];
+      const key = `${source.id}@${source.version}`;
+      let probe = mangaCheckInFlight.get(key);
+      if (!probe) {
+        probe = mangaHome(source.id)
+          .then(() => { writeMangaCheck(source, "passed"); return true; })
+          .catch(() => { writeMangaCheck(source, "failed"); return false; })
+          .finally(() => { mangaCheckInFlight.delete(key); });
+        mangaCheckInFlight.set(key, probe);
+      }
+      await probe;
+      onDone?.();
+    }
+  };
+  void Promise.all([worker(), worker()]);
+}
+
 function channelIcon(title: string, index: number) {
   if (/榜|排行/.test(title)) return IAward;
   if (/热门|人气|热度/.test(title)) return IFlame;
@@ -720,29 +752,15 @@ export function MangaSourceSwitcher({
      否则从未手动测试/未启用过的源（如 TIBIU）永远没有状态点。
      并发 2，照管理页 runCheck 用 mangaHome 探活，结果持久化。 */
   const [, setChecksTick] = useState(0);
+  const sourcesKey = sources.map((src) => `${src.id}@${src.version}`).join("|");
   useEffect(() => {
     if (!open) return;
-    const records = readMangaChecks();
-    const pending = sources.filter((src) => records[src.id]?.version !== src.version);
-    if (pending.length === 0) return;
-    let alive = true;
-    let index = 0;
-    const worker = async () => {
-      while (alive && index < pending.length) {
-        const source = pending[index++];
-        try {
-          await mangaHome(source.id);
-          writeMangaCheck(source, "passed");
-        } catch {
-          writeMangaCheck(source, "failed");
-        }
-        if (alive) setChecksTick((n) => n + 1);
-      }
-    };
-    void Promise.all([worker(), worker()]);
-    return () => { alive = false; };
+    /* 源列表异步到达/新导入后 sourcesKey 变化也要补探，此前只依赖
+       open，列表晚到或导入新源时状态点永远不显示。探活不随关弹窗
+       取消，跑完写记录，下次打开即有状态点。 */
+    autoCheckMangaSources(sources, () => setChecksTick((n) => n + 1));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, sourcesKey]);
   const mangaChecks = readMangaChecks();
   const showDiscovery = sources.length > 6 || groups.length > 0;
   const filtered = sources.filter((source) => {
@@ -1029,7 +1047,7 @@ function MangaManageSheet({
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
   const [importGroups, setImportGroups] = useState<{ ids: readonly string[]; name: string } | null>(null);
-  const [checks, setChecks] = useState<Record<string, { state: "running" | "passed" | "failed"; ms?: number; count?: number; error?: string }>>({});
+  const [checks, setChecks] = useState<Record<string, { state: "running" | "passed" | "failed"; version?: string; ms?: number; count?: number; error?: string }>>({});
   const [checkingAll, setCheckingAll] = useState(false);
   const [cookieManagerOpen, setCookieManagerOpen] = useState(false);
   const [lanOpen, setLanOpen] = useState(false);
@@ -1116,7 +1134,7 @@ function MangaManageSheet({
   }, [onPrefs, prefs, toast]);
 
   const runCheck = useCallback(async (source: MangaSourceInfo) => {
-    setChecks((prev) => ({ ...prev, [source.id]: { state: "running" } }));
+    setChecks((prev) => ({ ...prev, [source.id]: { state: "running", version: source.version } }));
     const started = Date.now();
     try {
       const home = await mangaHome(source.id);
@@ -1124,14 +1142,14 @@ function MangaManageSheet({
       writeMangaCheck(source, "passed");
       setChecks((prev) => ({
         ...prev,
-        [source.id]: { state: "passed", ms: Date.now() - started, count },
+        [source.id]: { state: "passed", version: source.version, ms: Date.now() - started, count },
       }));
       return true;
     } catch (e) {
       writeMangaCheck(source, "failed");
       setChecks((prev) => ({
         ...prev,
-        [source.id]: { state: "failed", error: mangaErrorText(e) },
+        [source.id]: { state: "failed", version: source.version, error: mangaErrorText(e) },
       }));
       return false;
     }
@@ -1147,6 +1165,32 @@ function MangaManageSheet({
     setCheckingAll(false);
     toast(tr("source.checkedPassedNotPassed", sources.length, sources.length, passed, sources.length - passed), "info");
   }, [checkingAll, runCheck, sources, toast]);
+
+  /* 管理页（含设置内嵌，open 恒 false 认 embedded）：同步持久化检测
+     记录到列表，并自动检测新导入/未检测过的源，导入后即有状态。 */
+  const managerSourcesKey = sources.map((src) => `${src.id}@${src.version}`).join("|");
+  useEffect(() => {
+    if (!open && !embedded) return;
+    const syncRecords = () => {
+      const records = readMangaChecks();
+      setChecks((prev) => {
+        let next = prev;
+        for (const src of sources) {
+          const record = records[src.id];
+          if (record?.version !== src.version) continue;
+          const current = prev[src.id];
+          if (current?.version === src.version && current.state === record.result) continue;
+          if (current?.state === "running" && current.version === src.version) continue;
+          if (next === prev) next = { ...prev };
+          next[src.id] = { state: record.result, version: src.version };
+        }
+        return next;
+      });
+    };
+    syncRecords();
+    autoCheckMangaSources(sources, syncRecords);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, embedded, managerSourcesKey]);
 
   const checkSourceUpdate = useCallback(async (source: MangaSourceInfo) => {
     try {
@@ -1481,7 +1525,8 @@ function MangaManageSheet({
         <div className="manga-source-list">
           {filtered.map((source) => {
             const isActive = source.id === activeId;
-            const check = checks[source.id];
+            const rawCheck = checks[source.id];
+            const check = rawCheck && (!rawCheck.version || rawCheck.version === source.version) ? rawCheck : undefined;
             const groupNames = prefs.groups.filter((g) => g.sourceIds.includes(source.id));
             if (managing) {
               const checked = selectedIds.has(source.id);

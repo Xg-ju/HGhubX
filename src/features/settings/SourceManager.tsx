@@ -247,6 +247,12 @@ export default function SourceManager({
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const sourceActionsBusy = !!actionId || busy || checks.busy;
   const installed = state?.sources ?? [];
+  /* 新导入/未检测过的源自动检测出状态（不锁操作）：导入后列表刷新
+     即触发，检测中又导入的等本轮结束补探。 */
+  useEffect(() => {
+    if (open && installed.length > 0) checks.checkUnchecked(installed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, installed, checks.autoBusy, checks.busy]);
   const showImportCard = installed.length === 0 || importExpanded || Boolean(subscription) || Boolean(draft.trim()) || Boolean(error) || busy;
 
   const closeMenu = useCallback((restoreFocus = false) => {

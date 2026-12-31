@@ -17,7 +17,7 @@ import { readRecentSourceIds, RECENT_SOURCES_CHANGED_EVENT, STORAGE_KEYS } from 
 import {
   EMPTY_ORGANIZATION, filterOrganizedSources, groupIdsOf, organizationEntry, readSourceOrganization, sourceDisplayName,
 } from "../../shared/model/sourceOrganization";
-import { readSourceChecks, sourceCheckFor, type SourceCheckSnapshot } from "./useSourceChecks";
+import { useSourceChecks } from "./useSourceChecks";
 
 function IShield({ size = 15 }: { size?: number }) {
   return (
@@ -47,7 +47,7 @@ export default function SourceQuickSwitcher({ open, onClose, onManage, headerExt
   const state = providerSnapshot ?? fallbackSnapshot;
   const [organization, setOrganization] = useState(EMPTY_ORGANIZATION);
   const [recentIds, setRecentIds] = useState<string[]>(() => readRecentSourceIds());
-  const [checks, setChecks] = useState<ReadonlyMap<string, SourceCheckSnapshot>>(() => new Map());
+  const checks = useSourceChecks(open);
   const [query, setQuery] = useState("");
   const [groupFilter, setGroupFilter] = useState("all");
   const [showArchived, setShowArchived] = useState(false);
@@ -111,9 +111,6 @@ export default function SourceQuickSwitcher({ open, onClose, onManage, headerExt
     const refreshRecent = () => {
       setRecentIds(readRecentSourceIds());
     };
-    const refreshChecks = () => {
-      try { setChecks(readSourceChecks()); } catch { /* 忽略损坏的检测缓存，绝不发网络探测 */ }
-    };
     const onSourceChanged = (event: Event) => {
       const snapshot = extractSourceChangedSnapshot(event);
       if (snapshot) {
@@ -128,12 +125,10 @@ export default function SourceQuickSwitcher({ open, onClose, onManage, headerExt
     };
     const onStorage = (event: StorageEvent) => {
       if (event.key === STORAGE_KEYS.sourceOrganization || event.key === null) refreshOrg();
-      if (event.key === STORAGE_KEYS.sourceChecks || event.key === null) refreshChecks();
       if (event.key === STORAGE_KEYS.recentSources || event.key === null) refreshRecent();
     };
     refreshOrg();
     refreshRecent();
-    refreshChecks();
     const onCatalogChanged = (event: Event) => setFallbackSnapshot(prev => applySourceCatalogChange(prev, event));
     window.addEventListener("hg:source-changed", onSourceChanged);
     window.addEventListener(SOURCE_CATALOG_CHANGED_EVENT, onCatalogChanged);
@@ -152,6 +147,12 @@ export default function SourceQuickSwitcher({ open, onClose, onManage, headerExt
   }, [open, load]);
 
   const installed = state?.sources ?? [];
+  /* 新导入/未检测过的源打开弹窗时自动检测出状态点（照漫画切换弹窗）；
+     列表异步到达或检测中又导入新源时，busy 变化会再触发补探。 */
+  useEffect(() => {
+    if (open && installed.length > 0) checks.checkUnchecked(installed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, installed, checks.autoBusy, checks.busy]);
   const showDiscovery = installed.length > 6 || (installed.length > 0 && organization.groups.length > 0);
   const groupNames = useMemo(
     () => new Map(organization.groups.map((group) => [group.id, group.name])),
@@ -420,7 +421,7 @@ export default function SourceQuickSwitcher({ open, onClose, onManage, headerExt
                 const displayName = sourceDisplayName(src, organization);
                 const origName = entry.alias && entry.alias !== src.name ? src.name : "";
                 const groupLabel = formatI18nList(groupIdsOf(entry).map((id) => groupNames.get(id) ?? ""));
-                const checkResult = sourceCheckFor(checks, src);
+                const checkResult = checks.resultFor(src);
                 const healthLabel = checkResult
                   ? checkResult.result === "passed"
                     ? tr("settings.checkPassed")

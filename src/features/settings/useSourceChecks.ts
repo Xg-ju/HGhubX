@@ -65,12 +65,15 @@ export function sourceCheckFor(
 export function useSourceChecks(open: boolean) {
   const [checks, setChecks] = useState<ReadonlyMap<string, SourceCheck>>(() => new Map());
   const results = useRef(new Map<string, SourceCheck>());
-  const loaded = useRef(false);
   const storageReadable = useRef(true);
   const [storageError, setStorageError] = useState(false);
-  const run = useRef<{ stopped: boolean } | null>(null);
+  const run = useRef<{ stopped: boolean; auto: boolean; promise: Promise<void> } | null>(null);
+  /* 自动检测已尝试过的源（id@version@installedAt）：失败也写记录，
+     此表只防记录写不进存储时 effect 反复重探同一源。 */
+  const autoAttempted = useRef(new Set<string>());
   const [checkingIds, setCheckingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
+  const [autoBusy, setAutoBusy] = useState(false);
   const [batch, setBatch] = useState<SourceCheckBatch | null>(null);
 
   const stop = () => {
@@ -80,12 +83,23 @@ export function useSourceChecks(open: boolean) {
   };
 
   useEffect(() => {
-    if (!open) { stop(); return; }
-    if (loaded.current) return;
-    loaded.current = true;
+    if (!open) {
+      /* 手动批量检测随面板关闭停止；自动检测让它在后台跑完写记录，
+         否则导入后马上关面板，新源永远没有状态点。 */
+      if (run.current && !run.current.auto) stop();
+      return;
+    }
+    /* 每次打开重读持久化记录并与内存合并（取较新者）：管理页与切换
+       弹窗各持一份 hook，只读一次会让另一处刚检测完的源没状态点。 */
     try {
-      results.current = readChecks();
-      setChecks(results.current);
+      const merged = readChecks();
+      for (const [id, entry] of results.current) {
+        const stored = merged.get(id);
+        if (!stored || entry.checkedAt >= stored.checkedAt) merged.set(id, entry);
+      }
+      results.current = merged;
+      setChecks(merged);
+      storageReadable.current = true;
     } catch {
       storageReadable.current = false;
       setStorageError(true);
@@ -105,11 +119,20 @@ export function useSourceChecks(open: boolean) {
     selected: readonly InstalledSourceSummary[],
     installed: readonly InstalledSourceSummary[],
     showBatch: boolean,
+    auto = false,
   ) => {
-    if (run.current || !selected.length) return;
-    const task = { stopped: false };
+    if (!selected.length) return;
+    if (run.current) {
+      /* 手动检测优先：停掉正在跑的自动检测，等它收尾再跑手动的。 */
+      if (auto || !run.current.auto) return;
+      run.current.stopped = true;
+      await run.current.promise.catch(() => {});
+      if (run.current) return;
+    }
+    const task = { stopped: false, auto, promise: Promise.resolve() };
     run.current = task;
-    setBusy(true);
+    /* 自动检测不置 busy：不锁管理页导入/启用等操作，只显示行内转圈。 */
+    if (auto) setAutoBusy(true); else setBusy(true);
     const ids = new Set<string>();
     const progress: SourceCheckBatch = { done: 0, total: selected.length, passed: 0, phase: "running" };
     setBatch(showBatch ? { ...progress } : null);
@@ -152,11 +175,20 @@ export function useSourceChecks(open: boolean) {
       }
     };
 
+    task.promise = (async () => {
     try {
       await Promise.all(Array.from({ length: Math.min(MAX_IN_FLIGHT, selected.length) }, worker));
     } finally {
-      run.current = null;
-      setBusy(false);
+      if (run.current === task) run.current = null;
+      if (auto) setAutoBusy(false); else setBusy(false);
+      if (task.stopped) {
+        /* 被停掉的源没拿到结果：清掉自动尝试标记，下次打开/列表变化时重试。 */
+        for (const source of selected) {
+          if (!sourceCheckFor(results.current, source)) {
+            autoAttempted.current.delete(`${source.id}@${source.version}@${source.installedAt}`);
+          }
+        }
+      }
       if (showBatch) setBatch({ ...progress, phase: task.stopped ? "stopped" : "finished" });
       if (progress.done > 0 && storageReadable.current) {
         const entries = installed.flatMap(source => {
@@ -170,9 +202,26 @@ export function useSourceChecks(open: boolean) {
         } catch { setStorageError(true); }
       }
     }
+    })();
+    await task.promise;
+  };
+
+  /* 新导入/未检测过的源自动检测（管理页与切换弹窗共用）：
+     无有效记录（版本或 installedAt 已变也算）且本会话没自动探过才探，
+     并发 2，结果持久化，状态点随即出现。 */
+  const checkUnchecked = (installed: readonly InstalledSourceSummary[]) => {
+    if (run.current || !installed.length) return;
+    const pending = installed.filter(source =>
+      !sourceCheckFor(results.current, source)
+      && !autoAttempted.current.has(`${source.id}@${source.version}@${source.installedAt}`));
+    if (!pending.length) return;
+    for (const source of pending) {
+      autoAttempted.current.add(`${source.id}@${source.version}@${source.installedAt}`);
+    }
+    void start(pending, installed, false, true);
   };
 
   const resultFor = (source: InstalledSourceSummary) => sourceCheckFor(checks, source);
 
-  return { start, stop, busy, batch, checkingIds, resultFor, storageError };
+  return { start, stop, busy, autoBusy, batch, checkingIds, resultFor, checkUnchecked, storageError };
 }
