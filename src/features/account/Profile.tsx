@@ -55,10 +55,10 @@ import { useTabSwipe } from "../../shared/ui/hooks/useTabSwipe";
 import { useDelayedUnmount } from "../../shared/ui/hooks/useDelayedUnmount";
 import { registerOverlayBack } from "../../shared/lib/back";
 import {
-  clearMangaHistory, readMangaFavorites, readMangaHistory, readMangaPrefs, readMangaUpdates, reconcileMangaPrefs, removeMangaFavorite, removeMangaHistoryEntry, writeMangaPrefs,
+  clearMangaHistory, readMangaFavorites, readMangaHistory, readMangaPrefs, readMangaUpdates, reconcileMangaPrefs, removeMangaFavorite, removeMangaHistoryEntry, writeMangaPrefs, writeMangaUpdates,
   type MangaFavorite, type MangaProgress,
 } from "../manga/storage";
-import { listMangaSources, type MangaSourceInfo } from "../manga/api";
+import { listMangaSources, mangaDetail, type MangaSourceInfo } from "../manga/api";
 import { MangaSourceManageSheet, MangaSourceSwitcher } from "../manga/Manga";
 import { SourceIconBadge } from "../../shared/ui/SourceIconBadge";
 
@@ -112,7 +112,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   /* source_state 未返回时不启动 hydration：既避免用兼容模式的假 favs 白发请求，
    * 也让快照在真实源就绪后的同一轮渲染里同步上屏（#386）。 */
   const sourceReady = sourceStateStatus !== "loading";
-  const [tab, setTab] = useState<"fav" | "history">("fav");
+  const [tab, setTab] = useState<"fav" | "history" | "radar">("fav");
   const [scanOpen, setScanOpen] = useState(false);
   const scanMounted = useDelayedUnmount(scanOpen);
   const [favKind, setFavKind] = useState<"video" | "post" | "manga">("video");
@@ -121,6 +121,37 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
      数据键与旧书架相同，原地生效不迁移。 */
   const [mangaFavs, setMangaFavs] = useState<MangaFavorite[]>(() => readMangaFavorites());
   const [mangaHistory, setMangaHistory] = useState<MangaProgress[]>(() => readMangaHistory());
+  const [radarUpdates, setRadarUpdates] = useState(() => readMangaUpdates());
+  const [radarChecking, setRadarChecking] = useState(false);
+  /* 追更雷达：进入时检查收藏漫画最新章节，有新章靠前显示。 */
+  useEffect(() => {
+    if (tab !== "radar") return;
+    let alive = true;
+    const favs = readMangaFavorites();
+    setMangaFavs(favs);
+    setRadarUpdates(readMangaUpdates());
+    if (favs.length === 0) return;
+    setRadarChecking(true);
+    void (async () => {
+      const map = readMangaUpdates();
+      let changed = false;
+      for (const fav of favs.slice(0, 20)) {
+        try {
+          const detail = await mangaDetail(fav.pluginId, fav.mangaId, fav.title, fav.cover);
+          const latest = detail.chapters[detail.chapters.length - 1];
+          if (!latest) continue;
+          const key = `${fav.pluginId}|${fav.mangaId}`;
+          const prev = map[key];
+          if (!prev) { map[key] = { latestChapterId: latest.id, hasUpdate: false }; changed = true; }
+          else if (prev.latestChapterId !== latest.id) { map[key] = { latestChapterId: latest.id, hasUpdate: true }; changed = true; }
+          if (alive) setRadarUpdates({ ...map });
+        } catch { /* 单个源失败不挡其他 */ }
+      }
+      if (changed) writeMangaUpdates(map);
+      if (alive) { setRadarUpdates({ ...map }); setRadarChecking(false); }
+    })();
+    return () => { alive = false; };
+  }, [tab]);
   /* 我的页接入全部源：右上胶囊随当前类型切换（照搜索页分段逻辑），
      漫画类型时显示当前漫画源，点开切换窄弹窗→管理宽弹窗。 */
   const [mangaSources, setMangaSources] = useState<MangaSourceInfo[]>([]);
@@ -380,13 +411,13 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   const [clearingHistory, setClearingHistory] = useState(false);
   const [clearHistoryError, setClearHistoryError] = useState("");
   const clearHistoryPending = useRef(false);
-  const tabIndex = tab === "fav" ? 0 : 1;
+  const tabIndex = tab === "fav" ? 0 : tab === "history" ? 1 : 2;
   const tabSwipe = useTabSwipe<HTMLDivElement>({
     rootRef: scrollRef,
     tabIndex,
-    tabCount: 2,
+    tabCount: 3,
     onTabChange: index => {
-      const next = index === 0 ? "fav" : "history";
+      const next = index === 0 ? "fav" : index === 1 ? "history" : "radar";
       if (next === tab) return;
       setTab(next);
       setManaging(false);
@@ -2172,7 +2203,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
       aria-label={tr("account.myLibrary")}
       activeIndex={tabIndex}
     >
-      {([["fav", tr("account.favorites")], ["history", showingManga ? tr("manga.readingHistory") : tr("account.watchHistory")]] as const).map(([k, l]) => (
+      {([["fav", tr("account.favorites")], ["history", showingManga ? tr("manga.readingHistory") : tr("account.watchHistory")], ["radar", tr("manga.updateRadar")]] as const).map(([k, l]) => (
         <Button aria-pressed={tab === k} key={k} onClick={() => { setTab(k); setManaging(false); setSelectedIds([]); setSelectedFavKeys([]); setSelectedMangaKeys([]); setLocalQuery(""); }}>{l}</Button>
       ))}
     </SegmentedControl>
@@ -2218,6 +2249,36 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
       </SegmentedControl>
     </div>
   );
+
+  const radarGrid = tab === "radar" ? (() => {
+    const items = mangaFavs.slice().sort((a, b) => {
+      const au = radarUpdates[`${a.pluginId}|${a.mangaId}`]?.hasUpdate ? 0 : 1;
+      const bu = radarUpdates[`${b.pluginId}|${b.mangaId}`]?.hasUpdate ? 0 : 1;
+      return au - bu || (b.addedAt ?? 0) - (a.addedAt ?? 0);
+    });
+    if (items.length === 0) {
+      return <Empty icon={<IStar size={24} />} title={tr("manga.updateRadar")} sub={tr("manga.radarHint")} action={tr("account.explore")} onAction={() => setAppTab("manga")} />;
+    }
+    return (
+      <>
+        {radarChecking && <p role="status" className="mb-2 text-[12px] text-mut">{tr("network.testing")}</p>}
+        <div className={`ios-media-grid manga-library-grid ${wide ? "is-wide" : ""}`}>
+          {items.map((fav) => (
+            <MediaCard
+              key={`${fav.pluginId}|${fav.mangaId}`}
+              itemKey={`${fav.pluginId}|${fav.mangaId}`}
+              title={fav.title}
+              cover={fav.cover}
+              coverSourceId={fav.pluginId}
+              coverRole="post"
+              subtitle={radarUpdates[`${fav.pluginId}|${fav.mangaId}`]?.hasUpdate ? tr("manga.hasUpdate") : tr("manga.noNewChapter")}
+              onOpen={() => push({ kind: "mangaDetail", pluginId: fav.pluginId, mangaId: fav.mangaId, title: fav.title, cover: fav.cover })}
+            />
+          ))}
+        </div>
+      </>
+    );
+  })() : null;
 
   const mangaLibraryGrid = showingManga ? (() => {
     const q = localQuery.trim().toLowerCase();
@@ -2687,7 +2748,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         )}
 
         {/* 继续观看/继续阅读：随当前类型切换，漫画类型不显示视频继续观看 */}
-        {showingManga ? mangaContinueRail : (
+        {tab === "radar" ? null : showingManga ? mangaContinueRail : (
         <ContinueWatchingRail
           items={continueWatchingItems}
           active={active}
@@ -2888,7 +2949,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         )}
 
         <div data-favorite-refresh-region className="mt-3 flex-1" aria-busy={loading || otherFilterHydrating || syncingFavorites}>
-          {showingManga ? mangaLibraryGrid : favoriteSyncFailed ? (
+          {tab === "radar" ? radarGrid : showingManga ? mangaLibraryGrid : favoriteSyncFailed ? (
             <Empty icon={<IStar size={24} />} title={tr("account.favoriteStatusUnknown")}
               sub={accountSync.authError ? tr("account.sessionExpiredSignInAgainTo") : tr("account.accountSyncIncompleteUnableToConfirm")}
               action={accountSync.authError ? tr("account.signInAgain") : tr("common.retry")}
@@ -2973,7 +3034,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
             }} className="px-3 text-primary">{tr("account.retryFailedItems")}</Button>
           </div>}
           {cardsCount > 0 && loading && <div className="flex justify-center py-3"><Loader label={tr("account.loadMoreContent")} /></div>}
-          {!showingManga && (tab === "fav" ? favEntries.length > 0 : ids.length > 0) && <p role="status" className="mt-3 text-[12px] text-mut">{tr("account.showing", cardsCount, tab === "fav" ? favEntries.length : ids.length, tab === "fav" && isMultiSource ? (favSourceFilter === "all" ? tr("account.allSources") : (mergedBucketsById.get(favSourceFilter)?.displayName ?? tr("account.allSources"))) : user ? tr("account.accountRecords") : tr("account.localRecords"))}</p>}
+          {tab !== "radar" && !showingManga && (tab === "fav" ? favEntries.length > 0 : ids.length > 0) && <p role="status" className="mt-3 text-[12px] text-mut">{tr("account.showing", cardsCount, tab === "fav" ? favEntries.length : ids.length, tab === "fav" && isMultiSource ? (favSourceFilter === "all" ? tr("account.allSources") : (mergedBucketsById.get(favSourceFilter)?.displayName ?? tr("account.allSources"))) : user ? tr("account.accountRecords") : tr("account.localRecords"))}</p>}
           {hasMore && <div ref={sentinelRef} className="h-4" aria-hidden="true" />}
         </div>
 
