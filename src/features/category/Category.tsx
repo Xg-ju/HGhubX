@@ -18,6 +18,7 @@ import { ErrorRecoveryActions } from "../../shared/ui/ErrorRecoveryActions";
 import { ActiveSourcePill } from "../../shared/ui/ActiveSourcePill";
 import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
 import { CategoryHeroCarousel } from "./CategoryHeroCarousel";
+import VideoTitleMenu from "./VideoTitleMenu";
 import { buildCrossChannelHero, mergeCategoryEntries, MIN_HERO_SLIDES, type CategoryHeroSlide } from "./categoryOverview";
 import { IAward, IBack, IChevR, IClock, IFilm, IFlame, ILayers, ISearch, ISpark, IStar, ITag, ITrophy, ITv, IUser, IGlobe } from "../../shared/ui/icons";
 import { tr } from "../../shared/i18n";
@@ -650,7 +651,6 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
     + (capabilities.catalog.authors ? 1 : 0);
   const hasShortcuts = shortcutCount > 0;
   const [scrolled, setScrolled] = useState(false);
-  const [titleMenuOpen, setTitleMenuOpen] = useState(false);
   const scrolledRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const handleCategoryScroll = useCallback((e: UIEvent<HTMLDivElement>) => {
@@ -666,35 +666,7 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
       <div className={`ios-page-heading ios-category-header shrink-0 ${scrolled ? "is-scrolled" : ""}`}>
         <div className="ios-category-heading-row">
           <div className="ios-category-heading-title">
-            <div className="relative shrink-0">
-              <Button type="button" data-video-title-menu="" aria-haspopup="menu" aria-expanded={titleMenuOpen}
-                onClick={() => setTitleMenuOpen((v) => !v)}
-                className="flex items-center gap-1 pressable">
-                <h1 className="ios-page-title text-on shrink-0">{tr("nav.video")}</h1>
-              </Button>
-              {titleMenuOpen && (
-                <>
-                  <div className="fixed inset-0 z-30" onClick={() => setTitleMenuOpen(false)} />
-                  <div role="menu" data-video-title-menu-list="" className="ios-sort-menu" style={{ left: 0, right: "auto", width: 168 }}>
-                    <Button type="button" role="menuitem" onClick={() => setTitleMenuOpen(false)}>
-                      <IFilm size={15} aria-hidden="true" />{tr("nav.video")}
-                    </Button>
-                    <Button type="button" role="menuitem" data-iptv-entry=""
-                      onClick={() => { setTitleMenuOpen(false); push({ kind: "iptv" }); }}>
-                      <ITv size={15} aria-hidden="true" />{tr("iptv.title")}
-                    </Button>
-                    <Button type="button" role="menuitem" data-platform-entry="douyin"
-                      onClick={() => { setTitleMenuOpen(false); push({ kind: "platform", site: "douyin" }); }}>
-                      <IGlobe size={15} aria-hidden="true" />{tr("platform.douyin")}
-                    </Button>
-                    <Button type="button" role="menuitem" data-platform-entry="bilibili"
-                      onClick={() => { setTitleMenuOpen(false); push({ kind: "platform", site: "bilibili" }); }}>
-                      <IGlobe size={15} aria-hidden="true" />{tr("platform.bilibili")}
-                    </Button>
-                  </div>
-                </>
-              )}
-            </div>
+            <VideoTitleMenu current="video" title={tr("nav.video")} />
             <span className="text-[12.5px] font-medium text-mut whitespace-nowrap">{tr("category.channels", totalChannels)}</span>
           </div>
           {isMobile && <ActiveSourcePill className="ios-category-source-pill" />}

@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { tr } from "../../shared/i18n";
 import { Button } from "../../shared/ui/ios/controls";
-import { IBack, IHistory, INext, IPlayF, IPlus, IPrev, IRefresh, IClose, IStar, IStarF, ITv } from "../../shared/ui/icons";
-import { playlist as proxyPlaylist } from "../../shared/api/api";
+import { IHistory, INext, IPlayF, IPlus, IPrev, IRefresh, IClose, IStar, IStarF, ITv } from "../../shared/ui/icons";
+import { connectNativeMedia, playbackSource } from "../playback/mediaTransport";
+import VideoTitleMenu from "../category/VideoTitleMenu";
 import { ConfirmDialog, Empty } from "../../shared/ui/ui";
 import { useToast } from "../../shared/model/store";
 
@@ -165,6 +166,12 @@ async function fetchText(url: string): Promise<string> {
   }
 }
 
+const DEFAULT_EPG_URLS = ["https://epg.112114.xyz/pp.xml", "https://live.fanmingming.com/e.xml"];
+function normalizeChannelName(name: string): string {
+  return name.toLowerCase().replace(/[\s\-_·.]/g, "")
+    .replace(/(高清|超清|标清|hd|uhd|4k|1080p|720p)$/i, "")
+    .replace(/^cctv0+(\d)/, "cctv$1");
+}
 function parseXmltv(text: string): Programme[] {
   const programmes: Programme[] = [];
   const parseTime = (value: string): number => {
@@ -195,7 +202,7 @@ function importErrorMessage(error: unknown): string {
   return tr("iptv.importFailedNetwork", message.slice(0, 80));
 }
 
-export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: boolean }) {
+export default function IptvPage({ wide }: { wide?: boolean }) {
   const toast = useToast();
   const [playlists, setPlaylists] = useState<Playlist[]>(loadPlaylists);
   const [favorites, setFavorites] = useState<string[]>(() => loadStringList(FAV_KEY));
@@ -252,7 +259,7 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
     const now = Date.now();
     const map = new Map<string, string>();
     for (const prog of programmes) {
-      if (prog.start <= now && (!prog.stop || prog.stop > now)) map.set(prog.channel, prog.title);
+      if (prog.start <= now && (!prog.stop || prog.stop > now)) map.set(normalizeChannelName(prog.channel), prog.title);
     }
     return map;
   }, [programmes]);
@@ -261,7 +268,7 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
     if (!current || !programmes.length) return null;
     const now = Date.now();
     const mine = programmes
-      .filter((p) => p.channel === current.tvgId || p.channel === current.name)
+      .filter((p) => normalizeChannelName(p.channel) === normalizeChannelName(current.tvgId || "") || normalizeChannelName(p.channel) === normalizeChannelName(current.name))
       .sort((a, b) => a.start - b.start);
     const nowP = mine.find((p) => p.start <= now && (!p.stop || p.stop > now));
     const nextP = mine.find((p) => p.start > now);
@@ -301,17 +308,52 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
     if (!checkAbortRef.current) toast(tr("iptv.checkDone", targets.length), "ok");
   };
 
-  const moveGroup = (g: string, delta: number) => {
-    setGroupPrefs((prev) => {
-      const order = [...allGroups].sort((a, b) => {
-        const ra = prev.order.indexOf(a); const rb = prev.order.indexOf(b);
-        return (ra < 0 ? 1e9 : ra) - (rb < 0 ? 1e9 : rb);
-      });
-      const i = order.indexOf(g); const j = i + delta;
-      if (i < 0 || j < 0 || j >= order.length) return prev;
-      [order[i], order[j]] = [order[j], order[i]];
-      return { ...prev, order };
-    });
+  const sortedGroups = useMemo(() => [...allGroups].sort((a, b) => {
+    const ra = groupPrefs.order.indexOf(a); const rb = groupPrefs.order.indexOf(b);
+    return (ra < 0 ? 1e9 : ra) - (rb < 0 ? 1e9 : rb);
+  }), [allGroups, groupPrefs.order]);
+  const [dragGroup, setDragGroup] = useState<string | null>(null);
+  const dragRef = useRef<{ group: string; startY: number; rowH: number; timer: number; active: boolean } | null>(null);
+  const endGroupDrag = () => {
+    if (dragRef.current) window.clearTimeout(dragRef.current.timer);
+    dragRef.current = null;
+    setDragGroup(null);
+  };
+  const sortedGroupsRef = useRef<string[]>([]);
+  sortedGroupsRef.current = sortedGroups;
+  const groupRowPointerDown = (g: string) => (e: React.PointerEvent<HTMLDivElement>) => {
+    const rowH = e.currentTarget.getBoundingClientRect().height + 8;
+    const state = { group: g, startY: e.clientY, rowH, timer: 0, active: false };
+    state.timer = window.setTimeout(() => { state.active = true; setDragGroup(g); }, 350);
+    dragRef.current = state;
+    const move = (ev: PointerEvent) => {
+      if (!state.active) return;
+      ev.preventDefault();
+      const groupsNow = sortedGroupsRef.current;
+      const delta = Math.round((ev.clientY - state.startY) / state.rowH);
+      if (!delta) return;
+      const from = groupsNow.indexOf(state.group);
+      const to = Math.max(0, Math.min(groupsNow.length - 1, from + delta));
+      if (from < 0 || to === from) return;
+      const order = [...groupsNow];
+      order.splice(from, 1);
+      order.splice(to, 0, state.group);
+      state.startY += (to - from) * state.rowH;
+      setGroupPrefs((prev) => ({ ...prev, order }));
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      endGroupDrag();
+    };
+    window.addEventListener("pointermove", move, { passive: false });
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+  const setAllGroupsHidden = (hide: boolean) => {
+    setGroupPrefs((prev) => ({ ...prev, hidden: hide ? [...allGroups] : [] }));
+    if (hide) setGroup("");
   };
   const toggleGroupHidden = (g: string) => {
     setGroupPrefs((prev) => ({
@@ -321,14 +363,25 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
     if (group === g) setGroup("");
   };
 
-  // 节目单：订阅声明 x-tvg-url 时拉 XMLTV（失败静默，不阻断看台）
+  // 节目单：订阅声明 x-tvg-url 优先；txt 源无声明时用默认公开 EPG 按频道名匹配
   useEffect(() => {
-    const epgUrl = playlists.find((p) => p.epgUrl)?.epgUrl;
-    if (!epgUrl) { setProgrammes([]); return; }
+    if (!playlists.length) { setProgrammes([]); return; }
+    const declared = playlists.find((p) => p.epgUrl)?.epgUrl;
+    const urls = declared ? [declared, ...DEFAULT_EPG_URLS] : DEFAULT_EPG_URLS;
     let cancelled = false;
-    void fetchText(epgUrl)
-      .then((text) => { if (!cancelled) setProgrammes(parseXmltv(text)); })
-      .catch(() => { if (!cancelled) setProgrammes([]); });
+    void (async () => {
+      for (const url of urls) {
+        try {
+          const parsed = parseXmltv(await fetchText(url));
+          const now = Date.now();
+          if (parsed.some((prog) => prog.start <= now && (!prog.stop || prog.stop > now))) {
+            if (!cancelled) setProgrammes(parsed);
+            return;
+          }
+        } catch { /* 试下一个 */ }
+      }
+      if (!cancelled) setProgrammes([]);
+    })();
     return () => { cancelled = true; };
   }, [playlists]);
 
@@ -365,39 +418,56 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
     const timer = window.setTimeout(() => { if (video.readyState < 3) fail(); }, 15000);
     video.addEventListener("canplay", ok);
     video.addEventListener("error", fail);
-    // HLS 走本地代理改写分片（避 ATS/CORS/防盗链）；mp4 等直连文件不经 /hls
-    const isHls = /\.m3u8(\?|$)/i.test(currentUrl) || !/\.(mp4|mov|webm)(\?|$)/i.test(currentUrl);
-    const playUrl = isHls ? proxyPlaylist(currentUrl) : currentUrl;
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = playUrl;
-      video.play().catch(() => {});
-    } else {
-      void import("hls.js").then(({ default: Hls }) => {
-        if (cancelled) return;
-        if (!Hls.isSupported()) { fail(); return; }
-        const instance = new Hls();
+    // iOS AVFoundation 拉不了 hg:// 自定义 scheme（主播放器同理走 hls.js/MMS，
+    // 原生直连走 media_http_origin loopback）。此前 canPlayType 为真就直连
+    // hg://localhost/hls 必然黑屏。照主播放器：hls.js 优先，原生走 loopback。
+    let detachNative: (() => void) | null = null;
+    void import("hls.js").then(({ default: Hls }) => {
+      if (cancelled) return;
+      const source = playbackSource(currentUrl, Hls.isSupported());
+      if (source.engine === "hls.js") {
+        const instance = new Hls({ enableWorker: false, liveSyncDurationCount: 3 });
         hls = instance;
         instance.on(Hls.Events.ERROR, (_e, data) => { if (data.fatal) fail(); });
-        instance.loadSource(playUrl);
+        instance.on(Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
+        instance.loadSource(source.url);
         instance.attachMedia(video);
-        video.play().catch(() => {});
-      }).catch(fail);
-    }
+      } else {
+        detachNative = connectNativeMedia(video, source, {
+          isCurrent: () => !cancelled,
+          onReady: () => { video.play().catch(() => {}); },
+          onError: () => fail(),
+        });
+      }
+    }).catch(() => {
+      if (cancelled) return;
+      const source = playbackSource(currentUrl, false);
+      detachNative = connectNativeMedia(video, source, {
+        isCurrent: () => !cancelled,
+        onReady: () => { video.play().catch(() => {}); },
+        onError: () => fail(),
+      });
+    });
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
       video.removeEventListener("canplay", ok);
       video.removeEventListener("error", fail);
       hls?.destroy();
+      detachNative?.();
       video.removeAttribute("src");
       video.load();
     };
   }, [currentUrl, current, lineIndex, attempt, toast]);
 
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const playChannel = (channel: Channel, line = 0) => {
     const key = channelKey(channel);
     setCurrentKey(key);
     setLineIndex(line);
+    setPlayState("loading");
+    setAttempt((n) => n + 1);
+    bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     setRecent((prev) => [key, ...prev.filter((k) => k !== key)].slice(0, 30));
   };
 
@@ -437,17 +507,18 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
   return (
     <div className="ios-page absolute inset-0 bg-bg flex flex-col">
       <div className="ios-page-heading shrink-0 flex items-center gap-3">
-        <Button onClick={onBack} aria-label={tr("common.back")} className="ios-icon-button"><IBack size={20} /></Button>
-        <h1 className="ios-page-title text-on">{tr("iptv.title")}</h1>
+        <VideoTitleMenu current="iptv" title={tr("iptv.title")} />
         <span className="text-[12.5px] font-medium text-mut">{tr("iptv.channels", channels.length)}</span>
         <span className="flex-1" />
         <Button aria-label={tr("iptv.addPlaylist")} aria-pressed={showImport} onClick={() => setShowImport((v) => !v)} className="ios-filter-pill shrink-0"><IPlus size={15} /> {tr("iptv.subscription")}</Button>
       </div>
-      <div className={`ios-page-body flex-1 scroll-y pt-2 ${wide ? "pb-8" : "pb-24"}`}>
+      <div className="ios-page-body flex-1 min-h-0 flex flex-col pt-2">
         {current && (
-          <div className="mb-4">
+          <div className="mb-3 shrink-0">
             <div className="relative">
-              <video ref={videoRef} controls playsInline autoPlay className="w-full rounded-(--r-md) bg-black" style={{ aspectRatio: "16 / 9" }} />
+              <video ref={videoRef} controls playsInline autoPlay className="w-full rounded-(--r-md) bg-black" style={{ aspectRatio: "16 / 9", maxHeight: "42vh", objectFit: "contain" }} />
+              <Button aria-label={tr("iptv.closePlayer")} onClick={() => { setCurrentKey(""); setPlayState("idle"); }}
+                className="ios-icon-button absolute right-2 top-2" style={{ background: "rgba(0,0,0,.55)", color: "#fff" }}><IClose size={16} /></Button>
               {playState === "loading" && (
                 <div className="absolute inset-0 flex items-center justify-center text-[13px] text-mut pointer-events-none">{tr("iptv.loading")}</div>
               )}
@@ -485,52 +556,11 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
             )}
           </div>
         )}
-        {(showImport || channels.length === 0) && (
-        <>
-        <div className="flex items-center gap-2">
-          <input value={input} onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") void importUrl(input); }}
-            placeholder={tr("iptv.importPlaceholder")} data-iptv-import=""
-            className="flex-1 min-w-0 h-11 rounded-full bg-s2 px-4 text-[14px] text-on outline-none" />
-          <Button disabled={busy || !input.trim()} onClick={() => void importUrl(input)}
-            className="ios-filter-pill is-toolbar-action shrink-0">
-            {busy ? tr("iptv.importing") : tr("iptv.import")}
-          </Button>
-        </div>
-        {playlists.map((p) => (
-          <div key={p.url} className="mt-2 flex items-center gap-2 text-[12.5px] text-mut">
-            <span className="flex-1 min-w-0 truncate">{tr("iptv.subscription")}</span>
-            <span className="shrink-0">{tr("iptv.channels", p.channels.length)}</span>
-            <Button aria-label={tr("iptv.refreshPlaylist")} onClick={() => void importUrl(p.url)} className="ios-icon-button shrink-0"><IRefresh size={15} /></Button>
-            <Button aria-label={tr("iptv.removePlaylist")} onClick={() => setPendingRemove(p.url)} className="ios-icon-button shrink-0"><IClose size={15} /></Button>
-          </div>
-        ))}
-        {allGroups.length > 0 && (
-          <div className="mt-4">
-            <div className="text-[13px] font-semibold text-on">{tr("iptv.manageGroups")}</div>
-            {[...allGroups].sort((a, b) => {
-              const ra = groupPrefs.order.indexOf(a); const rb = groupPrefs.order.indexOf(b);
-              return (ra < 0 ? 1e9 : ra) - (rb < 0 ? 1e9 : rb);
-            }).map((g) => (
-              <div key={g} className="mt-2 flex items-center gap-2 text-[13px]">
-                <span className={`flex-1 min-w-0 truncate ${groupPrefs.hidden.includes(g) ? "text-mut line-through" : "text-on"}`}>{g}</span>
-                <Button onClick={() => moveGroup(g, -1)} className="ios-filter-pill shrink-0">{tr("iptv.moveUp")}</Button>
-                <Button onClick={() => moveGroup(g, 1)} className="ios-filter-pill shrink-0">{tr("iptv.moveDown")}</Button>
-                <Button aria-pressed={groupPrefs.hidden.includes(g)} onClick={() => toggleGroupHidden(g)} className="ios-filter-pill shrink-0">
-                  {groupPrefs.hidden.includes(g) ? tr("iptv.showGroup") : tr("iptv.hideGroup")}
-                </Button>
-              </div>
-            ))}
-          </div>
-        )}
-        </>
-        )}
         {channels.length > 0 && (
-          <>
-            <div className="mt-4 flex items-center gap-2">
+            <div className="mb-3 flex shrink-0 items-center gap-2">
               <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("iptv.searchChannels")}
-                className="w-64 shrink-0 h-11 rounded-full bg-s2 px-4 text-[14px] text-on outline-none" />
-              <div className="flex flex-1 min-w-0 gap-2 overflow-x-auto pb-1" style={{ flexWrap: "nowrap" }}>
+                className="min-w-[140px] flex-1 h-11 rounded-full bg-s2 px-4 text-[14px] text-on outline-none" />
+              <div className="flex min-w-0 shrink gap-2 overflow-x-auto pb-1" style={{ flexWrap: "nowrap" }}>
               <Button aria-pressed={group === ""} onClick={() => setGroup("")}
                 className={`ios-filter-pill shrink-0 ${group === "" ? "is-active" : ""}`}>
                 {tr("iptv.allGroups")}
@@ -558,6 +588,58 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
                 {checking ? tr("iptv.checking", checking) : tr("iptv.checkChannels")}
               </Button>
             </div>
+        )}
+        {(showImport || channels.length === 0) && (
+        <div className="mb-3 shrink-0 overflow-y-auto" style={{ maxHeight: "45vh" }}>
+        <div className="flex items-center gap-2">
+          <input value={input} onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") void importUrl(input); }}
+            placeholder={tr("iptv.importPlaceholder")} data-iptv-import=""
+            className="flex-1 min-w-0 h-11 rounded-full bg-s2 px-4 text-[14px] text-on outline-none" />
+          <Button disabled={busy || !input.trim()} onClick={() => void importUrl(input)}
+            className="ios-filter-pill is-toolbar-action shrink-0">
+            {busy ? tr("iptv.importing") : tr("iptv.import")}
+          </Button>
+        </div>
+        {playlists.map((p) => (
+          <div key={p.url} className="mt-2 flex items-center gap-2 text-[12.5px] text-mut">
+            <span className="flex-1 min-w-0 truncate">{tr("iptv.subscription")}</span>
+            <span className="shrink-0">{tr("iptv.channels", p.channels.length)}</span>
+            <Button aria-label={tr("iptv.refreshPlaylist")} onClick={() => void importUrl(p.url)} className="ios-icon-button shrink-0"><IRefresh size={15} /></Button>
+            <Button aria-label={tr("iptv.removePlaylist")} onClick={() => setPendingRemove(p.url)} className="ios-icon-button shrink-0"><IClose size={15} /></Button>
+          </div>
+        ))}
+        {allGroups.length > 0 && (
+          <div className="mt-4">
+            <div className="flex items-center gap-2">
+              <div className="flex-1 min-w-0 text-[13px] font-semibold text-on">{tr("iptv.manageGroups")}</div>
+              <Button disabled={allGroups.every((g) => groupPrefs.hidden.includes(g))} onClick={() => setAllGroupsHidden(true)} className="ios-filter-pill shrink-0">{tr("iptv.hideAllGroups")}</Button>
+              <Button disabled={groupPrefs.hidden.length === 0} onClick={() => setAllGroupsHidden(false)} className="ios-filter-pill shrink-0">{tr("iptv.showAllGroups")}</Button>
+            </div>
+            {sortedGroups.map((g) => {
+              const shown = !groupPrefs.hidden.includes(g);
+              return (
+              <div key={g} data-iptv-group-row={g}
+                onPointerDown={groupRowPointerDown(g)} onContextMenu={(e) => e.preventDefault()}
+                className={`mt-2 flex items-center gap-2 rounded-2xl px-3 py-2.5 text-[14px] ${dragGroup === g ? "bg-s2" : ""}`}
+                style={{ touchAction: dragGroup ? "none" : "pan-y", userSelect: "none", WebkitUserSelect: "none" }}>
+                <span className={`flex-1 min-w-0 truncate ${shown ? "text-on" : "text-mut"}`}>{g}</span>
+                <button type="button" role="switch" aria-checked={shown} aria-label={`${g} ${shown ? tr("iptv.hideGroup") : tr("iptv.showGroup")}`}
+                  onPointerDown={(e) => e.stopPropagation()} onClick={() => toggleGroupHidden(g)}
+                  className="relative h-8 w-[52px] shrink-0 rounded-full transition-colors"
+                  style={{ background: shown ? "#34c759" : "var(--p-s3, #3a3f4a)" }}>
+                  <span className="absolute top-0.5 h-7 w-7 rounded-full bg-white shadow transition-all" style={{ left: shown ? 22 : 2 }} />
+                </button>
+              </div>
+              );
+            })}
+          </div>
+        )}
+                </div>
+        )}
+        <div ref={bodyRef} className={`flex-1 min-h-0 scroll-y ${wide ? "pb-8" : "pb-24"}`}>
+        {channels.length > 0 && (
+          <>
             <div className="mt-4 grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))" }} data-iptv-grid="">
               {visible.slice(0, renderLimit).map((c) => {
                 const key = channelKey(c);
@@ -575,7 +657,7 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
                           <span className="truncate text-[14px] font-medium text-on">{c.name}</span>
                         </span>
                         <span className="block truncate text-[12.5px] text-mut mt-0.5">
-                          {(c.tvgId && epgNowByChannel.get(c.tvgId)) || epgNowByChannel.get(c.name) || c.group || tr("iptv.ungrouped")}{c.lines.length > 1 ? ` · ${tr("iptv.lines", c.lines.length)}` : ""}
+                          {(c.tvgId && epgNowByChannel.get(normalizeChannelName(c.tvgId))) || epgNowByChannel.get(normalizeChannelName(c.name)) || c.group || tr("iptv.ungrouped")}{c.lines.length > 1 ? ` · ${tr("iptv.lines", c.lines.length)}` : ""}
                         </span>
                       </span>
                     </Button>
@@ -590,6 +672,7 @@ export default function IptvPage({ onBack, wide }: { onBack: () => void; wide?: 
           </>
         )}
         {channels.length === 0 && <Empty icon={<ITv size={26} />} title={tr("iptv.empty")} />}
+        </div>
       </div>
       <ConfirmDialog
         open={pendingRemove !== null}
