@@ -178,10 +178,10 @@ export const MediaCard = memo(function MediaCard({ title, cover, coverFallbacks,
       {hasCornerBadges ? (
         <span className="ios-poster-badges">
           {cornerBadges!.map((item) => (
-            <span key={item.tone} className={`ios-poster-flag is-${item.tone}`}>{item.label}</span>
+            <span key={item.tone} className={`ios-poster-flag is-${item.tone}`}><span className="min-w-0 truncate">{item.label}</span></span>
           ))}
         </span>
-      ) : badge && <span className={`ios-poster-badge${badgeTone === "update" ? " is-update" : ""}`}>{badge}</span>}
+      ) : badge && <span className={`ios-poster-badge${badgeTone === "update" ? " is-update" : ""}`}><span className="min-w-0 truncate">{badge}</span></span>}
       {hasScore && <ScoreBadge score={score} />}
       {hasBottomMeta && (
         episode && progress ? (

@@ -163,7 +163,7 @@ function SinglePreviewDetails({
           <div className="hg-imp-eyebrow">{tr("source.previewDomains")}</div>
           <div className="hg-imp-chips">
             {visibleDomains.map((host) => (
-              <span key={host} className="hg-imp-chip is-domain" title={host}>{host}</span>
+              <span key={host} className="hg-imp-chip is-domain" title={host}><span className="min-w-0 truncate">{host}</span></span>
             ))}
             {hiddenDomainCount > 0 && (
               <button

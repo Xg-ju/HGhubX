@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { registerOverlayBack } from "../../shared/lib/back";
 import { tr } from "../../shared/i18n";
 import { useNavigationActions } from "../../shared/model/store";
 import { Button } from "../../shared/ui/ios/controls";
@@ -12,6 +13,10 @@ export type VideoTitleKind = "video" | "iptv";
 export default function VideoTitleMenu({ current, title }: { current: VideoTitleKind; title: string }) {
   const { push, pop } = useNavigationActions();
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    return registerOverlayBack(() => { setOpen(false); return true; });
+  }, [open]);
   const go = (kind: VideoTitleKind) => {
     setOpen(false);
     if (kind === current) return;

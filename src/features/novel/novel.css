@@ -748,3 +748,5 @@ html[data-cover-aspect] .novel-root .category-hero-card[data-hero-pos="1"] { tra
   display: grid; place-items: center; font-size: 14px; font-weight: 700;
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.10);
 }
+
+.novel-detail-meta h2, .novel-detail-meta p, .novel-detail-desc { overflow-wrap:anywhere; }

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { tr } from "../i18n";
+import { registerOverlayBack } from "../lib/back";
 import { IBook, IChevR, IStar, IStarF } from "./icons";
 import "./poster-fx.css";
 
@@ -40,9 +41,10 @@ export function PosterLongPressMenu({ state, onClose, onToggleFavorite, onOpenDe
     if (host) {
       host.replaceChildren(cleanClone(state.sourceEl));
     }
+    const removeBack = registerOverlayBack(() => { onClose(); return true; });
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => { removeBack(); window.removeEventListener("keydown", onKey); };
   }, [state, onClose]);
   if (!state) return null;
   return createPortal(

@@ -26,6 +26,7 @@ import { SubscriptionUpdateButtonLabel, SubscriptionUpdateProgressBar, type Subs
 import SourceCheckbox from "../settings/SourceCheckbox";
 import { formatI18nList, tr } from "../../shared/i18n";
 import { notifyLibrarySourceChanged, onLibrarySourceChanged } from "../../shared/lib/sourceEvents";
+import { registerOverlayBack } from "../../shared/lib/back";
 import { CategoryHeroCarousel } from "../category/CategoryHeroCarousel";
 import type { CategoryHeroSlide } from "../category/categoryOverview";
 import {
@@ -948,7 +949,7 @@ export function NovelSourceSwitcher({
                             : "ios-filter-pill !min-h-8 !px-3 !py-1 !text-[12px] shrink-0 whitespace-nowrap max-w-[160px] truncate"
                         }
                       >
-                        {source.name}
+                        <span className="min-w-0 truncate">{source.name}</span>
                       </Button>
                     ))}
                   </div>
@@ -2194,6 +2195,10 @@ export function NovelDetailPage({
   const [editOpen, setEditOpen] = useState(false);
   const [chapterEditMode, setChapterEditMode] = useState(false);
   const [chaptersMenuOpen, setChaptersMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!chaptersMenuOpen) return;
+    return registerOverlayBack(() => { setChaptersMenuOpen(false); return true; });
+  }, [chaptersMenuOpen]);
   const [renameTarget, setRenameTarget] = useState<NovelChapter | null>(null);
   const customMap = useNovelCustomMap();
   const [favorites, setFavorites] = useState<NovelFavorite[]>(() => readNovelFavorites());

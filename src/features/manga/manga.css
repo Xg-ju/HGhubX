@@ -581,3 +581,5 @@ html[data-cover-aspect] .manga-root .category-hero-card[data-hero-pos="1"] { tra
   color: var(--p-on-primary);
   white-space: nowrap;
 }
+
+.manga-detail-meta h2, .manga-detail-meta p, .manga-detail-desc { overflow-wrap:anywhere; }

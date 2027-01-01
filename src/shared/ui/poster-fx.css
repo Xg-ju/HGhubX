@@ -44,6 +44,7 @@
   border-radius: 16px;
 }
 .poster-menu-title {
+  overflow-wrap: anywhere;
   margin-top: 18px;
   max-width: 100%;
   font-size: 16px;

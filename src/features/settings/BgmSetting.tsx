@@ -1,6 +1,7 @@
 /* 设置「背景音乐」：外观组内，开关/选曲/导入/音量，默认关。 */
 import { useEffect, useRef, useState } from "react";
 import { useToast } from "../../shared/model/store";
+import { registerOverlayBack } from "../../shared/lib/back";
 import { N_, tr } from "../../shared/i18n";
 import { Button } from "../../shared/ui/ios/controls";
 import { Toggle } from "../../shared/ui/ui";
@@ -37,6 +38,10 @@ export default function BgmSetting() {
   const status = useBgmStatus();
   const fileRef = useRef<HTMLInputElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!menuOpen) return;
+    return registerOverlayBack(() => { setMenuOpen(false); return true; });
+  }, [menuOpen]);
   const currentCustom = customTracks.find((t) => t.id === bgm.customId) ?? customTracks[0];
   const [volume, setVolume] = useState(bgm.volume);
   const volumeDragging = useRef(false);
@@ -112,7 +117,7 @@ export default function BgmSetting() {
                 role="menu"
                 data-bgm-custom-menu=""
                 className="ios-sort-menu"
-                style={{ left: 0, right: "auto", top: "calc(100% + 4px)", width: "min(440px, 92vw)", padding: 6 }}
+                style={{ left: 0, right: "auto", top: "calc(100% + 4px)", width: "min(440px, 100%)", padding: 6 }}
               >
                 {customTracks.map((track) => {
                   const selected = bgm.track === "custom" && bgm.customId === track.id;

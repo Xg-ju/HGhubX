@@ -7,6 +7,7 @@ import { connectNativeMedia, playbackSource } from "../playback/mediaTransport";
 import VideoTitleMenu from "../category/VideoTitleMenu";
 import { ConfirmDialog, Empty } from "../../shared/ui/ui";
 import { useToast } from "../../shared/model/store";
+import { registerOverlayBack } from "../../shared/lib/back";
 
 /* 电视直播：用户自导入 m3u/txt 订阅，不内置任何源。拉取走原生请求
    （iptv_fetch_playlist）避开 WebView 跨域，预览环境回退 fetch。
@@ -360,6 +361,21 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
   const [playState, setPlayState] = useState<"idle" | "loading" | "playing" | "error">("idle");
   const [playerCollapsed, setPlayerCollapsed] = useState(false);
   const [showEpg, setShowEpg] = useState(false);
+  useEffect(() => {
+    if (!showEpg && !showImport) return;
+    const removeBack = registerOverlayBack(() => {
+      if (showImport) { setShowImport(false); setSwipeOpenUrl(null); }
+      else setShowEpg(false);
+      return true;
+    });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (showImport) { setShowImport(false); setSwipeOpenUrl(null); }
+      else setShowEpg(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => { removeBack(); window.removeEventListener("keydown", onKey); };
+  }, [showEpg, showImport]);
   const [attempt, setAttempt] = useState(0);
   const [paused, setPaused] = useState(false);
   const manuallyPausedRef = useRef(false);
@@ -962,7 +978,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
         <div ref={bodyRef} className={`flex-1 min-h-0 scroll-y ${wide ? "pb-8" : "pb-24"}`}>
         {channels.length > 0 && (
           <>
-            <div className="mt-4 grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }} data-iptv-grid="">
+            <div className="mt-4 grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(320px, 100%), 1fr))" }} data-iptv-grid="">
               {visible.slice(0, renderLimit).map((c) => {
                 const key = channelKey(c);
                 const fav = favoriteKeys.has(key);

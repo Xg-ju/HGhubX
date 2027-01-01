@@ -333,7 +333,7 @@ export default function SourceQuickSwitcher({ open, onClose, onManage, headerExt
                               : "ios-filter-pill !min-h-8 !px-3 !py-1 !text-[12px] shrink-0 whitespace-nowrap max-w-[160px] truncate"
                           }
                         >
-                          {label}
+                          <span className="min-w-0 truncate">{label}</span>
                         </Button>
                       );
                     })}

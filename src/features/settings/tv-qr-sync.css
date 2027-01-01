@@ -31,6 +31,6 @@
   box-shadow:0 0 0 2px #121212;
 }
 .tv-sync-input.ios-input { width:100%; min-height:48px; font-family:var(--font-mono,monospace); }
-.tv-sync-pin.ios-input { text-align:center; font-size:20px; letter-spacing:.35em; }
-.tv-sync-pin.ios-input::placeholder { font-size:13px; letter-spacing:normal; }
+.tv-sync-pin.ios-input { text-align:center; font-size:20px; letter-spacing:.35em; text-indent:.35em; }
+.tv-sync-pin.ios-input::placeholder { font-size:13px; letter-spacing:normal; text-indent:0; }
 .tv-sync-device { flex:1 1 96px; min-width:0; }

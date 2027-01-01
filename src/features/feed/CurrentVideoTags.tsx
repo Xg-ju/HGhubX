@@ -60,7 +60,7 @@ export function CurrentVideoTags({ tags, onOpen, onBlock }: {
         }
         onOpen(tag);
       }}>
-      <span aria-hidden="true">#</span>{tag}
+      <span aria-hidden="true">#</span><span className="min-w-0 truncate">{tag}</span>
     </Button>)}
   </div>;
 }

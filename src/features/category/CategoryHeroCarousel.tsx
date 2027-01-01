@@ -325,7 +325,7 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
         </Button>
         {hasSub && (
           <div className="category-hero-sub">
-            {channelLabel && <span className="category-hero-channel">{channelLabel}</span>}
+            {channelLabel && <span className="category-hero-channel"><span className="min-w-0 truncate">{channelLabel}</span></span>}
             {epLabel && <span className="shrink-0">{epLabel}</span>}
             {epLabel && displayTags.length > 0 ? <span aria-hidden="true">·</span> : null}
             {displayTags.length > 0 ? <span className="truncate">{displayTags.join(" · ")}</span> : null}

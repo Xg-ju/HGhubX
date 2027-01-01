@@ -1157,11 +1157,13 @@ html.native-pip .lan-space-refresh.is-spinning svg {
   width: 112px;
   text-align: center;
   letter-spacing: 0.18em;
+  text-indent: 0.18em;
   font-variant-numeric: tabular-nums;
 }
 
 .lan-manual-code::placeholder {
   letter-spacing: normal;
+  text-indent: 0;
 }
 
 @media (max-width: 520px) {
