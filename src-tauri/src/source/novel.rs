@@ -212,7 +212,7 @@ async fn collect_packages(
                 Ok(package) if ensure_novel_package(&package).is_ok() => packages.push(package),
                 _ => skipped += 1,
             }
-        }
+        } }
         if let Some(channel) = progress {
             let total = packages.len() + skipped;
             let _ = channel.send(json!({ "done": total, "total": total }));
@@ -250,7 +250,7 @@ async fn collect_packages(
             || (!url.starts_with("https://") && !url.starts_with("http://"))
         {
             skipped += 1;
-        } else match fetch_text(&url).await {
+        } else { match fetch_text(&url).await {
             Ok(package_text) => match Box::pin(collect_packages(&package_text, depth + 1, None)).await {
                 Ok((mut found, inner_skipped)) => {
                     packages.append(&mut found);
@@ -267,7 +267,7 @@ async fn collect_packages(
                     first_error = Some(err);
                 }
             }
-        }
+        } }
         if let Some(channel) = progress {
             let _ = channel.send(json!({ "done": index + 1, "total": entries.len() }));
         }
@@ -289,7 +289,7 @@ pub async fn novel_list_sources() -> Result<Vec<NovelSourceInfo>, String> {
 #[tauri::command]
 pub async fn novel_import_sources(
     input: String,
-    on_progress: Option<tauri::ipc::Channel<Value>>,
+    on_progress: tauri::ipc::Channel<Value>,
 ) -> Result<NovelImportResult, String> {
     let trimmed = input.trim().to_string();
     if trimmed.is_empty() {
@@ -300,7 +300,7 @@ pub async fn novel_import_sources(
     } else {
         trimmed
     };
-    let (packages, skipped) = collect_packages(&text, 0, on_progress.as_ref()).await?;
+    let (packages, skipped) = collect_packages(&text, 0, Some(&on_progress)).await?;
     let mut imported = Vec::new();
     for package in &packages {
         store_package(package)?;

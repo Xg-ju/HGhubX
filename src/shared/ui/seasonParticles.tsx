@@ -112,17 +112,18 @@ export function SeasonParticles({ active, lite = false, paused = false }: { acti
     resize();
     window.addEventListener("resize", resize);
 
-    const COUNT = lite ? 14 : 24;
+    const COUNT = lite ? 10 : 16;
     const parts = Array.from({ length: COUNT }, () => ({
       x: Math.random(),
       y: Math.random(),
-      r: 1 + Math.random() * 2.2,
-      speed: 0.008 + Math.random() * 0.02,
+      r: 1.2 + Math.random() * 1.8,
+      size: 5 + Math.random() * 4.5,
+      speed: 0.006 + Math.random() * 0.014,
       sway: Math.random() * Math.PI * 2,
       swaySpeed: 0.3 + Math.random() * 0.7,
-      alpha: 0.14 + Math.random() * 0.3,
+      alpha: 0.3 + Math.random() * 0.35,
       style: "",
-      flake: Math.random() < 0.22,
+      flake: Math.random() < 0.55,
       rot: Math.random() * Math.PI,
     }));
     for (const p of parts) p.style = `rgba(${color},${p.alpha})`;
@@ -159,21 +160,82 @@ export function SeasonParticles({ active, lite = false, paused = false }: { acti
         const y = p.y * h;
         ctx.fillStyle = p.style;
         ctx.strokeStyle = p.style;
+        ctx.lineCap = "round";
         if (season === "snow" && p.flake) {
-          ctx.lineWidth = 1;
+          /* 真雪花：六臂 + 每臂两道小枝，线条圆头，少而慢 */
+          ctx.lineWidth = 3.2;
+          ctx.globalAlpha = 0.35;
           ctx.beginPath();
-          for (let k = 0; k < 3; k++) {
+          for (let k = 0; k < 6; k++) {
             const a = p.rot + (k * Math.PI) / 3;
-            ctx.moveTo(x - Math.cos(a) * p.r * 2.4, y - Math.sin(a) * p.r * 2.4);
-            ctx.lineTo(x + Math.cos(a) * p.r * 2.4, y + Math.sin(a) * p.r * 2.4);
+            const ex = x + Math.cos(a) * p.size;
+            const ey = y + Math.sin(a) * p.size;
+            ctx.moveTo(x, y);
+            ctx.lineTo(ex, ey);
+            for (const t of [0.55, 0.8]) {
+              const bx = x + Math.cos(a) * p.size * t;
+              const by = y + Math.sin(a) * p.size * t;
+              const bl = p.size * (1 - t) * 0.55;
+              for (const dir of [-1, 1]) {
+                const ba = a + dir * 0.7;
+                ctx.moveTo(bx, by);
+                ctx.lineTo(bx + Math.cos(ba) * bl, by + Math.sin(ba) * bl);
+              }
+            }
           }
           ctx.stroke();
-        } else if (season === "petal" || season === "leaf") {
+          ctx.globalAlpha = 1;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x, y, 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (season === "petal") {
+          /* 花瓣：贝塞尔瓣形 + 瓣尖小缺口 */
           ctx.save();
           ctx.translate(x, y);
           ctx.rotate(p.rot);
+          const s2 = p.size * 0.9;
           ctx.beginPath();
-          ctx.ellipse(0, 0, p.r * 1.7, p.r, 0, 0, Math.PI * 2);
+          ctx.moveTo(0, -s2);
+          ctx.bezierCurveTo(s2 * 0.85, -s2 * 0.55, s2 * 0.7, s2 * 0.6, 0, s2);
+          ctx.bezierCurveTo(-s2 * 0.7, s2 * 0.6, -s2 * 0.85, -s2 * 0.55, 0, -s2);
+          ctx.fill();
+          ctx.restore();
+        } else if (season === "leaf") {
+          /* 叶：尖头叶形 + 中脉 */
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(p.rot);
+          const s2 = p.size;
+          ctx.beginPath();
+          ctx.moveTo(0, -s2);
+          ctx.quadraticCurveTo(s2 * 0.75, -s2 * 0.2, 0, s2);
+          ctx.quadraticCurveTo(-s2 * 0.75, -s2 * 0.2, 0, -s2);
+          ctx.fill();
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, -s2 * 0.85);
+          ctx.lineTo(0, s2 * 1.15);
+          ctx.stroke();
+          ctx.restore();
+        } else if (season === "star" && p.flake) {
+          /* 星点：四角星芒 + 呼吸闪烁 */
+          const tw = 0.65 + 0.35 * Math.sin(p.sway * 2.2);
+          ctx.save();
+          ctx.globalAlpha = tw;
+          ctx.translate(x, y);
+          ctx.rotate(p.rot * 0.3);
+          const s2 = p.size * 0.85;
+          ctx.beginPath();
+          for (let k = 0; k < 8; k++) {
+            const a = (k * Math.PI) / 4;
+            const rr = k % 2 === 0 ? s2 : s2 * 0.22;
+            const px = Math.cos(a) * rr;
+            const py = Math.sin(a) * rr;
+            if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
           ctx.fill();
           ctx.restore();
         } else {

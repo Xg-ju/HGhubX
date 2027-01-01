@@ -219,8 +219,8 @@ export async function importMangaSources(
   input: string,
   onProgress?: (progress: { done: number; total: number }) => void,
 ): Promise<MangaImportResult> {
-  const channel = onProgress ? new Channel<{ done: number; total: number }>() : null;
-  if (channel && onProgress) channel.onmessage = onProgress;
+  const channel = new Channel<{ done: number; total: number }>();
+  if (onProgress) channel.onmessage = onProgress;
   const result = await invoke<MangaImportResult>("manga_import_sources", { input, onProgress: channel });
   listCache = null;
   invalidateLibraryCache("manga");
