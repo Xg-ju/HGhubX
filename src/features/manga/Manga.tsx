@@ -10,6 +10,7 @@ import { Button, Input, SegmentedControl, Surface, TextArea } from "../../shared
 import { Loader } from "../../shared/ui/ios/effects";
 import { ConfirmDialog, DialogHeader, Empty, Img, Modal, PosterGridSkeleton, Sheet, ShelfSkeleton, Toggle } from "../../shared/ui/ui";
 import { MediaCard } from "../../shared/ui/cards";
+import { capturePosterTransition, PosterLongPressMenu, usePosterTransitionTarget, type PosterMenuState } from "../../shared/ui/posterFx";
 import { useFavSparkle } from "../../shared/ui/favSparkle";
 import { CollectionLink, CollectionLinks } from "../../shared/ui/CollectionLink";
 import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
@@ -267,7 +268,8 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
     }
   }, [activeId, categories, categoryId, loadingMore, page, toast]);
 
-  const openItem = useCallback((pluginId: string, item: MangaItem) => {
+  const openItem = useCallback((pluginId: string, item: MangaItem, el?: HTMLElement) => {
+    if (el) capturePosterTransition(el, `manga:${pluginId}:${item.id}`);
     const updates = readMangaUpdates();
     const updateKey = `${pluginId}|${item.id}`;
     if (updates[updateKey]?.hasUpdate) { updates[updateKey] = { ...updates[updateKey], hasUpdate: false }; writeMangaUpdates(updates); window.dispatchEvent(new CustomEvent("hg:manga-updates-changed")); }
@@ -279,6 +281,28 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
       cover: item.cover,
     });
   }, [push]);
+
+
+  const [posterMenu, setPosterMenu] = useState<({ item: MangaItem; pluginId: string } & PosterMenuState) | null>(null);
+  const openPosterMenu = useCallback((pluginId: string, item: MangaItem, el: HTMLElement) => {
+    setPosterMenu({
+      item,
+      pluginId,
+      title: item.title,
+      subtitle: item.author || item.category || undefined,
+      sourceEl: el,
+      favorited: isMangaFavorite(readMangaFavorites(), pluginId, item.id),
+    });
+  }, []);
+  const toggleMenuFavorite = useCallback(() => {
+    if (!posterMenu) return;
+    const favs = readMangaFavorites();
+    const id = posterMenu.item.id;
+    const next = isMangaFavorite(favs, posterMenu.pluginId, id)
+      ? favs.filter((f) => !(f.pluginId === posterMenu.pluginId && f.mangaId === id))
+      : [{ pluginId: posterMenu.pluginId, mangaId: id, title: posterMenu.item.title, cover: posterMenu.item.cover, addedAt: Date.now() }, ...favs];
+    writeMangaFavorites(next);
+  }, [posterMenu]);
 
   const selectSource = useCallback((source: MangaSourceInfo) => {
     const latest = readMangaPrefs();
@@ -354,7 +378,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
 
   const openHeroSlide = useCallback((slide: CategoryHeroSlide) => {
     const item = items.find((entry) => entry.id === slide.video.series_id);
-    if (item) openItem(activeId, item);
+    if (item) openItem(activeId, item, document.querySelector<HTMLElement>(".category-hero-card.is-center") ?? undefined);
   }, [activeId, items, openItem]);
 
   const channels = useMemo<MangaChannel[]>(() => {
@@ -622,6 +646,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
                       item={item}
                       pluginId={activeId}
                       onOpenItem={openItem}
+                      onLongPressItem={openPosterMenu}
                     />
                   ))}
                 </div>
@@ -720,6 +745,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
                             item={item}
                             pluginId={activeId}
                             onOpenItem={openItem}
+                            onLongPressItem={openPosterMenu}
                           />
                         </div>
                       ))}
@@ -735,6 +761,12 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
         )}
       </div>
 
+      <PosterLongPressMenu
+        state={posterMenu}
+        onClose={() => setPosterMenu(null)}
+        onToggleFavorite={toggleMenuFavorite}
+        onOpenDetail={(el) => { const item = posterMenu?.item; setPosterMenu(null); if (item) openItem(posterMenu?.pluginId ?? activeId, item, el); }}
+      />
       <MangaSourceSwitcher
         open={switchOpen}
         onClose={() => setSwitchOpen(false)}
@@ -766,11 +798,12 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
 }
 
 const MangaCard = memo(function MangaCard({
-  item, pluginId, onOpenItem,
+  item, pluginId, onOpenItem, onLongPressItem,
 }: {
   item: MangaItem;
   pluginId: string;
-  onOpenItem: (pluginId: string, item: MangaItem) => void;
+  onOpenItem: (pluginId: string, item: MangaItem, el?: HTMLElement) => void;
+  onLongPressItem: (pluginId: string, item: MangaItem, el: HTMLElement) => void;
 }) {
   /* 稳定引用保住 MediaCard 的 memo，理由同 NovelCard */
   const fallbackCover = useMemo(
@@ -781,7 +814,8 @@ const MangaCard = memo(function MangaCard({
     () => (item.status ? [{ label: item.status === "completed" ? tr("manga.completed") : item.status === "ongoing" ? tr("manga.ongoing") : item.status, tone: "update" as const }] : undefined),
     [item.status],
   );
-  const onOpen = useCallback(() => onOpenItem(pluginId, item), [onOpenItem, pluginId, item]);
+  const onOpenElement = useCallback((el: HTMLElement) => onOpenItem(pluginId, item, el), [onOpenItem, pluginId, item]);
+  const onLongPressElement = useCallback((el: HTMLElement) => onLongPressItem(pluginId, item, el), [onLongPressItem, pluginId, item]);
   return (
     <MediaCard
       title={item.title}
@@ -794,7 +828,8 @@ const MangaCard = memo(function MangaCard({
       score={item.score}
       episode={item.remarks || undefined}
       subtitle={item.author || item.category || (item.tags.length > 0 ? item.tags.join(" · ") : undefined)}
-      onOpen={onOpen}
+      onOpenElement={onOpenElement}
+      onLongPressElement={onLongPressElement}
     />
   );
 });
@@ -1309,7 +1344,7 @@ function MangaManageSheet({
     setUpdating(true);
     setUpdateProgress({ done: 0, total: 0 });
     try {
-      const result = await importMangaSources(prefs.lastImportUrl, setUpdateProgress);
+      const result = await importMangaSources(prefs.lastImportUrl, (next) => setUpdateProgress((prev) => prev && prev.total > 0 ? { done: Math.max(prev.done, next.done), total: Math.max(prev.total, next.total) } : next));
       const nextIds = result.imported.map((src) => src.id);
       // 订阅同步删源：上次订阅记录的源不在新订阅里就移除；
       // 旧版本没记录时，按 updateUrls 与订阅地址同目录识别订阅源
@@ -1942,6 +1977,7 @@ export function MangaDetailPage({
 }) {
   const { push } = useNavigationActions();
   const [detail, setDetail] = useState<MangaDetail | null>(() => peekMangaDetail(pluginId, mangaId));
+  const coverTargetRef = usePosterTransitionTarget(`manga:${pluginId}:${mangaId}`, Boolean(detail));
   const [err, setErr] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);
   const [reversed, setReversed] = useState(true);
@@ -2062,7 +2098,7 @@ export function MangaDetailPage({
         ) : detail ? (
           <div className="manga-detail">
             <div className="manga-detail-head">
-              <span className="manga-detail-cover">
+              <span ref={coverTargetRef} className="manga-detail-cover">
                 <Img src={detail.cover} sourceId={pluginId} alt="" className="manga-card-img" fallbackCover={{ title: detail.title, author: detail.author || undefined }} />
               </span>
               <div className="manga-detail-meta">

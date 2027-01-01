@@ -94,19 +94,19 @@ export function fetchLibraryCached<T>(
   kind: LibrarySourceKind,
   key: string,
   fetcher: () => Promise<T>,
-  opts: { force?: boolean; persist?: boolean } = {},
+  opts: { force?: boolean; persist?: boolean; isUsable?: (data: T) => boolean } = {},
 ): Promise<T> {
   bindListeners();
   if (!opts.force) {
     const cached = peekLibraryCache<T>(key);
-    if (cached && cached.ageMs < LIBRARY_FRESH_MS) return Promise.resolve(cached.data);
+    if (cached && cached.ageMs < LIBRARY_FRESH_MS && (opts.isUsable?.(cached.data) ?? true)) return Promise.resolve(cached.data);
   }
   const pending = inflight.get(key) as Promise<T> | undefined;
   if (pending) return pending;
   const gen = generations[kind];
   const promise = fetcher()
     .then((data) => {
-      if (generations[kind] === gen) {
+      if (generations[kind] === gen && (opts.isUsable?.(data) ?? true)) {
         const at = Date.now();
         remember(key, { data, at });
         if (opts.persist) {

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, type ButtonHTMLAttributes } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes } from "react";
 import { fmt } from "../api/api";
 import { cardIdentityKey, isPostCard } from "../api/cardKind";
 import type { VideoCard } from "../api/types";
@@ -10,6 +10,7 @@ import { FilteredContent } from "./FilteredContent";
 import { VirtualMediaGrid } from "./VirtualMediaGrid";
 import { tr, useLocale } from "../i18n";
 import { cardEpisodeLabel } from "../lib/episodeDisplay";
+import { triggerHaptic } from "../lib/haptics";
 
 export { VirtualMediaGrid, MEDIA_GRID_VIRTUALIZE_THRESHOLD } from "./VirtualMediaGrid";
 
@@ -53,11 +54,13 @@ function ScoreBadge({ score }: { score: number }) {
   </span> : null;
 }
 
-export const MediaCard = memo(function MediaCard({ title, cover, coverFallbacks, coverSourceId, sourceTag, subtitle, badge, badgeTone = "default", cornerBadges, episode, progress, progressLabel, watchRatio, score, priority = false, fetchPriority, itemId, itemKey, onOpen, onOpenId, onOpenKey, blockedReason, onLongPress, onLongPressId, onLongPressKey, selectionMode = false, selected = false, coverRole = "video", coverVote = true, fallbackCover }: {
+export const MediaCard = memo(function MediaCard({ title, cover, coverFallbacks, coverSourceId, sourceTag, subtitle, badge, badgeTone = "default", cornerBadges, episode, progress, progressLabel, watchRatio, score, priority = false, fetchPriority, itemId, itemKey, onOpen, onOpenId, onOpenKey, blockedReason, onLongPress, onLongPressId, onLongPressKey, onOpenElement, onLongPressElement, selectionMode = false, selected = false, coverRole = "video", coverVote = true, fallbackCover }: {
   title: string; cover: string; coverFallbacks?: readonly string[]; coverSourceId?: string | null; sourceTag?: string; subtitle?: string; badge?: string; badgeTone?: "default" | "update"; cornerBadges?: readonly CornerBadge[]; episode?: string; progress?: string; progressLabel?: string; watchRatio?: number; score?: number; priority?: boolean; fetchPriority?: "high" | "low" | "auto"; itemId?: number; itemKey?: string; onOpen?: () => void; onOpenId?: (id: number) => void; onOpenKey?: (key: string) => void; blockedReason?: string | null;
-  onLongPress?: () => void; onLongPressId?: (id: number) => void; onLongPressKey?: (key: string) => void; selectionMode?: boolean; selected?: boolean; coverRole?: CoverRole; coverVote?: boolean; fallbackCover?: { title: string; author?: string; force?: boolean; variant?: number; customSrc?: string };
+  onLongPress?: () => void; onLongPressId?: (id: number) => void; onLongPressKey?: (key: string) => void; onOpenElement?: (el: HTMLElement) => void; onLongPressElement?: (el: HTMLElement) => void; selectionMode?: boolean; selected?: boolean; coverRole?: CoverRole; coverVote?: boolean; fallbackCover?: { title: string; author?: string; force?: boolean; variant?: number; customSrc?: string };
 }) {
   useLocale();
+  const artRef = useRef<HTMLSpanElement | null>(null);
+  const [lifted, setLifted] = useState(false);
   const pressTimer = useRef<number | undefined>(undefined);
   const suppressTimer = useRef<number | undefined>(undefined);
   const pressStart = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -82,15 +85,19 @@ export const MediaCard = memo(function MediaCard({ title, cover, coverFallbacks,
       clearSuppressTimer();
       return;
     }
+    if (artRef.current) onOpenElement?.(artRef.current);
     if (onOpenKey && itemKey !== undefined) onOpenKey(itemKey);
     else if (onOpenId && itemId !== undefined) onOpenId(itemId);
     else onOpen?.();
   };
-  const hasLongPress = Boolean(onLongPress || (onLongPressKey && itemKey !== undefined) || (onLongPressId && itemId !== undefined));
+  const hasLongPress = Boolean(onLongPress || onLongPressElement || (onLongPressKey && itemKey !== undefined) || (onLongPressId && itemId !== undefined));
   const triggerLongPress = () => {
     suppressClick.current = true;
     clearSuppressTimer();
     clearPress();
+    setLifted(true);
+    triggerHaptic("medium");
+    if (artRef.current) onLongPressElement?.(artRef.current);
     if (onLongPressKey && itemKey !== undefined) onLongPressKey(itemKey);
     else if (onLongPressId && itemId !== undefined) onLongPressId(itemId);
     else onLongPress?.();
@@ -120,12 +127,14 @@ export const MediaCard = memo(function MediaCard({ title, cover, coverFallbacks,
     onPointerUp: event => {
       if (pressStart.current && pressStart.current.id !== event.pointerId) return;
       pointerActive.current = false;
+      setLifted(false);
       clearPress();
       if (suppressClick.current) releaseSuppressClick();
     },
     onPointerCancel: event => {
       if (pressStart.current && pressStart.current.id !== event.pointerId) return;
       pointerActive.current = false;
+      setLifted(false);
       clearPress();
       if (suppressClick.current) releaseSuppressClick();
       else clearSuppressTimer();
@@ -140,7 +149,7 @@ export const MediaCard = memo(function MediaCard({ title, cover, coverFallbacks,
     onDragStart: event => event.preventDefault(),
   } : {};
   const selection = selectionMode ? <span className="ios-poster-select" aria-hidden="true">{selected && <ICheck size={16} strokeWidth={2.4} />}</span> : null;
-  const className = `ios-poster${hasLongPress ? " has-long-press" : ""}${selected ? " is-selected" : ""}`;
+  const className = `ios-poster${hasLongPress ? " has-long-press" : ""}${selected ? " is-selected" : ""}${lifted ? " is-lifted" : ""}`;
   const selectPrefix = selected ? tr("shared.deselect") : tr("shared.select");
   const ariaLabel = selectionMode ? (/[A-Za-z0-9]$/.test(selectPrefix) ? `${selectPrefix} ${title}` : `${selectPrefix}${title}`) : title;
   if (blockedReason) return <Button onClick={open} className={className} aria-label={selectionMode ? ariaLabel : tr("shared.contentMatchedABlockedTagView")}
@@ -165,7 +174,7 @@ export const MediaCard = memo(function MediaCard({ title, cover, coverFallbacks,
   const hasWatchBar = typeof watchRatio === "number" && Number.isFinite(watchRatio) && watchRatio > 0;
   const watchPercent = hasWatchBar ? Math.round(Math.min(1, Math.max(0.05, watchRatio)) * 100) : 0;
   return <Button onClick={open} className={className} aria-label={ariaLabel} aria-pressed={selectionMode ? selected : undefined} {...pressProps}>
-    <span className={`ios-poster-art${badge || hasCornerBadges ? " has-poster-badge" : ""}${hasScore ? " has-score-badge" : ""}${selectionMode ? " has-selection-badge" : ""}${hasWatchBar ? " has-watchbar" : ""}`}>
+    <span ref={artRef} className={`ios-poster-art${badge || hasCornerBadges ? " has-poster-badge" : ""}${hasScore ? " has-score-badge" : ""}${selectionMode ? " has-selection-badge" : ""}${hasWatchBar ? " has-watchbar" : ""}`}>
       <Img src={cover} fallbacks={coverFallbacks} sourceId={coverSourceId} alt="" eager={priority} fetchPriority={fetchPriority} adaptive coverRole={coverRole} coverVote={coverVote} fallbackCover={fallbackCover} />
       {hasCornerBadges ? (
         <span className="ios-poster-badges">
@@ -221,9 +230,7 @@ export const WaterfallCard = memo(function WaterfallCard({ v, onOpen, onOpenVide
   return <MediaCard title={v.title} cover={v.cover} coverFallbacks={v.cover_fallbacks} onOpen={handleOpen} priority={priority} score={v.score}
     cornerBadges={videoCornerBadges(v, locale)}
     episode={cardEpisodeLabel(v)}
-    subtitle={v.tags?.slice(0, 2).join(" · ") || v.author?.name || ""}
-    progress={fmt(v.hot)}
-    progressLabel={tr("shared.plays", fmt(v.hot))} />;
+    subtitle={v.tags?.slice(0, 2).join(" · ") || v.author?.name || ""} />;
 });
 
 const getVideoCardKey = (v: VideoCard) => cardIdentityKey(v);
@@ -279,12 +286,9 @@ export const RowCard = memo(function RowCard({ v, onOpen, onOpenVideo, priority 
       subtitle={v.tags?.slice(0, 2).join(" · ") || tr("common.views", fmt(v.hot))} />
     </div>;
   }
-  const views = fmt(v.hot);
   return <div className="ios-row-card"><MediaCard title={v.title} cover={v.cover} coverFallbacks={v.cover_fallbacks} score={v.score} priority={priority} fetchPriority={fetchPriority} onOpen={handleOpen}
     cornerBadges={videoCornerBadges(v, locale)}
     episode={cardEpisodeLabel(v)}
-    progress={views}
-    progressLabel={tr("shared.plays", views)}
     subtitle={v.tags?.slice(0, 2).join(" · ") || v.author?.name || ""} />
   </div>;
 });

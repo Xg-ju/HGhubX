@@ -1,0 +1,120 @@
+/* 海报放大转场固定层 + 长按浮起菜单。菜单面实色不透明，
+   不跟卡片/胶囊透明度走（同弹窗规则）；无玻璃模糊，保流畅。 */
+.poster-fx-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 240;
+  background: rgb(4 6 10 / .38);
+  pointer-events: none;
+}
+.poster-fx-wrap {
+  position: fixed;
+  z-index: 241;
+  transform-origin: 0 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.poster-fx-clone {
+  display: block;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 18px 44px rgb(0 0 0 / .42);
+}
+.poster-fx-clone .ios-image,
+.poster-fx-clone img {
+  width: 100%;
+  height: 100%;
+}
+
+.poster-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(4 6 10 / .52);
+  animation: poster-menu-fade .18s ease-out both;
+}
+.poster-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(300px, 86vw);
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  animation: poster-menu-rise .24s cubic-bezier(.22,.9,.26,1) both;
+}
+.poster-menu-preview {
+  width: 168px;
+  aspect-ratio: 3 / 4;
+  transform: scale(1.04);
+  filter: drop-shadow(0 22px 40px rgb(0 0 0 / .45));
+}
+.poster-menu-preview .poster-fx-clone {
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+}
+.poster-menu-title {
+  margin-top: 18px;
+  max-width: 100%;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  color: #fff;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.poster-menu-sub {
+  margin-top: 4px;
+  max-width: 100%;
+  font-size: 12.5px;
+  color: rgb(255 255 255 / .72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.poster-menu-actions {
+  margin-top: 16px;
+  width: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--p-s1, #1c1c22);
+  box-shadow: 0 14px 36px rgb(0 0 0 / .4);
+}
+.poster-menu-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 18px;
+  border: 0;
+  background: transparent;
+  color: var(--p-on, #f4f6fa);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.poster-menu-action + .poster-menu-action {
+  border-top: 1px solid var(--p-s3, rgb(255 255 255 / .1));
+}
+.poster-menu-action:active { opacity: .72; }
+.poster-menu-action span { flex: 1; min-width: 0; }
+.poster-menu-chev { opacity: .45; flex: none; }
+
+@keyframes poster-menu-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes poster-menu-rise {
+  from { opacity: 0; transform: translateY(14px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .poster-menu-backdrop, .poster-menu { animation: none; }
+  .poster-menu-preview { transform: none; }
+}

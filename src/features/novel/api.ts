@@ -257,8 +257,10 @@ export async function removeNovelSource(pluginId: string): Promise<void> {
 
 /* home/分类第一页/详情走 SWR 缓存（切源先出缓存再后台刷新，60 秒新鲜
    直接复用）；peek 供页面同步先渲染缓存。源变更广播后缓存全失效。 */
+const homeUsable = (r: NovelListResult) => r.items.length + r.sections.reduce((n, sec) => n + sec.items.length, 0) > 0;
 export function peekNovelHome(pluginId: string): NovelListResult | null {
-  return peekLibraryCache<NovelListResult>(libraryCacheKey("novel", pluginId, "home"))?.data ?? null;
+  const data = peekLibraryCache<NovelListResult>(libraryCacheKey("novel", pluginId, "home"))?.data ?? null;
+  return data && homeUsable(data) ? data : null;
 }
 
 export function peekNovelCategory(pluginId: string, categoryId: string): NovelListResult | null {
@@ -280,8 +282,14 @@ export async function novelHome(
   return fetchLibraryCached(
     "novel",
     libraryCacheKey("novel", pluginId, "home"),
-    async () => normalizeList(await callPlugin(pluginId, "home", {})),
-    { force: opts.force, persist: true },
+    async () => {
+      const result = normalizeList(await callPlugin(pluginId, "home", {}));
+      /* 空 home 视为源站瞬时失败：不缓存、不落盘，页面保留旧内容/报错重试，
+         免得开管理页自动检测把空结果毒化进缓存整页变空。 */
+      if (!homeUsable(result)) throw new Error(tr("novel.emptyResult"));
+      return result;
+    },
+    { force: opts.force, persist: true, isUsable: homeUsable },
   );
 }
 

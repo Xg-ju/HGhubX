@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { tr } from "../i18n";
 import { Loader } from "./ios/effects";
 
@@ -31,10 +32,15 @@ export function SubscriptionUpdateProgressBar({
 }: {
   progress: SubscriptionProgress | null;
 }) {
-  if (!progress) return null;
-  const pct = progress.total > 0
+  const maxPct = useRef(0);
+  if (!progress) { maxPct.current = 0; return null; }
+  const rawPct = progress.total > 0
     ? Math.min(100, Math.round((progress.done / progress.total) * 100))
     : null;
+  /* 单调不回退：清单阶段的不确定条（1/3 脉冲）切到 0/N、或回报乱序时，
+     宽度只前进不后退，避免进度条回撤一下。 */
+  maxPct.current = Math.max(maxPct.current, rawPct ?? 33);
+  const pct = maxPct.current;
   return (
     <div
       role="progressbar"
@@ -47,8 +53,8 @@ export function SubscriptionUpdateProgressBar({
       className="mx-1 h-1 rounded-full bg-s3 overflow-hidden"
     >
       <div
-        className={`h-full rounded-full bg-primary transition-[width] duration-300 ${pct === null ? "w-1/3 animate-pulse" : ""}`}
-        style={pct === null ? undefined : { width: `${pct}%` }}
+        className={`h-full rounded-full bg-primary transition-[width] duration-300 ${rawPct === null ? "animate-pulse" : ""}`}
+        style={{ width: `${pct}%` }}
       />
     </div>
   );

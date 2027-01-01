@@ -20,7 +20,7 @@ import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
 import { CategoryHeroCarousel } from "./CategoryHeroCarousel";
 import VideoTitleMenu from "./VideoTitleMenu";
 import { buildCrossChannelHero, mergeCategoryEntries, MIN_HERO_SLIDES, type CategoryHeroSlide } from "./categoryOverview";
-import { IAward, IBack, IChevR, IClock, IFilm, IFlame, ILayers, ISearch, ISpark, IStar, ITag, ITrophy, ITv, IUser, IGlobe } from "../../shared/ui/icons";
+import { IAward, IBack, IChevR, IClock, IFilm, IFlame, ILayers, ISearch, ISpark, IStar, ITrophy, ITv, IUser, IGlobe } from "../../shared/ui/icons";
 import { tr } from "../../shared/i18n";
 import { useTabSwipe } from "../../shared/ui/hooks/useTabSwipe";
 import { VideoSortMenu } from "../../shared/ui/VideoSortMenu";
@@ -645,9 +645,19 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
     [postsChannelLabel],
   );
   const totalChannels = channels.length + (showDefaultPosts ? 1 : 0);
-  const shortcutCount = mergedEntries.inlineCategories.length
-    + (capabilities.catalog.topics ? 1 : 0)
-    + (capabilities.catalog.tags ? 1 : 0)
+  // 胶囊与下方分区一一对应、同序（照漫画侧 channels 模板）：先按 channels 顺序，
+  // 源里多出的分类（shortcuts/runtime）跟在后面不丢入口；专题/标签按钮已去掉。
+  const capsuleEntries = useMemo(() => {
+    const sectionChannels = showDefaultPosts ? [...channels, defaultPostsChannel] : channels;
+    const seenIds = new Set(sectionChannels.map((c) => c.id.trim().toLowerCase()));
+    const seenLabels = new Set(sectionChannels.map((c) => c.label.trim().toLowerCase()));
+    const extras = [
+      ...mergedEntries.inlineCategories,
+      ...mergedEntries.overflowCategories.map((item) => ({ id: item.id, label: item.name, icon: undefined, fromRuntime: true })),
+    ].filter((e) => !seenIds.has(e.id.trim().toLowerCase()) && !seenLabels.has(e.label.trim().toLowerCase()));
+    return { sectionChannels, extras };
+  }, [channels, showDefaultPosts, defaultPostsChannel, mergedEntries]);
+  const shortcutCount = capsuleEntries.sectionChannels.length + capsuleEntries.extras.length
     + (capabilities.catalog.authors ? 1 : 0);
   const hasShortcuts = shortcutCount > 0;
   const [scrolled, setScrolled] = useState(false);
@@ -698,7 +708,18 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
 
         {hasShortcuts && (
           <CollectionLinks className="ios-category-links mb-6" data-count={shortcutCount}>
-            {mergedEntries.inlineCategories.map((entry, idx) => {
+            {capsuleEntries.sectionChannels.map((channel) => {
+              const EntryIcon = channel.Icon;
+              return (
+                <CollectionLink key={channel.id} icon={<EntryIcon size={16} strokeWidth={1.8} />} title={channel.label}
+                  onClick={() => {
+                    if (channel.kind === "post") { push({ kind: "posts" }); return; }
+                    if (channel.preview?.moreKind === "ranks" && capabilities.catalog.rankings) { push({ kind: "ranks" }); return; }
+                    push({ kind: "channel", cate: channel.preview?.moreCate?.trim() || channel.id, name: channel.preview?.moreName?.trim() || channel.label });
+                  }} />
+              );
+            })}
+            {capsuleEntries.extras.map((entry, idx) => {
               const fallbackIcon = entry.fromRuntime ? IFilm : idx === 0 ? IClock : IStar;
               const EntryIcon = resolveCatalogIcon(entry.icon, fallbackIcon);
               return (
@@ -706,14 +727,6 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
                   onClick={() => push({ kind: "channel", cate: entry.id, name: entry.label })} />
               );
             })}
-            {capabilities.catalog.topics && (
-              <CollectionLink icon={<ILayers size={16} strokeWidth={1.8} />} title={tr("common.collections")}
-                onClick={() => push({ kind: "topics" })} />
-            )}
-            {capabilities.catalog.tags && (
-              <CollectionLink icon={<ITag size={16} strokeWidth={1.8} />} title={tr("common.tags")}
-                onClick={() => push({ kind: "tags" })} />
-            )}
             {capabilities.catalog.authors && (
               <CollectionLink icon={<IUser size={16} strokeWidth={1.8} />} title={tr("authors.authors")}
                 onClick={() => push({ kind: "authors" })} />
@@ -724,23 +737,6 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
         {!paused && categoriesVerification && (
           <ErrorRecoveryActions siteAccessOnly compact error={categoriesVerification}
             onRetry={loadRuntimeCategories} recoveryKey={runtimeCategoriesScope} className="mb-3 justify-start" />
-        )}
-        {mergedEntries.overflowCategories.length > 0 && (
-          <section aria-label={tr("category.allCategories")} className="mb-6 a-rise">
-            <div className="ios-channel-heading">
-              <span className="flex-1 min-w-0">
-                <span role="heading" aria-level={2} className="ios-channel-heading-title">{tr("category.allCategories")}</span>
-              </span>
-            </div>
-            <div className="hg-tag-row gap-2">
-              {mergedEntries.overflowCategories.map((item) => (
-                <Button key={item.id} onClick={() => push({ kind: "channel", cate: item.id, name: item.name })}
-                  className="ios-filter-pill shrink-0 max-w-full">
-                  <span className="truncate">{item.name}</span>
-                </Button>
-              ))}
-            </div>
-          </section>
         )}
 
         {channels.map((c, ci) => {

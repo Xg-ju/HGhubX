@@ -10,6 +10,7 @@ import { Button, Input, SegmentedControl, Surface, TextArea } from "../../shared
 import { Loader } from "../../shared/ui/ios/effects";
 import { ConfirmDialog, DialogHeader, Empty, Img, Modal, PosterGridSkeleton, Sheet, ShelfSkeleton, Toggle } from "../../shared/ui/ui";
 import { MediaCard } from "../../shared/ui/cards";
+import { capturePosterTransition, PosterLongPressMenu, usePosterTransitionTarget, type PosterMenuState } from "../../shared/ui/posterFx";
 import { NOVEL_COVER_STYLES, setNovelCoverStyle, setNovelSystemCover, useNovelCoverStyle, useNovelSystemCover, type NovelCoverStyle } from "../../shared/ui/defaultCover";
 import { useFavSparkle } from "../../shared/ui/favSparkle";
 import { CollectionLink, CollectionLinks } from "../../shared/ui/CollectionLink";
@@ -274,7 +275,8 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
     }
   }, [activeId, categories, categoryId, loadingMore, page, toast]);
 
-  const openItem = useCallback((pluginId: string, item: NovelItem) => {
+  const openItem = useCallback((pluginId: string, item: NovelItem, el?: HTMLElement) => {
+    if (el) capturePosterTransition(el, `novel:${pluginId}:${item.id}`);
     const updates = readNovelUpdates();
     const updateKey = `${pluginId}|${item.id}`;
     if (updates[updateKey]?.hasUpdate) { updates[updateKey] = { ...updates[updateKey], hasUpdate: false }; writeNovelUpdates(updates); window.dispatchEvent(new CustomEvent("hg:novel-updates-changed")); }
@@ -286,6 +288,28 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
       cover: item.cover,
     });
   }, [push]);
+
+
+  const [posterMenu, setPosterMenu] = useState<({ item: NovelItem; pluginId: string } & PosterMenuState) | null>(null);
+  const openPosterMenu = useCallback((pluginId: string, item: NovelItem, el: HTMLElement) => {
+    setPosterMenu({
+      item,
+      pluginId,
+      title: novelDisplayTitle(pluginId, item.id, item.title),
+      subtitle: item.author || item.category || undefined,
+      sourceEl: el,
+      favorited: isNovelFavorite(readNovelFavorites(), pluginId, item.id),
+    });
+  }, []);
+  const toggleMenuFavorite = useCallback(() => {
+    if (!posterMenu) return;
+    const favs = readNovelFavorites();
+    const id = posterMenu.item.id;
+    const next = isNovelFavorite(favs, posterMenu.pluginId, id)
+      ? favs.filter((f) => !(f.pluginId === posterMenu.pluginId && f.novelId === id))
+      : [{ pluginId: posterMenu.pluginId, novelId: id, title: posterMenu.item.title, cover: posterMenu.item.cover, addedAt: Date.now() }, ...favs];
+    writeNovelFavorites(next);
+  }, [posterMenu]);
 
   const selectSource = useCallback((source: NovelSourceInfo) => {
     const latest = readNovelPrefs();
@@ -371,7 +395,7 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
 
   const openHeroSlide = useCallback((slide: CategoryHeroSlide) => {
     const item = items.find((entry) => entry.id === slide.video.series_id);
-    if (item) openItem(activeId, item);
+    if (item) openItem(activeId, item, document.querySelector<HTMLElement>(".category-hero-card.is-center") ?? undefined);
   }, [activeId, items, openItem]);
 
   const channels = useMemo<NovelChannel[]>(() => {
@@ -640,6 +664,7 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
                       
                       pluginId={activeId}
                       onOpenItem={openItem}
+                      onLongPressItem={openPosterMenu}
                     />
                   ))}
                 </div>
@@ -739,6 +764,7 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
                             
                             pluginId={activeId}
                             onOpenItem={openItem}
+                            onLongPressItem={openPosterMenu}
                           />
                         </div>
                       ))}
@@ -754,6 +780,12 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
         )}
       </div>
 
+      <PosterLongPressMenu
+        state={posterMenu}
+        onClose={() => setPosterMenu(null)}
+        onToggleFavorite={toggleMenuFavorite}
+        onOpenDetail={(el) => { const item = posterMenu?.item; setPosterMenu(null); if (item) openItem(posterMenu?.pluginId ?? activeId, item, el); }}
+      />
       <NovelSourceSwitcher
         open={switchOpen}
         onClose={() => setSwitchOpen(false)}
@@ -785,11 +817,12 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
 }
 
 const NovelCard = memo(function NovelCard({
-  item, pluginId, onOpenItem, coverVariant,
+  item, pluginId, onOpenItem, onLongPressItem, coverVariant,
 }: {
   item: NovelItem;
   pluginId: string;
-  onOpenItem: (pluginId: string, item: NovelItem) => void;
+  onOpenItem: (pluginId: string, item: NovelItem, el?: HTMLElement) => void;
+  onLongPressItem: (pluginId: string, item: NovelItem, el: HTMLElement) => void;
   coverVariant?: number;
 }) {
   useNovelCustomMap();
@@ -800,7 +833,8 @@ const NovelCard = memo(function NovelCard({
     () => ({ title: displayTitle, author: item.author || undefined, force: true, variant: coverVariant, customSrc: customCover }),
     [displayTitle, item.author, coverVariant, customCover],
   );
-  const onOpen = useCallback(() => onOpenItem(pluginId, item), [onOpenItem, pluginId, item]);
+  const onOpenElement = useCallback((el: HTMLElement) => onOpenItem(pluginId, item, el), [onOpenItem, pluginId, item]);
+  const onLongPressElement = useCallback((el: HTMLElement) => onLongPressItem(pluginId, item, el), [onLongPressItem, pluginId, item]);
   return (
     <MediaCard
       title={displayTitle}
@@ -811,7 +845,8 @@ const NovelCard = memo(function NovelCard({
       fallbackCover={fallbackCover}
       score={item.score}
       subtitle={item.author || undefined}
-      onOpen={onOpen}
+      onOpenElement={onOpenElement}
+      onLongPressElement={onLongPressElement}
     />
   );
 });
@@ -1360,7 +1395,7 @@ function NovelManageSheet({
     setUpdating(true);
     setUpdateProgress({ done: 0, total: 0 });
     try {
-      const result = await importNovelSources(prefs.lastImportUrl, setUpdateProgress);
+      const result = await importNovelSources(prefs.lastImportUrl, (next) => setUpdateProgress((prev) => prev && prev.total > 0 ? { done: Math.max(prev.done, next.done), total: Math.max(prev.total, next.total) } : next));
       const nextIds = result.imported.map((src) => src.id);
       // 订阅同步删源：上次订阅记录的源不在新订阅里就移除；
       // 旧版本没记录时，按 updateUrls 与订阅地址同目录识别订阅源
@@ -2171,6 +2206,7 @@ export function NovelDetailPage({
 }) {
   const { push } = useNavigationActions();
   const [detail, setDetail] = useState<NovelDetail | null>(() => peekNovelDetail(pluginId, novelId));
+  const coverTargetRef = usePosterTransitionTarget(`novel:${pluginId}:${novelId}`, Boolean(detail));
   const [err, setErr] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);
   const [reversed, setReversed] = useState(true);
@@ -2318,7 +2354,7 @@ export function NovelDetailPage({
         ) : detail ? (
           <div className="novel-detail">
             <div className="novel-detail-head">
-              <span className="novel-detail-cover">
+              <span ref={coverTargetRef} className="novel-detail-cover">
                 <Img src={detail.cover} sourceId={pluginId} alt="" className="novel-card-img" fallbackCover={{ title: displayTitle, author: detail.author || undefined, force: true, customSrc: customBook?.cover }} />
               </span>
               <div className="novel-detail-meta">
