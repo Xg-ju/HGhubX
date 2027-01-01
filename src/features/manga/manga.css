@@ -508,13 +508,6 @@ html[data-cover-aspect] .manga-root .category-hero-card[data-hero-pos="1"] { tra
   justify-content: flex-start;
   scrollbar-width: none;
 }
-/* 与视频分类页一致居中：能放下时居中，超出一行横滑时不裁左端。 */
-.ios-collection-links.ios-category-links.manga-channel-links > .ios-collection-link:first-child {
-  margin-left: auto;
-}
-.ios-collection-links.ios-category-links.manga-channel-links > .ios-collection-link:last-child {
-  margin-right: auto;
-}
 .ios-collection-links.ios-category-links.manga-channel-links {
   -webkit-overflow-scrolling: touch;
   padding-bottom: 2px;

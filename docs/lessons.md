@@ -332,6 +332,7 @@
 | 2027-01-01 | 更新订阅无进度像出 bug | 点「更新订阅」后按钮只是变灰，逐源拉取期间界面无任何反馈，用户以为卡死 | 视频逐源循环、漫画小说单次 Rust 调用都不回报进度，前端只有 updating 布尔 | 三处统一进度显示：按钮转圈+「正在更新 x/y 个源」+下方进度条，结束 toast 照旧；视频前端逐源计数，漫画小说 Rust 订阅清单逐条经 Channel 回报 done/total（跳过/失败也计数），拉清单前只转圈不编数字；更新中禁用导入/批量管理防重复点 | [`src/shared/ui/SubscriptionUpdateProgress.tsx`](../src/shared/ui/SubscriptionUpdateProgress.tsx)、[`src-tauri/src/source/manga.rs`](../src-tauri/src/source/manga.rs)（预览 mock 延迟逐源截图验证，常驻回归待核实） |
 | 2027-01-01 | 源广场进软件后去掉 | iframe 白屏、原生打开页面异常，用户说算了把源广场去掉 | 广场站防嵌且原生挂载与 Tauri 主视图冲突，折腾成本高 | 彻底移除源广场入口/组件/原生 WebView/CSP 放行/i18n，CSP frame-src 恢复 none；视频更新订阅保留（链接导入记导入链接） | 本行（本地攒包，待真机确认入口已消失） |
 | 2027-01-01 | 分类胶囊文字溢出胶囊外 | iPad 宽屏分类行里「AI短剧」等胶囊文字跑出胶囊边界 | 宽屏容器查询把频道胶囊设为 flex:0 1 auto 可收缩，文字区 flex:0 1 auto 且标题 nowrap，胶囊被压窄后文字溢出 | 分类/频道胶囊宽度自适应文字：胶囊与文字区 flex:0 0 auto 不收缩、图标 flex-shrink:0，超出一行横滑；视频/漫画/小说频道行共用 .ios-category-links 一处修齐，漫画小说分类行胶囊本就 shrink-0+nowrap | [`src/styles/ios.css`](../src/styles/ios.css)（真机截图反馈，预览 mock 宽屏多胶囊量宽验证，常驻回归待核实） |
+| 2027-01-01 | 视频频道行丢居中 | 视频页轮播图下频道胶囊行左对齐、右边空一大块，漫画小说同行却居中 | 分类行挪到轮播图下时视频侧基础类 .ios-category-links 没带居中规则，居中只写在漫画/小说各自覆盖里 | 频道行居中收进共用基础类一处（首尾胶囊 margin auto，能放下居中、超宽横滑不裁左端），删漫画/小说重复规则；挪动共用行时三板块一起核对对齐 | [`src/styles/ios.css`](../src/styles/ios.css)（真机截图反馈，常驻回归待核实） |
 
 | 我的页下方视频/漫画小标签与右上源胶囊重复切类型，且胶囊默认视频源没法切到漫画 | 去掉小标签，下方收藏/历史照官方原样；类型切换并入胶囊弹窗顶部分段（计数并入标签），选哪类切哪类源与我的页类型 | [`src/features/account/Profile.tsx`](../src/features/account/Profile.tsx)（真机截图复现，常驻回归待核实） |
 

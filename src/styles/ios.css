@@ -2050,6 +2050,10 @@ html[data-cover-aspect="square"] .category-hero-skeleton { width:188px; }
   padding-inline:calc(var(--ios-page-inset) + var(--sal,0px)) calc(var(--ios-page-inset) + var(--sar,0px));
   scroll-padding-inline:calc(var(--ios-page-inset) + var(--sal,0px));
 }
+/* 能放下时整行居中（官方原样），超出一行横滑时 auto 边距归零、左端不被裁；
+   视频/漫画/小说频道行共用这一处，不再各写一份。 */
+.ios-collection-links.ios-category-links > .ios-collection-link:first-child { margin-left:auto; }
+.ios-collection-links.ios-category-links > .ios-collection-link:last-child { margin-right:auto; }
 .ios-collection-links.ios-category-links::-webkit-scrollbar { display:none; }
 .ios-collection-links.ios-category-links > .ios-collection-link {
   flex:0 0 auto; white-space:nowrap; width:auto; min-width:0; min-height:42px; padding:7px 14px;
