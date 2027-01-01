@@ -212,7 +212,7 @@ async fn collect_packages(
                 Ok(package) if ensure_manga_package(&package).is_ok() => packages.push(package),
                 _ => skipped += 1,
             }
-        } }
+        }
         if let Some(channel) = progress {
             let total = packages.len() + skipped;
             let _ = channel.send(json!({ "done": total, "total": total }));
