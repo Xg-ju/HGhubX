@@ -20,6 +20,7 @@ import {
   IHistory, ILayers, ILink, IMore, IRefresh, ISearch, ISettings, ISpark, IStar, IStarF,
 } from "../../shared/ui/icons";
 import { SourceSelect } from "../../shared/ui/SourceSelect";
+import { SubscriptionUpdateButtonLabel, SubscriptionUpdateProgressBar, type SubscriptionProgress } from "../../shared/ui/SubscriptionUpdateProgress";
 import SourceCheckbox from "../settings/SourceCheckbox";
 import { formatI18nList, tr } from "../../shared/i18n";
 import { notifyLibrarySourceChanged, onLibrarySourceChanged } from "../../shared/lib/sourceEvents";
@@ -1133,6 +1134,7 @@ function MangaManageSheet({
   const [importExpanded, setImportExpanded] = useState(false);
   const [importing, setImporting] = useState(false);
   const [updating, setUpdating] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<SubscriptionProgress | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<MangaSourceInfo | null>(null);
   const [importErr, setImportErr] = useState("");
   const [query, setQuery] = useState("");
@@ -1305,8 +1307,9 @@ function MangaManageSheet({
     if (!prefs.lastImportUrl || updating) return;
     // 更新订阅不展开导入面板（importing 会让 showImportCard 展开），用独立状态
     setUpdating(true);
+    setUpdateProgress({ done: 0, total: 0 });
     try {
-      const result = await importMangaSources(prefs.lastImportUrl);
+      const result = await importMangaSources(prefs.lastImportUrl, setUpdateProgress);
       const nextIds = result.imported.map((src) => src.id);
       // 订阅同步删源：上次订阅记录的源不在新订阅里就移除；
       // 旧版本没记录时，按 updateUrls 与订阅地址同目录识别订阅源
@@ -1336,6 +1339,7 @@ function MangaManageSheet({
       toast(mangaErrorText(e), "info");
     } finally {
       setUpdating(false);
+      setUpdateProgress(null);
       setImportExpanded(false);
     }
   }, [updating, onChanged, onPrefs, prefs, sources, toast]);
@@ -1445,17 +1449,18 @@ function MangaManageSheet({
         <div className="flex items-center gap-2">
           {sources.length > 0 && !managing && !showImportCard && prefs.lastImportUrl && (
             <Button variant="secondary" disabled={updating} onClick={() => void updateSubscription()} className={MANGA_SOURCE_ACTION}>
-              {tr("manga.updateSubscription")}
+              <SubscriptionUpdateButtonLabel progress={updateProgress} idleLabel={tr("manga.updateSubscription")} />
             </Button>
           )}
           {sources.length > 0 && !managing && !showImportCard && (
-            <Button variant="primary" onClick={() => setImportExpanded(true)} className={MANGA_SOURCE_ACTION}>
+            <Button variant="primary" disabled={updating} onClick={() => setImportExpanded(true)} className={MANGA_SOURCE_ACTION}>
               {tr("manga.importSources")}
             </Button>
           )}
           {sources.length >= 2 && (
             <Button
               variant="secondary"
+              disabled={updating}
               onClick={() => { setManaging((on) => !on); setSelectedIds(new Set()); setConfirmBatch(false); }}
               className={MANGA_SOURCE_ACTION}
             >
@@ -1464,6 +1469,8 @@ function MangaManageSheet({
           )}
         </div>
       </div>
+
+      <SubscriptionUpdateProgressBar progress={updateProgress} />
 
       {/* 动态显示照视频源 SourceManager showFilterSelect：有分组（或搜索中/
           已选筛选）才显示「全部」下拉行；没分组时管理分组进工具行，

@@ -1,6 +1,6 @@
 /* 小说源 API：与视频源同一包格式（kind="novel"），Rust 侧同一 QuickJS
    沙箱执行，前端只做归一化。源返回形状字段全可选处理。 */
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { tr, trDynamic } from "../../shared/i18n";
 import {
   dedupLibraryCall, fetchLibraryCached, invalidateLibraryCache, libraryCacheGeneration,
@@ -237,8 +237,13 @@ export async function listNovelSources(): Promise<NovelSourceInfo[]> {
   return list;
 }
 
-export async function importNovelSources(input: string): Promise<NovelImportResult> {
-  const result = await invoke<NovelImportResult>("novel_import_sources", { input });
+export async function importNovelSources(
+  input: string,
+  onProgress?: (progress: { done: number; total: number }) => void,
+): Promise<NovelImportResult> {
+  const channel = onProgress ? new Channel<{ done: number; total: number }>() : null;
+  if (channel && onProgress) channel.onmessage = onProgress;
+  const result = await invoke<NovelImportResult>("novel_import_sources", { input, onProgress: channel });
   listCache = null;
   invalidateLibraryCache("novel");
   return result;

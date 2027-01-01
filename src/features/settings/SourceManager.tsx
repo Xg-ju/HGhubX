@@ -20,6 +20,7 @@ import { registerOverlayBack } from "../../shared/lib/back";
 import { buildDemoOfflinePackageJson, isDemoOfflineSource } from "../../shared/lib/demoSource";
 import { applySourceCatalogChange, extractSourceChangedSnapshot, mergeSourceCatalogSnapshot, notifySourceChanged, SOURCE_CATALOG_CHANGED_EVENT } from "../../shared/lib/sourceEvents";
 import { LiveSourceTransferProgress, SourceTransferSpinner } from "../../shared/ui/SourceTransferProgressCard";
+import { SubscriptionUpdateButtonLabel, SubscriptionUpdateProgressBar, type SubscriptionProgress } from "../../shared/ui/SubscriptionUpdateProgress";
 import { clearHomePagesForSource, STORAGE_KEYS } from "../../shared/storage/storage";
 import SourceCheckbox from "./SourceCheckbox";
 import { SourceGroupPicker, assignImportGroups, EMPTY_GROUP_SELECTION, type GroupSelection } from "./SourceGroupPicker";
@@ -36,6 +37,7 @@ import { forgetVideoSourceImportUrl, readVideoSourceImportUrls, recordVideoSourc
 import "./source-manager.css";
 
 const LanInterconnect = lazy(() => import("./LanInterconnect"));
+const SourcePlaza = lazy(() => import("./SourcePlaza"));
 const SiteCookieManagerModal = lazy(() => import("./SiteCookieManagerModal"));
 const SubscriptionPicker = lazy(() => import("./SubscriptionPicker"));
 const TvQrSyncModal = lazy(() => import("./TvQrSyncModal"));
@@ -210,6 +212,7 @@ export default function SourceManager({
   const [lanOpen, setLanOpen] = useState(false);
   const [lanTarget, setLanTarget] = useState<string | null>(null);
   const [cookieManagerOpen, setCookieManagerOpen] = useState(false);
+  const [plazaOpen, setPlazaOpen] = useState(false);
   const [cookieBySource, setCookieBySource] = useState<ReadonlyMap<string, SourceCookieOverviewItem>>(() => new Map());
   const [subscription, setSubscription] = useState<SubscriptionPreview | null>(null);
   const [sourceQuery, setSourceQuery] = useState("");
@@ -595,12 +598,14 @@ export default function SourceManager({
   };
 
   const [updatingSubscription, setUpdatingSubscription] = useState(false);
+  const [subscriptionProgress, setSubscriptionProgress] = useState<SubscriptionProgress | null>(null);
   const updateSubscription = async () => {
     if (updatingSubscription || sourceActionsBusy) return;
     const importUrls = readVideoSourceImportUrls();
     const candidates = installed.filter((s) => s.updateUrls.length > 0 || importUrls[s.id]);
     if (!candidates.length) return;
     setUpdatingSubscription(true);
+    setSubscriptionProgress({ done: 0, total: candidates.length });
     const versions: string[] = [];
     let failed = 0;
     try {
@@ -609,6 +614,7 @@ export default function SourceManager({
           const res = await api.sourceCheckUpdate(src.id, importUrls[src.id]);
           versions.push(`${res.summary.name} v${res.toVersion}`);
         } catch { failed += 1; }
+        setSubscriptionProgress((prev) => prev ? { done: prev.done + 1, total: prev.total } : prev);
       }
       notifySourceChanged(await load());
       const versionList = formatI18nList(versions);
@@ -618,6 +624,7 @@ export default function SourceManager({
         failed > 0 ? "info" : "ok");
     } finally {
       setUpdatingSubscription(false);
+      setSubscriptionProgress(null);
     }
   };
 
@@ -1260,27 +1267,34 @@ export default function SourceManager({
               {tr("i18n.installed")}{installed.length > 0 ? ` (${installed.length})` : ""}
             </div>
             <div className="flex items-center gap-2">
+              {!managing && (
+                <Button variant="secondary" disabled={sourceActionsBusy} onClick={() => setPlazaOpen(true)}
+                  className={SOURCE_ACTION}>
+                  {tr("source.plaza")}
+                </Button>
+              )}
               {installed.length > 0 && !managing && !showImportCard
                 && installed.some((s) => s.updateUrls.length > 0 || readVideoSourceImportUrls()[s.id]) && (
                 <Button variant="secondary" disabled={sourceActionsBusy || updatingSubscription} onClick={() => void updateSubscription()}
                   className={SOURCE_ACTION}>
-                  {tr("source.updateSubscription")}
+                  <SubscriptionUpdateButtonLabel progress={subscriptionProgress} idleLabel={tr("source.updateSubscription")} />
                 </Button>
               )}
               {installed.length > 0 && !managing && !showImportCard && (
-                <Button variant="primary" disabled={sourceActionsBusy} onClick={() => setImportExpanded(true)}
+                <Button variant="primary" disabled={sourceActionsBusy || updatingSubscription} onClick={() => setImportExpanded(true)}
                   className={SOURCE_ACTION}>
                   {tr("common.importSource")}
                 </Button>
               )}
               {installed.length >= 2 && (
-                <Button variant="secondary" disabled={sourceActionsBusy} onClick={() => (managing ? exitManaging() : setManaging(true))}
+                <Button variant="secondary" disabled={sourceActionsBusy || updatingSubscription} onClick={() => (managing ? exitManaging() : setManaging(true))}
                   className={SOURCE_ACTION}>
                   {managing ? tr("common.done") : tr("common.batchManage")}
                 </Button>
               )}
             </div>
           </div>
+          <SubscriptionUpdateProgressBar progress={subscriptionProgress} />
           {(() => {
             const showCookieTool = installed.length > 0 && !managing;
             const showGroupsTool = !managing && !showFilterSelect;
@@ -1771,6 +1785,15 @@ export default function SourceManager({
     />
   );
 
+  const plazaDialog = open && plazaOpen ? (
+    <Suspense fallback={null}>
+      <SourcePlaza
+        open={open && plazaOpen}
+        onClose={() => { setPlazaOpen(false); void load(); }}
+      />
+    </Suspense>
+  ) : null;
+
   const lanDialog = open && lanOpen ? (
     <Suspense fallback={null}>
       <LanInterconnect
@@ -1798,7 +1821,7 @@ export default function SourceManager({
 
   const mobileActionSheet = isMobile ? (
     <Sheet
-      open={open && !scanOpen && !lanOpen && !cookieManagerOpen && !!(openMenu && activeMenuSource && activeMenuEntry)}
+      open={open && !scanOpen && !lanOpen && !cookieManagerOpen && !plazaOpen && !!(openMenu && activeMenuSource && activeMenuEntry)}
       onClose={() => closeMenu(true)}
       label={activeMenuSource ? `${sourceDisplayName(activeMenuSource, organization)} · ${tr("source.moreActions")}` : tr("source.moreActions")}
     >
@@ -1856,6 +1879,7 @@ export default function SourceManager({
     return (
       <>
         {body}
+        {plazaDialog}
         {mobileActionSheet}
         {removeConfirmDialog}
         {lanDialog}
@@ -1868,8 +1892,9 @@ export default function SourceManager({
   return (
     <>
       {isMobile
-        ? <Sheet open={open && !scanOpen && !lanOpen && !cookieManagerOpen} onClose={closePanel} label={panelTitle} avoidNativeKeyboard>{body}</Sheet>
-        : <Modal open={open && !scanOpen && !lanOpen && !cookieManagerOpen} onClose={closePanel} label={panelTitle} width={720}>{body}</Modal>}
+        ? <Sheet open={open && !scanOpen && !lanOpen && !cookieManagerOpen && !plazaOpen} onClose={closePanel} label={panelTitle} avoidNativeKeyboard>{body}</Sheet>
+        : <Modal open={open && !scanOpen && !lanOpen && !cookieManagerOpen && !plazaOpen} onClose={closePanel} label={panelTitle} width={720}>{body}</Modal>}
+      {plazaDialog}
       {mobileActionSheet}
       {removeConfirmDialog}
       {lanDialog}

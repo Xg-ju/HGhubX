@@ -1,0 +1,24 @@
+/* 源广场内嵌页：弹窗尽量占满，iframe 填满剩余高度。 */
+.ios-dialog.src-plaza-dialog {
+  height: min(92dvh, 100%);
+  max-width: min(960px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.src-plaza-root {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+.src-plaza-frame-wrap {
+  background: var(--p-bg, #0b0e15);
+}
+.src-plaza-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}

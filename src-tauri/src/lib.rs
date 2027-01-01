@@ -943,6 +943,15 @@ pub fn run() {
                     if source::browser_fetch::is_browser_fetch_label(webview.label()) {
                         return source::browser_fetch::allow_webview_navigation(webview.label(), url);
                     }
+                    // 源广场内嵌页点导入：hghubx://import 深链在软件内拦截，
+                    // 转交既有深链导入流程（预览确认），不跳浏览器。
+                    #[cfg(not(target_os = "android"))]
+                    if url.scheme().eq_ignore_ascii_case("hghubx")
+                        && sanitize_deep_link(url.as_str()).is_some()
+                    {
+                        deliver_deep_link(webview.app_handle(), url.as_str());
+                        return false;
+                    }
                     let host = url.host_str().unwrap_or("");
                     (url.scheme() == "tauri" && host == "localhost")
                         // Android 上自定义协议表现为 http://<scheme>.localhost，WebView 有时把它

@@ -184,6 +184,7 @@ fn as_str(value: Option<&Value>) -> String {
 async fn collect_packages(
     text: &str,
     depth: usize,
+    progress: Option<&tauri::ipc::Channel<Value>>,
 ) -> Result<(Vec<SourcePackage>, usize), String> {
     let trimmed = text.trim();
     /* 单包 JSON 或 hghubx-src:// 分享码（与视频源同一解码路径）。 */
@@ -212,6 +213,10 @@ async fn collect_packages(
                 _ => skipped += 1,
             }
         }
+        if let Some(channel) = progress {
+            let total = packages.len() + skipped;
+            let _ = channel.send(json!({ "done": total, "total": total }));
+        }
         return Ok((packages, skipped));
     }
 
@@ -229,7 +234,10 @@ async fn collect_packages(
     let mut packages = Vec::new();
     let mut skipped = 0usize;
     let mut first_error: Option<String> = None;
-    for entry in &entries {
+    if let Some(channel) = progress {
+        let _ = channel.send(json!({ "done": 0, "total": entries.len() }));
+    }
+    for (index, entry) in entries.iter().enumerate() {
         let (url, kind) = if let Some(raw) = entry.as_str() {
             (raw.trim().to_string(), String::new())
         } else {
@@ -238,16 +246,12 @@ async fn collect_packages(
                 as_str(entry.get("kind").or_else(|| entry.get("type"))),
             )
         };
-        if !kind.is_empty() && !kind.eq_ignore_ascii_case("manga") {
+        if (!kind.is_empty() && !kind.eq_ignore_ascii_case("manga"))
+            || (!url.starts_with("https://") && !url.starts_with("http://"))
+        {
             skipped += 1;
-            continue;
-        }
-        if !url.starts_with("https://") && !url.starts_with("http://") {
-            skipped += 1;
-            continue;
-        }
-        match fetch_text(&url).await {
-            Ok(package_text) => match Box::pin(collect_packages(&package_text, depth + 1)).await {
+        } else match fetch_text(&url).await {
+            Ok(package_text) => match Box::pin(collect_packages(&package_text, depth + 1, None)).await {
                 Ok((mut found, inner_skipped)) => {
                     packages.append(&mut found);
                     skipped += inner_skipped;
@@ -263,6 +267,9 @@ async fn collect_packages(
                     first_error = Some(err);
                 }
             }
+        }
+        if let Some(channel) = progress {
+            let _ = channel.send(json!({ "done": index + 1, "total": entries.len() }));
         }
     }
     if packages.is_empty() {
@@ -280,7 +287,10 @@ pub async fn manga_list_sources() -> Result<Vec<MangaSourceInfo>, String> {
 }
 
 #[tauri::command]
-pub async fn manga_import_sources(input: String) -> Result<MangaImportResult, String> {
+pub async fn manga_import_sources(
+    input: String,
+    on_progress: Option<tauri::ipc::Channel<Value>>,
+) -> Result<MangaImportResult, String> {
     let trimmed = input.trim().to_string();
     if trimmed.is_empty() {
         return Err(crate::i18n_err::key("error.mangaImportInvalid"));
@@ -290,7 +300,7 @@ pub async fn manga_import_sources(input: String) -> Result<MangaImportResult, St
     } else {
         trimmed
     };
-    let (packages, skipped) = collect_packages(&text, 0).await?;
+    let (packages, skipped) = collect_packages(&text, 0, on_progress.as_ref()).await?;
     let mut imported = Vec::new();
     for package in &packages {
         store_package(package)?;
