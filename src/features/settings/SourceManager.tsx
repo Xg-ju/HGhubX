@@ -32,6 +32,7 @@ import {
   type SourceOrganizationUpdate,
 } from "./sourceOrganization";
 import { useSourceChecks } from "./useSourceChecks";
+import { forgetVideoSourceImportUrl, readVideoSourceImportUrls, recordVideoSourceImportUrls } from "../../shared/lib/videoSourceImportUrls";
 import "./source-manager.css";
 
 const LanInterconnect = lazy(() => import("./LanInterconnect"));
@@ -430,6 +431,7 @@ export default function SourceManager({
           setError(failedNote || tr("common.failed"));
           return;
         }
+        recordVideoSourceImportUrls(res.imported.map((s) => s.id), raw);
         assignImportedToGroup(res.imported.map((s) => s.id), targetGroups);
         if (!fromOverride) setDraft("");
         notifySourceChanged(await load());
@@ -442,6 +444,7 @@ export default function SourceManager({
         );
         return;
       }
+      recordVideoSourceImportUrls([res.summary.id], raw);
       assignImportedToGroup([res.summary.id], targetGroups);
       if (!fromOverride) setDraft("");
       notifySourceChanged(await load());
@@ -576,7 +579,7 @@ export default function SourceManager({
   const checkUpdate = async (id: string) => {
     setActionId(`upd:${id}`);
     try {
-      const res = await api.sourceCheckUpdate(id);
+      const res = await api.sourceCheckUpdate(id, readVideoSourceImportUrls()[id]);
       const next = await load();
       if (res.updated) {
         notifySourceChanged(next);
@@ -588,6 +591,33 @@ export default function SourceManager({
       setError(formatSourceImportError(e).message);
     } finally {
       setActionId("");
+    }
+  };
+
+  const [updatingSubscription, setUpdatingSubscription] = useState(false);
+  const updateSubscription = async () => {
+    if (updatingSubscription || sourceActionsBusy) return;
+    const importUrls = readVideoSourceImportUrls();
+    const candidates = installed.filter((s) => s.updateUrls.length > 0 || importUrls[s.id]);
+    if (!candidates.length) return;
+    setUpdatingSubscription(true);
+    const versions: string[] = [];
+    let failed = 0;
+    try {
+      for (const src of candidates) {
+        try {
+          const res = await api.sourceCheckUpdate(src.id, importUrls[src.id]);
+          versions.push(`${res.summary.name} v${res.toVersion}`);
+        } catch { failed += 1; }
+      }
+      notifySourceChanged(await load());
+      const versionList = formatI18nList(versions);
+      toast(failed > 0
+        ? tr("source.subscriptionUpdatedFailed", versions.length, versionList, failed)
+        : tr("source.subscriptionUpdatedVersions", versions.length, versionList),
+        failed > 0 ? "info" : "ok");
+    } finally {
+      setUpdatingSubscription(false);
     }
   };
 
@@ -663,6 +693,7 @@ export default function SourceManager({
       if (!nextState.sources.some((s) => s.id === id)) {
         clearCredential(id, removedOrigins);
         clearHomePagesForSource(id);
+        forgetVideoSourceImportUrl(id);
       }
       setState(nextState);
       setSelectedIds((prev) => {
@@ -1011,7 +1042,7 @@ export default function SourceManager({
           <span className="src-menu-label">{tr("source.siteAccess")}</span>
         </Button>
       )}
-      {activeMenuSource.updateUrls.length > 0 && (
+      {(activeMenuSource.updateUrls.length > 0 || readVideoSourceImportUrls()[activeMenuSource.id]) && (
         <Button
           role="menuitem"
           disabled={sourceActionsBusy}
@@ -1229,6 +1260,13 @@ export default function SourceManager({
               {tr("i18n.installed")}{installed.length > 0 ? ` (${installed.length})` : ""}
             </div>
             <div className="flex items-center gap-2">
+              {installed.length > 0 && !managing && !showImportCard
+                && installed.some((s) => s.updateUrls.length > 0 || readVideoSourceImportUrls()[s.id]) && (
+                <Button variant="secondary" disabled={sourceActionsBusy || updatingSubscription} onClick={() => void updateSubscription()}
+                  className={SOURCE_ACTION}>
+                  {tr("source.updateSubscription")}
+                </Button>
+              )}
               {installed.length > 0 && !managing && !showImportCard && (
                 <Button variant="primary" disabled={sourceActionsBusy} onClick={() => setImportExpanded(true)}
                   className={SOURCE_ACTION}>

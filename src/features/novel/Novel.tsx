@@ -55,17 +55,17 @@ const CHANNEL_FALLBACK_ICONS = [ISpark, IAward, IStar, ILayers];
 /* 小说源检测结果持久化（照视频源 readSourceChecks）：切换列表状态点
    绿=通过、红=未通过、灰=未检测。 */
 const NOVEL_CHECKS_KEY = "hghubx_novel_source_checks_v1";
-type NovelCheckRecord = { version: string; result: "passed" | "failed"; checkedAt: number };
+type NovelCheckRecord = { version: string; result: "passed" | "failed"; checkedAt: number; ms?: number; count?: number };
 function readNovelChecks(): Record<string, NovelCheckRecord> {
   try {
     const raw = JSON.parse(localStorage.getItem(NOVEL_CHECKS_KEY) ?? "{}") as Record<string, NovelCheckRecord>;
     return raw && typeof raw === "object" ? raw : {};
   } catch { return {}; }
 }
-function writeNovelCheck(source: NovelSourceInfo, result: "passed" | "failed") {
+function writeNovelCheck(source: NovelSourceInfo, result: "passed" | "failed", ms?: number, count?: number) {
   try {
     const all = readNovelChecks();
-    all[source.id] = { version: source.version, result, checkedAt: Date.now() };
+    all[source.id] = { version: source.version, result, checkedAt: Date.now(), ms, count };
     localStorage.setItem(NOVEL_CHECKS_KEY, JSON.stringify(all));
   } catch { /* 存储满时保留内存态 */ }
 }
@@ -89,8 +89,8 @@ function autoCheckNovelSources(sources: NovelSourceInfo[], onDone?: () => void) 
       const key = `${source.id}@${source.version}`;
       let probe = novelCheckInFlight.get(key);
       if (!probe) {
-        probe = novelHome(source.id)
-          .then(() => { writeNovelCheck(source, "passed"); return true; })
+        probe = novelHome(source.id, { force: true })
+          .then((home) => { const count = home.items.length + home.sections.reduce((n, sec) => n + sec.items.length, 0); if (count === 0) throw new Error("empty"); writeNovelCheck(source, "passed", undefined, count); return true; })
           .catch(() => { writeNovelCheck(source, "failed"); return false; })
           .finally(() => { novelCheckInFlight.delete(key); });
         novelCheckInFlight.set(key, probe);
@@ -1255,6 +1255,7 @@ function NovelManageSheet({
         ? [source.id, ...prefs.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8)
         : prefs.recentPluginIds,
     });
+    notifyLibrarySourceChanged("novel");
     if (source) toast(tr("settings.enabled", source.name), "ok");
   }, [onPrefs, prefs, toast]);
 
@@ -1262,9 +1263,10 @@ function NovelManageSheet({
     setChecks((prev) => ({ ...prev, [source.id]: { state: "running", version: source.version } }));
     const started = Date.now();
     try {
-      const home = await novelHome(source.id);
+      const home = await novelHome(source.id, { force: true });
       const count = home.items.length + home.sections.reduce((n, sec) => n + sec.items.length, 0);
-      writeNovelCheck(source, "passed");
+      if (count === 0) throw new Error(tr("settings.checkDidNotPass"));
+      writeNovelCheck(source, "passed", Date.now() - started, count);
       setChecks((prev) => ({
         ...prev,
         [source.id]: { state: "passed", version: source.version, ms: Date.now() - started, count },
@@ -1307,7 +1309,7 @@ function NovelManageSheet({
           if (current?.version === src.version && current.state === record.result) continue;
           if (current?.state === "running" && current.version === src.version) continue;
           if (next === prev) next = { ...prev };
-          next[src.id] = { state: record.result, version: src.version };
+          next[src.id] = { state: record.result, version: src.version, ms: record.ms, count: record.count };
         }
         return next;
       });
@@ -1783,7 +1785,7 @@ function NovelManageSheet({
                     <div className="src-card-result-row">
                       <span className={check.state === "passed" ? "text-mint font-medium" : "text-danger font-medium"}>
                         {check.state === "passed"
-                          ? tr("source.okMsItems", check.ms ?? 0, check.count ?? 0)
+                          ? (check.ms != null ? tr("source.okMsItems", check.ms, check.count ?? 0) : tr("settings.checkPassed"))
                           : tr("settings.checkDidNotPass")}
                       </span>
                     </div>

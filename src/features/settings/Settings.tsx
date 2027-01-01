@@ -261,7 +261,8 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
       }))
       .catch(() => setMangaSourceHint(""));
   }, []);
-  useEffect(() => { refreshMangaSourceCount(); }, [refreshMangaSourceCount]);
+  useEffect(() => { refreshMangaSourceCount(); }, [refreshMangaSourceCount, mangaSourceOpen]);
+  useEffect(() => { const on = () => refreshMangaSourceCount(); window.addEventListener("hg:library-source-changed", on); return () => window.removeEventListener("hg:library-source-changed", on); }, [refreshMangaSourceCount]);
   const [novelSourceOpen, setNovelSourceOpen] = useState(false);
   const [novelSourceHint, setNovelSourceHint] = useState("");
   const refreshNovelSourceCount = useCallback(() => {
@@ -273,7 +274,8 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
       }))
       .catch(() => setNovelSourceHint(""));
   }, []);
-  useEffect(() => { refreshNovelSourceCount(); }, [refreshNovelSourceCount]);
+  useEffect(() => { refreshNovelSourceCount(); }, [refreshNovelSourceCount, novelSourceOpen]);
+  useEffect(() => { const on = () => refreshNovelSourceCount(); window.addEventListener("hg:library-source-changed", on); return () => window.removeEventListener("hg:library-source-changed", on); }, [refreshNovelSourceCount]);
   const [lanOpen, setLanOpen] = useState(false);
   const [sourcesGroupVisited, setSourcesGroupVisited] = useState(false);
   const [lanGroupVisited, setLanGroupVisited] = useState(false);

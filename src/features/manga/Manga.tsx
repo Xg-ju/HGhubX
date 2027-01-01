@@ -49,17 +49,17 @@ const CHANNEL_FALLBACK_ICONS = [ISpark, IAward, IStar, ILayers];
 /* 漫画源检测结果持久化（照视频源 readSourceChecks）：切换列表状态点
    绿=通过、红=未通过、灰=未检测。 */
 const MANGA_CHECKS_KEY = "hghubx_manga_source_checks_v1";
-type MangaCheckRecord = { version: string; result: "passed" | "failed"; checkedAt: number };
+type MangaCheckRecord = { version: string; result: "passed" | "failed"; checkedAt: number; ms?: number; count?: number };
 function readMangaChecks(): Record<string, MangaCheckRecord> {
   try {
     const raw = JSON.parse(localStorage.getItem(MANGA_CHECKS_KEY) ?? "{}") as Record<string, MangaCheckRecord>;
     return raw && typeof raw === "object" ? raw : {};
   } catch { return {}; }
 }
-function writeMangaCheck(source: MangaSourceInfo, result: "passed" | "failed") {
+function writeMangaCheck(source: MangaSourceInfo, result: "passed" | "failed", ms?: number, count?: number) {
   try {
     const all = readMangaChecks();
-    all[source.id] = { version: source.version, result, checkedAt: Date.now() };
+    all[source.id] = { version: source.version, result, checkedAt: Date.now(), ms, count };
     localStorage.setItem(MANGA_CHECKS_KEY, JSON.stringify(all));
   } catch { /* 存储满时保留内存态 */ }
 }
@@ -83,8 +83,8 @@ function autoCheckMangaSources(sources: MangaSourceInfo[], onDone?: () => void) 
       const key = `${source.id}@${source.version}`;
       let probe = mangaCheckInFlight.get(key);
       if (!probe) {
-        probe = mangaHome(source.id)
-          .then(() => { writeMangaCheck(source, "passed"); return true; })
+        probe = mangaHome(source.id, { force: true })
+          .then((home) => { const count = home.items.length + home.sections.reduce((n, sec) => n + sec.items.length, 0); if (count === 0) throw new Error("empty"); writeMangaCheck(source, "passed", undefined, count); return true; })
           .catch(() => { writeMangaCheck(source, "failed"); return false; })
           .finally(() => { mangaCheckInFlight.delete(key); });
         mangaCheckInFlight.set(key, probe);
@@ -1224,6 +1224,7 @@ function MangaManageSheet({
         ? [source.id, ...prefs.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8)
         : prefs.recentPluginIds,
     });
+    notifyLibrarySourceChanged("manga");
     if (source) toast(tr("settings.enabled", source.name), "ok");
   }, [onPrefs, prefs, toast]);
 
@@ -1231,9 +1232,10 @@ function MangaManageSheet({
     setChecks((prev) => ({ ...prev, [source.id]: { state: "running", version: source.version } }));
     const started = Date.now();
     try {
-      const home = await mangaHome(source.id);
+      const home = await mangaHome(source.id, { force: true });
       const count = home.items.length + home.sections.reduce((n, sec) => n + sec.items.length, 0);
-      writeMangaCheck(source, "passed");
+      if (count === 0) throw new Error(tr("settings.checkDidNotPass"));
+      writeMangaCheck(source, "passed", Date.now() - started, count);
       setChecks((prev) => ({
         ...prev,
         [source.id]: { state: "passed", version: source.version, ms: Date.now() - started, count },
@@ -1276,7 +1278,7 @@ function MangaManageSheet({
           if (current?.version === src.version && current.state === record.result) continue;
           if (current?.state === "running" && current.version === src.version) continue;
           if (next === prev) next = { ...prev };
-          next[src.id] = { state: record.result, version: src.version };
+          next[src.id] = { state: record.result, version: src.version, ms: record.ms, count: record.count };
         }
         return next;
       });
@@ -1751,7 +1753,7 @@ function MangaManageSheet({
                     <div className="src-card-result-row">
                       <span className={check.state === "passed" ? "text-mint font-medium" : "text-danger font-medium"}>
                         {check.state === "passed"
-                          ? tr("source.okMsItems", check.ms ?? 0, check.count ?? 0)
+                          ? (check.ms != null ? tr("source.okMsItems", check.ms, check.count ?? 0) : tr("settings.checkPassed"))
                           : tr("settings.checkDidNotPass")}
                       </span>
                     </div>

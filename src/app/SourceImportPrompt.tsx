@@ -11,6 +11,7 @@ import {
 import { formatSourceImportError, formatUserError } from "../shared/api/errorFormat";
 import { copyText } from "../shared/lib/clipboard";
 import { notifySourceChanged } from "../shared/lib/sourceEvents";
+import { recordVideoSourceImportUrls } from "../shared/lib/videoSourceImportUrls";
 import type { PendingSourceFile } from "../shared/lib/sourceFileImport";
 import {
   collectPreviewCapabilities,
@@ -306,6 +307,7 @@ export default function SourceImportPrompt({ input, file, onClose, onImported }:
         setError(failedNote || tr("common.failed"));
         return;
       }
+      if (!file) recordVideoSourceImportUrls(res.imported.map((source) => source.id), input);
       const groupWarning = assignImportGroups(res.imported.map((source) => source.id), groupSelection);
       activePreviewIdRef.current = null;
       close();
@@ -319,6 +321,7 @@ export default function SourceImportPrompt({ input, file, onClose, onImported }:
       onImported();
       return;
     }
+    if (!file) recordVideoSourceImportUrls([res.summary.id], input);
     const groupWarning = assignImportGroups([res.summary.id], groupSelection);
     activePreviewIdRef.current = null;
     close();

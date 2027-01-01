@@ -1279,7 +1279,7 @@ pub async fn source_create_share_link(
 }
 
 #[tauri::command]
-pub async fn source_check_update(id: String) -> Result<SourceUpdateOutcome, String> {
+pub async fn source_check_update(id: String, fallback_url: Option<String>) -> Result<SourceUpdateOutcome, String> {
     let store = store_arc();
     let current = {
         let read_store = store.clone();
@@ -1289,13 +1289,20 @@ pub async fn source_check_update(id: String) -> Result<SourceUpdateOutcome, Stri
             .map_err(|e| crate::i18n_err::fmt1("error.sourceStoreIoFailed", e))?
             .ok_or_else(|| crate::i18n_err::key("error.sourceNotFound"))?
     };
-    if current.update_urls.is_empty() {
+    // 源广场等链接导入的源若未声明 updateUrls，用导入链接兜底拉新版。
+    let mut update_urls = current.update_urls.clone();
+    if let Some(fallback) = fallback_url.map(|u| u.trim().to_string()).filter(|u| !u.is_empty()) {
+        if !update_urls.contains(&fallback) {
+            update_urls.push(fallback);
+        }
+    }
+    if update_urls.is_empty() {
         return Err(crate::i18n_err::key("error.sourceNoUpdateUrls"));
     }
     let from_version = current.manifest.version.clone();
     let allow_untrusted = store.allow_untrusted();
     let mut last_err = crate::i18n_err::key("error.sourceAllUpdateUrlsUnavailable");
-    for url in &current.update_urls {
+    for url in &update_urls {
         match resolve_raw_input(url).await {
             Ok(raw) => {
                 let expected_id = id.clone();

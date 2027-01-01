@@ -515,7 +515,7 @@ export const api = {
   sourceSetAllowUntrusted: (allow: boolean) =>
     call<SourceStateSnapshot>("source_set_allow_untrusted", { allow }),
   sourceCreateShareLink: (ids: string[]) => call<string>("source_create_share_link", { ids }),
-  sourceCheckUpdate: (id: string) => call<SourceUpdateOutcome>("source_check_update", { id }),
+  sourceCheckUpdate: (id: string, fallbackUrl?: string) => call<SourceUpdateOutcome>("source_check_update", { id, fallbackUrl: fallbackUrl || null }),
   sourceTest: (id: string, query?: string) =>
     call<SourceTestOutcome>("source_test", { id, query: query ?? null }),
   sourceCookieStatus: (id: string) =>

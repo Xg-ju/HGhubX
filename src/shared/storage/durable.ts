@@ -26,6 +26,7 @@ const DURABLE_KEYS = new Set([
   "hghubx_favorite_order_v1",
   "hghubx_source_library_v1",
   "hghubx_source_organization_v1",
+  "hghubx_video_source_import_urls_v1", // 视频源导入链接（更新订阅兜底）
   "hghubx_recent_sources_v1",
   "hghubx_accounts_v1",
   "hghubx_iptv_playlists_v1",
