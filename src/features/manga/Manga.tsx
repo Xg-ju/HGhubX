@@ -1959,6 +1959,18 @@ export function MangaDetailPage({
   );
   void wide;
 
+  /* 追更角标清除下沉到详情页：从我的页/搜索/漫画页任一入口点开都清，
+     不再只靠漫画页 openItem。 */
+  useEffect(() => {
+    const updates = readMangaUpdates();
+    const updateKey = `${pluginId}|${mangaId}`;
+    if (updates[updateKey]?.hasUpdate) {
+      updates[updateKey] = { ...updates[updateKey], hasUpdate: false };
+      writeMangaUpdates(updates);
+      window.dispatchEvent(new CustomEvent("hg:manga-updates-changed"));
+    }
+  }, [pluginId, mangaId]);
+
   useEffect(() => {
     let cancelled = false;
     /* SWR：重开详情/追更已拉过先出缓存，后台刷新最新章节；失败保留缓存。 */
@@ -2280,7 +2292,8 @@ export function MangaReaderPage({
 
   const tapPrev = () => (pageIndex > 0 ? goPage(pageIndex - 1) : goChapter(prevChapter));
   const tapNext = () => (pageIndex < (images?.length ?? 1) - 1 ? goPage(pageIndex + 1) : goChapter(nextChapter));
-  const readerImgStyle = { filter: `brightness(${prefs.readerBrightness})` } as const;
+  /* 亮度=1 不挂 filter：每张图常驻 filter 会逼逐图离屏合成，竖滑掉帧 */
+  const readerImgStyle = prefs.readerBrightness < 1 ? { filter: `brightness(${prefs.readerBrightness})` } as const : undefined;
 
   return (
     <div className="manga-root manga-reader">

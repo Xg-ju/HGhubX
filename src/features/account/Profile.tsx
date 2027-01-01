@@ -1114,12 +1114,14 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     return options;
   }, [hasMultiSourceFavorites, mergedSourceBuckets, showingPosts, allPostFavoritesTotal, allVideoFavoritesTotal, favSourceFilter]);
 
+  /* 漫画/小说收藏与阅读历史没有视频追更刷新：禁用下拉刷新（指示器一并隐藏），
+     免得在漫画/小说页下拉却去刷视频收藏数据。 */
   const { pullContentRef, pullIndicatorRef, pullStage } = usePullToRefresh({
     scrollRef,
     active,
-    disabled: selectionMode,
+    disabled: selectionMode || showingManga,
     refreshing: pullRefreshing,
-    onRefresh: () => refreshFavoritesRef.current(),
+    onRefresh: () => { if (!showingManga) return refreshFavoritesRef.current(); },
   });
   const limitKey = tab === "history" ? "history" : showingPosts ? "favPost" : "favVideo";
   const favoriteWatchStateOf = (id: number, detail: Detail) =>
@@ -2679,7 +2681,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         onScroll={handleProfileScroll}
         className={`ios-page-body flex-1 scroll-y pt-2 ${isMobile ? "pb-24" : "pb-8"}`}>
         <div className="relative min-h-full flex flex-col">
-        {isMobile && (
+        {isMobile && !showingManga && (
           <div
             ref={pullIndicatorRef}
             role={pullRefreshing || pullStage !== "idle" ? "status" : undefined}

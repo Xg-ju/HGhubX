@@ -10,7 +10,7 @@ import { Button, Input, SegmentedControl, Surface, TextArea } from "../../shared
 import { Loader } from "../../shared/ui/ios/effects";
 import { ConfirmDialog, DialogHeader, Empty, Img, Modal, PosterGridSkeleton, Sheet, ShelfSkeleton, Toggle } from "../../shared/ui/ui";
 import { MediaCard } from "../../shared/ui/cards";
-import { setNovelSystemCover, useNovelSystemCover } from "../../shared/ui/defaultCover";
+import { NOVEL_COVER_STYLES, setNovelCoverStyle, setNovelSystemCover, useNovelCoverStyle, useNovelSystemCover, type NovelCoverStyle } from "../../shared/ui/defaultCover";
 import { useFavSparkle } from "../../shared/ui/favSparkle";
 import { CollectionLink, CollectionLinks } from "../../shared/ui/CollectionLink";
 import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
@@ -1130,15 +1130,35 @@ function NovelGroupPicker({ groups, value, onChange, disabled }: {
 const NOVEL_SOURCE_ACTION = isMobile ? "min-h-11 text-[13px] font-medium" : "min-h-[38px] text-[13px] font-medium";
 
 /* 「统一系统封面」开关：只放小说源管理这一处。 */
+const COVER_STYLE_LABELS: Record<NovelCoverStyle, () => string> = {
+  classic: () => tr("novel.coverStyleClassic"),
+  fresh: () => tr("novel.coverStyleFresh"),
+  vintage: () => tr("novel.coverStyleVintage"),
+  minimal: () => tr("novel.coverStyleMinimal"),
+};
+
 function SystemCoverRow() {
   const on = useNovelSystemCover();
+  const style = useNovelCoverStyle();
   return (
-    <Surface className="ios-surface rounded-(--r-md) bg-s2 p-3.5 flex items-center gap-3">
-      <div className="min-w-0 flex-1">
-        <div className="text-[13px] font-semibold text-on">{tr("novel.systemCover")}</div>
-        <div className="text-[12px] text-mut mt-0.5 leading-relaxed">{tr("novel.systemCoverHint")}</div>
+    <Surface className="ios-surface rounded-(--r-md) bg-s2 p-3.5 grid gap-3">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="text-[13px] font-semibold text-on">{tr("novel.systemCover")}</div>
+          <div className="text-[12px] text-mut mt-0.5 leading-relaxed">{tr("novel.systemCoverHint")}</div>
+        </div>
+        <Toggle on={on} onChange={setNovelSystemCover} label={tr("novel.systemCover")} />
       </div>
-      <Toggle on={on} onChange={setNovelSystemCover} label={tr("novel.systemCover")} />
+      <div className="flex items-center gap-3">
+        <div className="shrink-0 text-[13px] font-semibold text-on">{tr("novel.coverStyle")}</div>
+        <SegmentedControl className="min-w-0 flex-1" aria-label={tr("novel.coverStyle")} activeIndex={NOVEL_COVER_STYLES.indexOf(style)}>
+          {NOVEL_COVER_STYLES.map((value) => (
+            <Button key={value} type="button" aria-pressed={style === value} onClick={() => setNovelCoverStyle(value)}>
+              {COVER_STYLE_LABELS[value]()}
+            </Button>
+          ))}
+        </SegmentedControl>
+      </div>
     </Surface>
   );
 }
@@ -2173,6 +2193,18 @@ export function NovelDetailPage({
   );
   void wide;
 
+  /* 追更角标清除下沉到详情页：从我的页/搜索/小说页任一入口点开都清，
+     不再只靠小说页 openItem。 */
+  useEffect(() => {
+    const updates = readNovelUpdates();
+    const updateKey = `${pluginId}|${novelId}`;
+    if (updates[updateKey]?.hasUpdate) {
+      updates[updateKey] = { ...updates[updateKey], hasUpdate: false };
+      writeNovelUpdates(updates);
+      window.dispatchEvent(new CustomEvent("hg:novel-updates-changed"));
+    }
+  }, [pluginId, novelId]);
+
   useEffect(() => {
     let cancelled = false;
     /* SWR：重开详情/追更已拉过先出缓存，后台刷新最新章节；失败保留缓存。 */
@@ -2613,7 +2645,8 @@ export function NovelReaderPage({
             style={{
               fontSize: prefs.readerFontSize,
               lineHeight: prefs.readerLineHeight,
-              filter: `brightness(${prefs.readerBrightness})`,
+              /* 亮度=1 不挂 filter：常驻 filter 逼整篇正文离屏渲染，滚动重绘变贵 */
+              filter: prefs.readerBrightness < 1 ? `brightness(${prefs.readerBrightness})` : undefined,
               columnWidth: pageW || undefined,
               width: pageW ? pageW + 44 : undefined,
               transform: pageW ? `translateX(${-page * (pageW + 44)}px)` : undefined,
@@ -2637,7 +2670,7 @@ export function NovelReaderPage({
             style={{
               fontSize: prefs.readerFontSize,
               lineHeight: prefs.readerLineHeight,
-              filter: `brightness(${prefs.readerBrightness})`,
+              filter: prefs.readerBrightness < 1 ? `brightness(${prefs.readerBrightness})` : undefined,
             }}
           >
             <h2 className="novel-reader-chapter-title">{chapterLabel(current)}</h2>

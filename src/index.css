@@ -1459,11 +1459,18 @@ html.hg-custom-bg .ios-settings-page .ios-settings-rail,
 html.hg-custom-bg .ios-settings-page .ios-settings-frame:not([data-clustered="true"]) {
   background: var(--p-s1) !important;
 }
+/* 直播频道行增量渲染后常驻 DOM，屏外行跳过渲染（行高约 62px） */
+[data-iptv-grid] > div {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 62px;
+}
 html.hg-custom-bg .ios-dialog,
 /* 直播自绘底部弹窗（订阅管理/节目单）同属弹窗：不挂 .ios-dialog
    版式类，但表面必须不透明，否则卡片透明透出底下直播页叠字 */
 html.hg-custom-bg [data-iptv-manage-sheet],
 html.hg-custom-bg [data-iptv-epg-sheet],
+/* 全屏加载浮卡（OverlayLoading 的 bg-s1 卡片）同属弹窗表面 */
+html.hg-custom-bg [data-overlay-loading-card],
 /* 浮层菜单/toast/更新浮卡同属弹窗：底色走 s1/s2，不重置会被卡片透明透掉叠字 */
 html.hg-custom-bg .ios-filter-menu,
 html.hg-custom-bg .ios-sort-menu,
@@ -1557,6 +1564,10 @@ html.hg-custom-bg .ios-dialog .novel-tabs,
 html.hg-custom-bg [data-iptv-manage-sheet] .ios-filter-pill,
 html.hg-custom-bg [data-iptv-epg-sheet] .ios-filter-pill {
   background-color: var(--p-s3-base, #242936) !important;
+}
+/* 漫画阅读器内分段胶囊不套胶囊透明：恢复阅读器原半透明白底（manga.css） */
+html.hg-custom-bg .manga-reader .manga-tabs {
+  background-color: rgba(255, 255, 255, 0.14) !important;
 }
 html.hg-custom-bg .ios-dialog .hg-chip { background-color: rgb(0 0 0 / .45) !important; }
 html.hg-custom-bg .ios-dialog .hg-chip-strong { background-color: rgb(0 0 0 / .62) !important; }

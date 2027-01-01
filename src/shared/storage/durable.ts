@@ -21,6 +21,7 @@ const DURABLE_KEYS = new Set([
   "hghubx_novel_updates_v1",
   "hghubx_novel_custom_v1", // 自定义封面/书名/章名/标签
   "hghubx_novel_system_cover_v1",
+  "hghubx_novel_cover_style_v1", // 小说封面风格
   "hghubx_content_preferences_v1",
   "hghubx_favorite_details_v1",
   "hghubx_favorite_order_v1",

@@ -324,6 +324,8 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
   const toast = useToast();
   const [playlists, setPlaylists] = useState<Playlist[]>(loadPlaylists);
   const [favorites, setFavorites] = useState<string[]>(() => loadStringList(FAV_KEY));
+  /* 频道行逐行查收藏：Set 查表代替数组 includes 的逐行线性扫 */
+  const favoriteKeys = useMemo(() => new Set(favorites), [favorites]);
   const [recent, setRecent] = useState<string[]>(() => loadStringList(RECENT_KEY));
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -963,13 +965,13 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
             <div className="mt-4 grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }} data-iptv-grid="">
               {visible.slice(0, renderLimit).map((c) => {
                 const key = channelKey(c);
-                const fav = favorites.includes(key);
+                const fav = favoriteKeys.has(key);
                 return (
                   <div key={key} className={`flex items-center gap-1 rounded-(--r-md) pr-2 bg-s2 ${currentKey === key ? "ring-1 ring-[var(--p-pc)]" : ""}`}>
                     <Button onClick={() => playChannel(c)} data-iptv-channel=""
                       className="flex flex-1 min-w-0 items-center gap-2.5 px-3.5 py-3 text-left pressable">
                       {c.logo
-                        ? <img src={c.logo} alt="" className="w-9 h-9 rounded-lg object-contain shrink-0" loading="lazy" />
+                        ? <img src={c.logo} alt="" className="w-9 h-9 rounded-lg object-contain shrink-0" loading="lazy" decoding="async" />
                         : <span className="w-9 h-9 rounded-lg bg-s3 flex items-center justify-center shrink-0"><IPlayF size={15} /></span>}
                       <span className="flex-1 min-w-0">
                         <span className="flex items-center gap-1.5">
@@ -1018,117 +1020,6 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
                       </div>
                     );
                   })}
-            </div>
-          </div>
-        </div>
-      )}
-      {showImport && (
-        <div className="fixed inset-0 z-40 flex items-end" role="dialog" aria-label={tr("iptv.managePlaylists", playlists.length)}>
-          <div className="absolute inset-0 bg-black/55" onClick={() => { setShowImport(false); setSwipeOpenUrl(null); }} />
-          <div className="relative flex max-h-[82%] w-full flex-col rounded-t-3xl bg-s1" data-iptv-manage-sheet="">
-            <div className="flex items-center gap-2 px-5 py-4">
-              <span className="flex-1 min-w-0 truncate text-[16px] font-semibold text-on">{tr("iptv.managePlaylists", playlists.length)}</span>
-              <Button aria-label={tr("common.close")} onClick={() => { setShowImport(false); setSwipeOpenUrl(null); }} className="ios-icon-button shrink-0"><IClose size={16} /></Button>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-8">
-        <div className="flex items-center gap-2">
-          <input value={input} onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") void importUrl(input); }}
-            placeholder={tr("iptv.importPlaceholder")} data-iptv-import=""
-            className="flex-1 min-w-0 h-11 rounded-full bg-s2 px-4 text-[14px] text-on outline-none" />
-          <Button disabled={busy || !input.trim()} onClick={() => void importUrl(input)}
-            className="ios-filter-pill is-toolbar-action shrink-0">
-            {busy ? tr("iptv.importing") : tr("iptv.import")}
-          </Button>
-          <Button disabled={busy} onClick={() => fileInputRef.current?.click()} data-iptv-import-file=""
-            className="ios-filter-pill shrink-0">
-            {tr("iptv.importFile")}
-          </Button>
-          <input ref={fileInputRef} type="file" accept=".m3u,.m3u8,.txt" className="hidden" data-iptv-file-input=""
-            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />
-        </div>
-        {playlists.map((p) => {
-          const enabled = p.enabled !== false;
-          const editing = editingPlaylist?.url === p.url;
-          const prefs = groupPrefsBySource[p.url];
-          const myGroups = sortedPlaylistGroups(p, prefs);
-          const expanded = !!groupsExpanded[p.url];
-          return (
-          <div key={p.url}>
-          <SwipeDeleteRow rowId={p.url} open={swipeOpenUrl === p.url} disabled={editing}
-            onOpenChange={(o) => setSwipeOpenUrl(o ? p.url : null)}
-            onDelete={() => setPendingRemove(p.url)}
-            className={enabled ? "text-mut" : "text-mut opacity-50"}>
-            {editing ? (
-              <>
-                <input autoFocus value={editingPlaylist.draft} data-iptv-rename-input=""
-                  onChange={(e) => setEditingPlaylist({ url: p.url, draft: e.target.value })}
-                  onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-                  onBlur={() => {
-                    const name = editingPlaylist.draft.trim();
-                    setPlaylists((prev) => prev.map((x) => (x.url === p.url ? { ...x, name: name || undefined } : x)));
-                    setEditingPlaylist(null);
-                  }}
-                  placeholder={tr("iptv.playlistNamePlaceholder")}
-                  className="flex-1 min-w-0 h-9 rounded-full bg-s2 px-3 text-[13px] text-on outline-none" />
-                <span className="shrink-0 text-on"><ICheck size={15} /></span>
-              </>
-            ) : (
-              <Button aria-label={tr("iptv.renamePlaylist")} data-iptv-rename=""
-                onClick={() => setEditingPlaylist({ url: p.url, draft: playlistDisplayName(p) })}
-                className="flex-1 min-w-0 truncate text-left text-[13px] font-medium text-on pressable">
-                {playlistDisplayName(p)}
-              </Button>
-            )}
-            <span className="shrink-0">{tr("iptv.channels", p.channels.length)}</span>
-            <button type="button" role="switch" aria-checked={enabled} data-iptv-playlist-switch=""
-              aria-label={`${playlistDisplayName(p)} ${enabled ? tr("iptv.disablePlaylist") : tr("iptv.enablePlaylist")}`}
-              onClick={() => setPlaylists((prev) => prev.map((x) => (x.url === p.url ? { ...x, enabled: !enabled } : x)))}
-              className="relative h-8 w-[52px] shrink-0 rounded-full transition-colors"
-              style={{ background: enabled ? "#34c759" : "var(--p-s3, #3a3f4a)" }}>
-              <span className="absolute top-0.5 h-7 w-7 rounded-full bg-white shadow transition-all" style={{ left: enabled ? 22 : 2 }} />
-            </button>
-            {/^https?:\/\//i.test(p.url) && (
-              <Button aria-label={tr("iptv.refreshPlaylist")} onClick={() => void importUrl(p.url)} className="ios-icon-button shrink-0" style={{ width: 44, height: 44 }}><IRefresh size={15} /></Button>
-            )}
-          </SwipeDeleteRow>
-          {myGroups.length > 0 && (
-            <div className="ml-3 border-l border-white/10 pl-3" data-iptv-source-groups={p.url}>
-              <div className="flex items-center gap-2">
-                <Button aria-expanded={expanded} data-iptv-groups-toggle={p.url}
-                  onClick={() => toggleGroupsExpanded(p.url)}
-                  className="flex flex-1 min-w-0 items-center gap-1.5 py-2 text-left text-[13px] font-semibold text-on pressable">
-                  {tr("iptv.manageGroups")}
-                  <span className="font-normal text-mut">{tr("iptv.groupsCount", myGroups.length)}</span>
-                  {expanded ? <IChevronUp size={15} /> : <IChevronDown size={15} />}
-                </Button>
-                {expanded && <>
-                <Button disabled={myGroups.every((g) => prefs?.hidden.includes(g))} onClick={() => setAllGroupsHidden(p, true)} className="ios-filter-pill shrink-0" style={{ height: 36, whiteSpace: "nowrap" }}>{tr("iptv.hideAllGroups")}</Button>
-                <Button disabled={!prefs?.hidden.length} onClick={() => setAllGroupsHidden(p, false)} className="ios-filter-pill shrink-0" style={{ height: 36, whiteSpace: "nowrap" }}>{tr("iptv.showAllGroups")}</Button>
-                </>}
-              </div>
-              {expanded && myGroups.map((g) => {
-                const shown = !prefs?.hidden.includes(g);
-                return (
-                <div key={g} data-iptv-group-row={g} data-iptv-group-source={p.url}
-                  onPointerDown={groupRowPointerDown(p, g)} onContextMenu={(e) => e.preventDefault()}
-                  className={`mt-2 flex items-center gap-2 rounded-2xl px-3 py-2.5 text-[14px] ${dragGroup === `${p.url}\n${g}` ? "bg-s2" : ""}`}
-                  style={{ touchAction: dragGroup ? "none" : "pan-y", userSelect: "none", WebkitUserSelect: "none" }}>
-                  <span className={`flex-1 min-w-0 truncate ${shown ? "text-on" : "text-mut"}`}>{g}</span>
-                  <button type="button" role="switch" aria-checked={shown} aria-label={`${g} ${shown ? tr("iptv.hideGroup") : tr("iptv.showGroup")}`}
-                    onPointerDown={(e) => e.stopPropagation()} onClick={() => toggleGroupHidden(p, g)}
-                    className="relative h-8 w-[52px] shrink-0 rounded-full transition-colors"
-                    style={{ background: shown ? "#34c759" : "var(--p-s3, #3a3f4a)" }}>
-                    <span className="absolute top-0.5 h-7 w-7 rounded-full bg-white shadow transition-all" style={{ left: shown ? 22 : 2 }} />
-                  </button>
-                </div>
-                );
-              })}
-            </div>
-          )}
-          </div>
-          );
-        })}
             </div>
           </div>
         </div>

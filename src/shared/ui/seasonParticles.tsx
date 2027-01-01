@@ -5,6 +5,9 @@
  * 流畅度（2027-01-01 真机反馈卡）：30fps 上限、画布按 CSS 像素 1:1
  * （粒子是柔光点，不需要视网膜分辨率）、滚动期间冻结最后一帧停绘，
  * 免得全屏画布重绘与玻璃底栏 backdrop-blur 叠加抢滚动帧。
+ * 形状（雪花六臂/花瓣/叶/星芒）预渲染成一张精灵图逐帧 drawImage，
+ * 不再每帧重建路径描边；清除也只擦每个粒子上一帧的小方块（脏区），
+ * 不再全屏 clearRect 把整层画布标脏重传。
  */
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
@@ -83,6 +86,89 @@ const SEASON_COLORS: Record<Season, string> = {
   leaf: "235,180,110",
 };
 
+/* 形状精灵：96px 离屏画布画一次，形状半径 36（留边给雪花柔光描边），
+   逐帧按粒子 size 等比缩放绘制；颜色烘焙为不透明，逐粒子透明度走
+   globalAlpha，与原逐帧路径绘制的合成结果一致。 */
+const SPRITE_SIZE = 96;
+const SPRITE_R = 36;
+
+function makeSprite(season: Season, color: string): HTMLCanvasElement | null {
+  const sprite = document.createElement("canvas");
+  sprite.width = SPRITE_SIZE;
+  sprite.height = SPRITE_SIZE;
+  const g = sprite.getContext("2d");
+  if (!g) return null;
+  const c = SPRITE_SIZE / 2;
+  const R = SPRITE_R;
+  /* 原路径线宽是绝对值（雪花柔光 3.2/主线 1.4、叶脉 1），按典型
+     size≈7 折算成相对半径，缩放后线宽随粒子大小等比，观感不变。 */
+  const unit = R / 7;
+  g.translate(c, c);
+  g.fillStyle = `rgba(${color},1)`;
+  g.strokeStyle = `rgba(${color},1)`;
+  g.lineCap = "round";
+  if (season === "snow") {
+    /* 真雪花：六臂 + 每臂两道小枝，柔光粗描一遍 + 主线一遍 */
+    g.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3;
+      g.moveTo(0, 0);
+      g.lineTo(Math.cos(a) * R, Math.sin(a) * R);
+      for (const t of [0.55, 0.8]) {
+        const bx = Math.cos(a) * R * t;
+        const by = Math.sin(a) * R * t;
+        const bl = R * (1 - t) * 0.55;
+        for (const dir of [-1, 1]) {
+          const ba = a + dir * 0.7;
+          g.moveTo(bx, by);
+          g.lineTo(bx + Math.cos(ba) * bl, by + Math.sin(ba) * bl);
+        }
+      }
+    }
+    g.globalAlpha = 0.35;
+    g.lineWidth = 2.4 * unit; /* 精灵缩小绘制会增粗细线，线宽预先收细对齐原版 */
+    g.stroke();
+    g.globalAlpha = 1;
+    g.lineWidth = 1.05 * unit;
+    g.stroke();
+    g.beginPath();
+    g.arc(0, 0, 0.9 * unit, 0, Math.PI * 2);
+    g.fill();
+  } else if (season === "petal") {
+    /* 花瓣：贝塞尔瓣形（原 s2=size*0.9，精灵里瓣长=R，绘制时按 0.9 折） */
+    g.beginPath();
+    g.moveTo(0, -R);
+    g.bezierCurveTo(R * 0.85, -R * 0.55, R * 0.7, R * 0.6, 0, R);
+    g.bezierCurveTo(-R * 0.7, R * 0.6, -R * 0.85, -R * 0.55, 0, -R);
+    g.fill();
+  } else if (season === "leaf") {
+    /* 叶：尖头叶形 + 中脉（叶柄伸到 1.15R，仍在精灵边内） */
+    g.beginPath();
+    g.moveTo(0, -R);
+    g.quadraticCurveTo(R * 0.75, -R * 0.2, 0, R);
+    g.quadraticCurveTo(-R * 0.75, -R * 0.2, 0, -R);
+    g.fill();
+    g.lineWidth = 1 * unit;
+    g.beginPath();
+    g.moveTo(0, -R * 0.85);
+    g.lineTo(0, R * 1.15);
+    g.stroke();
+  } else {
+    /* 星点：四角星芒（原 s2=size*0.85，绘制时按 0.85 折） */
+    g.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      const rr = k % 2 === 0 ? R : R * 0.22;
+      const px = Math.cos(a) * rr;
+      const py = Math.sin(a) * rr;
+      if (k === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    g.closePath();
+    g.fill();
+  }
+  return sprite;
+}
+
 export function SeasonParticles({ active, lite = false, paused = false }: { active: boolean; lite?: boolean; paused?: boolean }) {
   const on = useSeasonParticles();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -101,6 +187,7 @@ export function SeasonParticles({ active, lite = false, paused = false }: { acti
     const color = SEASON_COLORS[season];
     let w = 0;
     let h = 0;
+    let partsRef: { drawn: boolean }[] | null = null;
     const resize = () => {
       const dpr = 1;
       w = canvas.clientWidth;
@@ -108,7 +195,13 @@ export function SeasonParticles({ active, lite = false, paused = false }: { acti
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      /* 改画布尺寸即整幅清空，旧脏区作废（parts 在下方声明，resize
+         首次调用时它还没初始化，故用可选链式守卫） */
+      partsRef?.forEach((p) => { p.drawn = false; });
     };
+    const sprite = makeSprite(season, color);
+    /* 精灵绘制半径相对 size 的倍数：雪花 1、花瓣 0.9、叶 1（叶柄 1.15）、星芒 0.85 */
+    const spriteScale = season === "petal" ? 0.9 : season === "star" ? 0.85 : 1;
     resize();
     window.addEventListener("resize", resize);
 
@@ -125,8 +218,14 @@ export function SeasonParticles({ active, lite = false, paused = false }: { acti
       style: "",
       flake: Math.random() < 0.55,
       rot: Math.random() * Math.PI,
+      /* 上一帧画布坐标与包围半径，脏区清除用；drawn=false 表示画布上还没有它 */
+      px: 0,
+      py: 0,
+      pr: 0,
+      drawn: false,
     }));
     for (const p of parts) p.style = `rgba(${color},${p.alpha})`;
+    partsRef = parts;
     let raf = 0;
     let last = performance.now();
     let lastDraw = 0;
@@ -150,95 +249,37 @@ export function SeasonParticles({ active, lite = false, paused = false }: { acti
       lastDraw = now;
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      ctx.clearRect(0, 0, w, h);
-      for (const p of parts) {
+      /* 先更新位置并擦掉每个粒子上一帧的小方块，再统一绘制：
+         清除区可能压到相邻粒子，但它们本帧都会重画，不留残影。 */
+      const placed = parts.map((p) => {
         p.y += p.speed * dt * (season === "star" ? 0.35 : 1);
         p.sway += p.swaySpeed * dt;
         p.rot += dt * 0.4;
         if (p.y > 1.02) { p.y = -0.02; p.x = Math.random(); }
         const x = (p.x + Math.sin(p.sway) * 0.012) * w;
         const y = p.y * h;
-        ctx.fillStyle = p.style;
-        ctx.strokeStyle = p.style;
-        ctx.lineCap = "round";
-        if (season === "snow" && p.flake) {
-          /* 真雪花：六臂 + 每臂两道小枝，线条圆头，少而慢 */
-          ctx.lineWidth = 3.2;
-          ctx.globalAlpha = 0.35;
-          ctx.beginPath();
-          for (let k = 0; k < 6; k++) {
-            const a = p.rot + (k * Math.PI) / 3;
-            const ex = x + Math.cos(a) * p.size;
-            const ey = y + Math.sin(a) * p.size;
-            ctx.moveTo(x, y);
-            ctx.lineTo(ex, ey);
-            for (const t of [0.55, 0.8]) {
-              const bx = x + Math.cos(a) * p.size * t;
-              const by = y + Math.sin(a) * p.size * t;
-              const bl = p.size * (1 - t) * 0.55;
-              for (const dir of [-1, 1]) {
-                const ba = a + dir * 0.7;
-                ctx.moveTo(bx, by);
-                ctx.lineTo(bx + Math.cos(ba) * bl, by + Math.sin(ba) * bl);
-              }
-            }
-          }
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-          ctx.lineWidth = 1.4;
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(x, y, 1.1, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (season === "petal") {
-          /* 花瓣：贝塞尔瓣形 + 瓣尖小缺口 */
+        const shaped = sprite !== null && (season === "petal" || season === "leaf" || p.flake);
+        /* 包围半径含精灵留边（48/36）与叶柄 1.15，旋转不改变包围圆 */
+        const rad = shaped ? p.size * spriteScale * (season === "leaf" ? 1.15 : 1) * (SPRITE_SIZE / 2 / SPRITE_R) + 1 : p.r + 1;
+        if (p.drawn) ctx.clearRect(p.px - p.pr, p.py - p.pr, p.pr * 2, p.pr * 2);
+        p.px = x;
+        p.py = y;
+        p.pr = rad;
+        p.drawn = true;
+        return { p, x, y, shaped };
+      });
+      for (const { p, x, y, shaped } of placed) {
+        if (shaped && sprite) {
+          const half = p.size * spriteScale * (SPRITE_SIZE / 2 / SPRITE_R);
           ctx.save();
           ctx.translate(x, y);
-          ctx.rotate(p.rot);
-          const s2 = p.size * 0.9;
-          ctx.beginPath();
-          ctx.moveTo(0, -s2);
-          ctx.bezierCurveTo(s2 * 0.85, -s2 * 0.55, s2 * 0.7, s2 * 0.6, 0, s2);
-          ctx.bezierCurveTo(-s2 * 0.7, s2 * 0.6, -s2 * 0.85, -s2 * 0.55, 0, -s2);
-          ctx.fill();
-          ctx.restore();
-        } else if (season === "leaf") {
-          /* 叶：尖头叶形 + 中脉 */
-          ctx.save();
-          ctx.translate(x, y);
-          ctx.rotate(p.rot);
-          const s2 = p.size;
-          ctx.beginPath();
-          ctx.moveTo(0, -s2);
-          ctx.quadraticCurveTo(s2 * 0.75, -s2 * 0.2, 0, s2);
-          ctx.quadraticCurveTo(-s2 * 0.75, -s2 * 0.2, 0, -s2);
-          ctx.fill();
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(0, -s2 * 0.85);
-          ctx.lineTo(0, s2 * 1.15);
-          ctx.stroke();
-          ctx.restore();
-        } else if (season === "star" && p.flake) {
-          /* 星点：四角星芒 + 呼吸闪烁 */
-          const tw = 0.65 + 0.35 * Math.sin(p.sway * 2.2);
-          ctx.save();
-          ctx.globalAlpha = tw;
-          ctx.translate(x, y);
-          ctx.rotate(p.rot * 0.3);
-          const s2 = p.size * 0.85;
-          ctx.beginPath();
-          for (let k = 0; k < 8; k++) {
-            const a = (k * Math.PI) / 4;
-            const rr = k % 2 === 0 ? s2 : s2 * 0.22;
-            const px = Math.cos(a) * rr;
-            const py = Math.sin(a) * rr;
-            if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          }
-          ctx.closePath();
-          ctx.fill();
+          ctx.rotate(season === "star" ? p.rot * 0.3 : p.rot);
+          /* 星芒呼吸闪烁，其余按粒子自身透明度 */
+          ctx.globalAlpha = season === "star" ? p.alpha * (0.65 + 0.35 * Math.sin(p.sway * 2.2)) : p.alpha;
+          ctx.drawImage(sprite, -half, -half, half * 2, half * 2);
           ctx.restore();
         } else {
+          ctx.fillStyle = p.style;
           ctx.beginPath();
           ctx.arc(x, y, p.r, 0, Math.PI * 2);
           ctx.fill();

@@ -193,7 +193,7 @@ function OverlayLoading({ label }: { label: string }) {
       aria-label={label}
       className="fixed inset-0 z-[260] grid place-items-center bg-black/55"
     >
-      <div className="rounded-(--r-lg) bg-s1 px-6 py-5 elev-2">
+      <div className="rounded-(--r-lg) bg-s1 px-6 py-5 elev-2" data-overlay-loading-card="">
         <Loader label={label} />
       </div>
     </div>

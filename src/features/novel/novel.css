@@ -14,6 +14,13 @@
   --rank-cover-w: 60px;
   --rank-cover-h: 80px;
 }
+/* 横滑书架屏外卡（右侧未滑到/下方频道）跳过渲染：系统封面 SVG 节点多，
+   全频道卡片一次挂载时屏外部分不该占首帧。宽由 .ios-row-card 定宽，
+   这里只估高（竖封面+标题两行）。 */
+.novel-root .ios-row-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 270px;
+}
 .novel-root .ios-image[data-cover-fit="contain"] .ios-image-fg, .novel-library-grid .ios-image[data-cover-fit="contain"] .ios-image-fg {
   width: 100%;
   height: 100%;
@@ -363,6 +370,12 @@ html[data-cover-aspect] .novel-root .category-hero-card[data-hero-pos="1"] { tra
   text-align: center;
 }
 
+/* 长目录（上千章）屏外按钮跳过渲染；高度估算=上下内边距+一行字，
+   auto 记住实测高，滚回来不跳。不支持的 WebView 自动忽略。 */
+.novel-chapter-btn {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 41px;
+}
 .novel-chapter-btn.is-current {
   background: var(--p-primary);
   color: var(--p-on-primary);

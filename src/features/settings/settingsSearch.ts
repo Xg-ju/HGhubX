@@ -71,14 +71,21 @@ const BASE_KEYWORDS: Record<SettingGroup, KeywordSpec> = {
       N_("settings.boldTextOn"),
       N_("settings.boldTextOff"),
       N_("settings.seasonParticles"),
+      N_("settings.seasonParticlesHome"),
+      N_("settings.seasonParticlesHomeDesc"),
+      N_("settings.tabJelly"),
+      N_("settings.tabJellyDesc"),
       N_("settings.customBackground"),
+      N_("settings.customBackground.transparency"),
+      N_("settings.customBackground.cardTransparency"),
+      N_("settings.customBackground.capsuleTransparency"),
       N_("settings.bgm"),
       N_("settings.startupPage"),
       N_("settings.language.title"),
       N_("i18n.interfaceLanguage"),
       N_("settings.languagePack"),
     ],
-    raw: ["bold", "粗体", "加粗", "字重"],
+    raw: ["bold", "粗体", "加粗", "字重", "果冻", "jelly", "透明度", "transparency"],
   },
   playback: {
     localized: [
@@ -164,6 +171,10 @@ const BASE_KEYWORDS: Record<SettingGroup, KeywordSpec> = {
   storage: {
     localized: [
       N_("settings.group.storage"),
+      N_("settings.backup.title"),
+      N_("settings.backup.desc"),
+      N_("settings.backup.export"),
+      N_("settings.backup.import"),
       N_("settings.subhead.storageCache"),
       N_("settings.localLibrary"),
       N_("settings.cacheLimit"),
@@ -179,7 +190,7 @@ const BASE_KEYWORDS: Record<SettingGroup, KeywordSpec> = {
       N_("settings.clearLogs"),
       N_("settings.logStorageLocation"),
     ],
-    raw: ["DNS", "HTTP", "Cookie", "Cookies"],
+    raw: ["DNS", "HTTP", "Cookie", "Cookies", "备份", "恢复", "backup", "restore"],
   },
   about: {
     localized: [

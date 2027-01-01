@@ -14,6 +14,11 @@
   --rank-cover-w: 60px;
   --rank-cover-h: 80px;
 }
+/* 横滑书架屏外卡（右侧未滑到/下方频道）跳过渲染，理由同小说侧。 */
+.manga-root .ios-row-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 270px;
+}
 .manga-root .ios-image[data-cover-fit="contain"] .ios-image-fg, .manga-library-grid .ios-image[data-cover-fit="contain"] .ios-image-fg {
   width: 100%;
   height: 100%;
@@ -354,6 +359,12 @@ html[data-cover-aspect] .manga-root .category-hero-card[data-hero-pos="1"] { tra
   text-align: center;
 }
 
+/* 长目录（上千章）屏外按钮跳过渲染；高度估算=上下内边距+一行字，
+   auto 记住实测高，滚回来不跳。不支持的 WebView 自动忽略。 */
+.manga-chapter-btn {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 41px;
+}
 .manga-chapter-btn.is-current {
   background: var(--p-primary);
   color: var(--p-on-primary);
