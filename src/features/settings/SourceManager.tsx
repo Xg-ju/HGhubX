@@ -37,7 +37,6 @@ import { forgetVideoSourceImportUrl, readVideoSourceImportUrls, recordVideoSourc
 import "./source-manager.css";
 
 const LanInterconnect = lazy(() => import("./LanInterconnect"));
-const SourcePlaza = lazy(() => import("./SourcePlaza"));
 const SiteCookieManagerModal = lazy(() => import("./SiteCookieManagerModal"));
 const SubscriptionPicker = lazy(() => import("./SubscriptionPicker"));
 const TvQrSyncModal = lazy(() => import("./TvQrSyncModal"));
@@ -212,7 +211,6 @@ export default function SourceManager({
   const [lanOpen, setLanOpen] = useState(false);
   const [lanTarget, setLanTarget] = useState<string | null>(null);
   const [cookieManagerOpen, setCookieManagerOpen] = useState(false);
-  const [plazaOpen, setPlazaOpen] = useState(false);
   const [cookieBySource, setCookieBySource] = useState<ReadonlyMap<string, SourceCookieOverviewItem>>(() => new Map());
   const [subscription, setSubscription] = useState<SubscriptionPreview | null>(null);
   const [sourceQuery, setSourceQuery] = useState("");
@@ -1267,12 +1265,6 @@ export default function SourceManager({
               {tr("i18n.installed")}{installed.length > 0 ? ` (${installed.length})` : ""}
             </div>
             <div className="flex items-center gap-2">
-              {!managing && (
-                <Button variant="secondary" disabled={sourceActionsBusy} onClick={() => setPlazaOpen(true)}
-                  className={SOURCE_ACTION}>
-                  {tr("source.plaza")}
-                </Button>
-              )}
               {installed.length > 0 && !managing && !showImportCard
                 && installed.some((s) => s.updateUrls.length > 0 || readVideoSourceImportUrls()[s.id]) && (
                 <Button variant="secondary" disabled={sourceActionsBusy || updatingSubscription} onClick={() => void updateSubscription()}
@@ -1785,15 +1777,6 @@ export default function SourceManager({
     />
   );
 
-  const plazaDialog = open && plazaOpen ? (
-    <Suspense fallback={null}>
-      <SourcePlaza
-        open={open && plazaOpen}
-        onClose={() => { setPlazaOpen(false); void load(); }}
-      />
-    </Suspense>
-  ) : null;
-
   const lanDialog = open && lanOpen ? (
     <Suspense fallback={null}>
       <LanInterconnect
@@ -1821,7 +1804,7 @@ export default function SourceManager({
 
   const mobileActionSheet = isMobile ? (
     <Sheet
-      open={open && !scanOpen && !lanOpen && !cookieManagerOpen && !plazaOpen && !!(openMenu && activeMenuSource && activeMenuEntry)}
+      open={open && !scanOpen && !lanOpen && !cookieManagerOpen && !!(openMenu && activeMenuSource && activeMenuEntry)}
       onClose={() => closeMenu(true)}
       label={activeMenuSource ? `${sourceDisplayName(activeMenuSource, organization)} · ${tr("source.moreActions")}` : tr("source.moreActions")}
     >
@@ -1879,7 +1862,6 @@ export default function SourceManager({
     return (
       <>
         {body}
-        {plazaDialog}
         {mobileActionSheet}
         {removeConfirmDialog}
         {lanDialog}
@@ -1892,9 +1874,8 @@ export default function SourceManager({
   return (
     <>
       {isMobile
-        ? <Sheet open={open && !scanOpen && !lanOpen && !cookieManagerOpen && !plazaOpen} onClose={closePanel} label={panelTitle} avoidNativeKeyboard>{body}</Sheet>
-        : <Modal open={open && !scanOpen && !lanOpen && !cookieManagerOpen && !plazaOpen} onClose={closePanel} label={panelTitle} width={720}>{body}</Modal>}
-      {plazaDialog}
+        ? <Sheet open={open && !scanOpen && !lanOpen && !cookieManagerOpen} onClose={closePanel} label={panelTitle} avoidNativeKeyboard>{body}</Sheet>
+        : <Modal open={open && !scanOpen && !lanOpen && !cookieManagerOpen} onClose={closePanel} label={panelTitle} width={720}>{body}</Modal>}
       {mobileActionSheet}
       {removeConfirmDialog}
       {lanDialog}

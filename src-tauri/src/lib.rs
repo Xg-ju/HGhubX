@@ -57,7 +57,6 @@ mod playback_log;
 mod proxy;
 mod session;
 mod source;
-mod source_plaza;
 mod updater;
 #[cfg(target_os = "windows")]
 mod windows_window;
@@ -944,22 +943,6 @@ pub fn run() {
                     if source::browser_fetch::is_browser_fetch_label(webview.label()) {
                         return source::browser_fetch::allow_webview_navigation(webview.label(), url);
                     }
-                    // 源广场原生子 WebView：https 第一方导航放行（广场站防
-                    // iframe 嵌入）；hghubx://import 深链拦截转既有深链导入
-                    // 预览并关广场，不跳浏览器。其余 scheme 一律拦。
-                    if webview.label() == source_plaza::SOURCE_PLAZA_LABEL {
-                        #[cfg(not(target_os = "android"))]
-                        if url.scheme().eq_ignore_ascii_case("hghubx")
-                            && sanitize_deep_link(url.as_str()).is_some()
-                        {
-                            source_plaza::handle_import_link(
-                                webview.app_handle(),
-                                url.as_str(),
-                            );
-                            return false;
-                        }
-                        return url.scheme() == "https" || url.scheme() == "about";
-                    }
                     // 主界面等其余 WebView 出现 hghubx 深链同样软件内拦截。
                     #[cfg(not(target_os = "android"))]
                     if url.scheme().eq_ignore_ascii_case("hghubx")
@@ -1086,11 +1069,6 @@ pub fn run() {
             source::commands::browser_verify_confirm,
             source::commands::browser_verify_reload,
             source::commands::browser_verify_bounds,
-            source_plaza::source_plaza_open,
-            source_plaza::source_plaza_close,
-            source_plaza::source_plaza_bounds,
-            source_plaza::source_plaza_back,
-            source_plaza::source_plaza_reload,
             trigger_haptic,
             scan_qr_native,
             sync_native_media_session,

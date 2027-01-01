@@ -390,7 +390,6 @@ export const BACKEND_I18N_KEYS = [
   N_("error.sourcePreviewLimitInvalid"),
   N_("error.sourceProbeLimitExceeded"),
   N_("error.sourceRollbackPackageMissing"),
-  N_("error.sourcePlazaUnavailable"),
   N_("error.sourceRollbackUnavailable"),
   N_("error.sourceSelectAtLeastOne"),
   N_("error.sourceSelectAtLeastOneSite"),

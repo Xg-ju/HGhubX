@@ -9,7 +9,6 @@ fn main() {
         println!("cargo:rerun-if-changed=src/ios_native_player.m");
         println!("cargo:rerun-if-changed=src/ios_mpv_player.m");
         println!("cargo:rerun-if-changed=src/ios_browser_fetch.m");
-        println!("cargo:rerun-if-changed=src/ios_source_plaza.m");
         cc::Build::new()
             .file("src/ios_status_bar.m")
             .flag("-fobjc-arc")
@@ -43,10 +42,6 @@ fn main() {
             .file("src/ios_browser_fetch.m")
             .flag("-fobjc-arc")
             .compile("hghubx_ios_browser_fetch");
-        cc::Build::new()
-            .file("src/ios_source_plaza.m")
-            .flag("-fobjc-arc")
-            .compile("hghubx_ios_source_plaza");
         println!("cargo:rustc-link-lib=framework=AVFoundation");
         println!("cargo:rustc-link-lib=framework=AVFAudio");
         println!("cargo:rustc-link-lib=framework=AVKit");
