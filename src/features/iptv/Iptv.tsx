@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { tr } from "../../shared/i18n";
 import { Button } from "../../shared/ui/ios/controls";
-import { IChevronDown, IChevronUp, IExpand, IHistory, INext, IPip, IPlayF, IPlus, IPrev, IRefresh, IClose, IStar, IStarF, ITv } from "../../shared/ui/icons";
+import { ICheck, IChevronDown, IChevronUp, IExpand, IHistory, INext, IPauseF, IPip, IPlayF, IPlus, IPrev, IRefresh, IClose, IStar, IStarF, ITv } from "../../shared/ui/icons";
 import { connectNativeMedia, playbackSource } from "../playback/mediaTransport";
 import VideoTitleMenu from "../category/VideoTitleMenu";
 import { ConfirmDialog, Empty } from "../../shared/ui/ui";
@@ -16,7 +16,7 @@ import { useToast } from "../../shared/model/store";
    渲染窗口，避免一次挂几千个 DOM 卡死滚动。 */
 
 type Channel = { name: string; group: string; logo?: string; tvgId?: string; lines: string[] };
-type Playlist = { url: string; channels: Channel[]; epgUrl?: string };
+type Playlist = { url: string; name?: string; enabled?: boolean; updatedAt?: number; channels: Channel[]; epgUrl?: string };
 type Programme = { channel: string; start: number; stop: number; title: string };
 
 const STORAGE_KEY = "hghubx_iptv_playlists_v1";
@@ -31,6 +31,12 @@ const RECENT_GROUP = "__recent__";
 
 function channelKey(c: Channel): string {
   return `${c.group}\n${c.name}`;
+}
+
+function playlistDisplayName(p: Playlist): string {
+  if (p.name) return p.name;
+  if (p.url.startsWith("file:")) return p.url.slice(5).replace(/\.(m3u8?|txt)$/i, "");
+  try { return new URL(p.url).hostname; } catch { return p.url; }
 }
 
 function normalizeChannel(raw: unknown): Channel | null {
@@ -59,6 +65,9 @@ function loadPlaylists(): Playlist[] {
       if (typeof item.url !== "string" || !Array.isArray(item.channels)) return [];
       return [{
         url: item.url,
+        name: typeof item.name === "string" && item.name ? item.name : undefined,
+        enabled: item.enabled !== false,
+        updatedAt: typeof item.updatedAt === "number" ? item.updatedAt : undefined,
         channels: item.channels.flatMap((c) => { const n = normalizeChannel(c); return n ? [n] : []; }),
         epgUrl: typeof item.epgUrl === "string" ? item.epgUrl : undefined,
       }];
@@ -218,8 +227,11 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
   const [programmes, setProgrammes] = useState<Programme[]>([]);
   const [showImport, setShowImport] = useState(false);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
-  const [checks, setChecks] = useState<Record<string, boolean>>(() => {
-    try { return JSON.parse(localStorage.getItem(CHECKS_KEY) ?? "{}") as Record<string, boolean>; } catch { return {}; }
+  const [checks, setChecks] = useState<Record<string, boolean | "unknown">>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(CHECKS_KEY) ?? "{}") as Record<string, unknown>;
+      return Object.fromEntries(Object.entries(raw).filter(([, v]) => v === true || v === false || v === "unknown")) as Record<string, boolean | "unknown">;
+    } catch { return {}; }
   });
   const [checking, setChecking] = useState("");
   const checkAbortRef = useRef(false);
@@ -236,12 +248,16 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
   const [playerCollapsed, setPlayerCollapsed] = useState(false);
   const [showEpg, setShowEpg] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const manuallyPausedRef = useRef(false);
+  const [editingPlaylist, setEditingPlaylist] = useState<{ url: string; draft: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [renderLimit, setRenderLimit] = useState(120);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const wasPlayingRef = useRef(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
-  const channels = useMemo(() => mergeChannels(playlists.flatMap((p) => p.channels)), [playlists]);
+  const channels = useMemo(() => mergeChannels(playlists.filter((p) => p.enabled !== false).flatMap((p) => p.channels)), [playlists]);
   const allGroups = useMemo(() => [...new Set(channels.map((c) => c.group || tr("iptv.ungrouped")))], [channels]);
   const groups = useMemo(() => {
     const rank = (g: string) => { const i = groupPrefs.order.indexOf(g); return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
@@ -255,7 +271,8 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
         ? recent.flatMap((k) => { const c = byKey.get(k); return c ? [c] : []; })
         : channels.filter((c) => !group || (c.group || tr("iptv.ungrouped")) === group);
     const q = query.trim().toLowerCase();
-    return q ? base.filter((c) => c.name.toLowerCase().includes(q)) : base;
+    // 搜索跨全部频道（不受当前分组限制），也匹配分组名
+    return q ? channels.filter((c) => c.name.toLowerCase().includes(q) || (c.group || "").toLowerCase().includes(q)) : base;
   }, [channels, group, query, favorites, recent, byKey]);
   const groupCount = useMemo(() => group === FAV_GROUP
     ? favorites.filter((k) => byKey.has(k)).length
@@ -306,7 +323,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
   // 记住上次频道：打开自动播上次频道；频道已不存在则清掉不播
   useEffect(() => { if (currentKey) { try { localStorage.setItem(LAST_CHANNEL_KEY, currentKey); } catch { /* ignore */ } } }, [currentKey]);
   // 全屏进出不暂停：进全屏前记下播放状态，退出/模式变化后若原本在播就恢复
-  // （iOS 原生全屏退出时会把 video 暂停）。点画面也不再切换暂停。
+  // （iOS 原生全屏退出时会把 video 暂停）。手动暂停时 wasPlaying=false，不会被误恢复。
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -353,12 +370,16 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
     const worker = async () => {
       while (queue.length && !checkAbortRef.current) {
         const c = queue.shift()!;
-        const url = c.lines[0];
-        let ok = false;
-        if (/\.m3u8(\?|$)/i.test(url)) {
-          try { ok = (await fetchText(url)).includes("#EXTM3U"); } catch { ok = false; }
+        // 多线任一探活即绿；没有 m3u8 线路探不了，标未知不标红
+        const probeLines = c.lines.filter((u) => /\.m3u8(\?|$)/i.test(u)).slice(0, 4);
+        let result: boolean | "unknown" = "unknown";
+        if (probeLines.length) {
+          const outcomes = await Promise.all(probeLines.map(async (u) => {
+            try { return (await fetchText(u)).includes("#EXTM3U"); } catch { return false; }
+          }));
+          result = outcomes.some(Boolean);
         }
-        if (!checkAbortRef.current) setChecks((prev) => ({ ...prev, [channelKey(c)]: ok }));
+        if (!checkAbortRef.current) setChecks((prev) => ({ ...prev, [channelKey(c)]: result }));
         done += 1;
         setChecking(`${done}/${targets.length}`);
       }
@@ -425,8 +446,8 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
 
   // 节目单：订阅声明 x-tvg-url 优先；txt 源无声明时用默认公开 EPG 按频道名匹配
   useEffect(() => {
-    if (!playlists.length) { setProgrammes([]); return; }
-    const declared = playlists.find((p) => p.epgUrl)?.epgUrl;
+    if (!playlists.some((p) => p.enabled !== false)) { setProgrammes([]); return; }
+    const declared = playlists.find((p) => p.enabled !== false && p.epgUrl)?.epgUrl;
     const urls = declared ? [declared, ...DEFAULT_EPG_URLS] : DEFAULT_EPG_URLS;
     let cancelled = false;
     void (async () => {
@@ -477,7 +498,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
       });
     }
     const fail = (force = false) => {
-      if (cancelled || (settled && !force)) return;
+      if (cancelled || manuallyPausedRef.current || (settled && !force)) return;
       settled = true;
       const probed = [...probedOk].filter((i) => i !== lineIndex).sort((a, b) => a - b)[0];
       const next = probed ?? (lineIndex + 1 < current.lines.length ? lineIndex + 1 : -1);
@@ -599,6 +620,8 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
   const playChannel = (channel: Channel, line = 0) => {
     const key = channelKey(channel);
     setCurrentKey(key);
+    manuallyPausedRef.current = false;
+    setPaused(false);
     setPlayerCollapsed(false);
     setLineIndex(line);
     setPlayState("loading");
@@ -629,12 +652,81 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
     try {
       const parsed = parsePlaylist(await fetchText(trimmed));
       if (!parsed.channels.length) throw new Error("empty");
-      setPlaylists((prev) => [...prev.filter((p) => p.url !== trimmed), { url: trimmed, channels: parsed.channels, epgUrl: parsed.epgUrl }]);
+      applyPlaylistUpdate(trimmed, parsed.channels, parsed.epgUrl);
       setInput("");
       toast(tr("iptv.importDone", parsed.channels.length), "ok");
     } catch (error) {
       toast(importErrorMessage(error), "info");
     } finally { setBusy(false); }
+  };
+
+  // 订阅更新（手动/自动/文件）统一落点：保留名字与开关，清掉该订阅旧检测点
+  const applyPlaylistUpdate = (url: string, nextChannels: Channel[], epgUrl?: string, name?: string) => {
+    setPlaylists((prev) => {
+      const old = prev.find((p) => p.url === url);
+      const staleKeys = new Set([...(old?.channels ?? []), ...nextChannels].map(channelKey));
+      setChecks((prevChecks) => Object.fromEntries(Object.entries(prevChecks).filter(([k]) => !staleKeys.has(k))));
+      const next: Playlist = {
+        url, channels: nextChannels, epgUrl,
+        name: name ?? old?.name, enabled: old?.enabled !== false, updatedAt: Date.now(),
+      };
+      // 原地替换保持订阅顺序，自动更新不把订阅甩到最后
+      return old ? prev.map((p) => (p.url === url ? next : p)) : [...prev, next];
+    });
+  };
+
+  const importFile = async (file: File) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const parsed = parsePlaylist(decodeBytes(new Uint8Array(await file.arrayBuffer())));
+      if (!parsed.channels.length) throw new Error("empty");
+      applyPlaylistUpdate(`file:${file.name}`, parsed.channels, parsed.epgUrl, file.name.replace(/\.(m3u8?|txt)$/i, ""));
+      toast(tr("iptv.importDone", parsed.channels.length), "ok");
+    } catch (error) {
+      toast(importErrorMessage(error), "info");
+    } finally { setBusy(false); }
+  };
+
+  // 进页后台自动更新：启用中的链接订阅超过 6 小时没更新就静默刷新，
+  // 失败保留旧频道，不打扰（直播源链接常变，过期了用户无从知道）。
+  const autoUpdateRanRef = useRef(false);
+  useEffect(() => {
+    if (autoUpdateRanRef.current) return;
+    autoUpdateRanRef.current = true;
+    const stale = playlists.filter((p) => p.enabled !== false && /^https?:\/\//i.test(p.url)
+      && (!p.updatedAt || Date.now() - p.updatedAt > 6 * 3600e3));
+    if (!stale.length) return;
+    let cancelled = false;
+    void (async () => {
+      for (const p of stale) {
+        if (cancelled) return;
+        try {
+          const parsed = parsePlaylist(await fetchText(p.url));
+          if (!cancelled && parsed.channels.length) applyPlaylistUpdate(p.url, parsed.channels, parsed.epgUrl);
+        } catch { /* 静默保留旧的 */ }
+      }
+    })();
+    return () => { cancelled = true; };
+    // 只在进页时跑一次
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const togglePlay = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      manuallyPausedRef.current = false;
+      wasPlayingRef.current = true;
+      setPaused(false);
+      if (playState === "error") { setLineIndex(0); setAttempt((n) => n + 1); return; }
+      void video.play().catch(() => {});
+    } else {
+      manuallyPausedRef.current = true;
+      wasPlayingRef.current = false;
+      setPaused(true);
+      video.pause();
+    }
   };
 
   const fmtTime = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -643,17 +735,26 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
     <div className="ios-page absolute inset-0 bg-bg flex flex-col">
       <div className="ios-page-heading ios-category-header shrink-0 flex items-center gap-3">
         <VideoTitleMenu current="iptv" title={tr("iptv.title")} />
-        <span className="text-[12.5px] font-medium text-mut">{tr("iptv.channels", groupCount)}</span>
+        <span className="text-[12.5px] font-medium text-mut">{tr("iptv.channels", query.trim() ? visible.length : groupCount)}</span>
         <span className="flex-1" />
-        <Button aria-label={tr("iptv.addPlaylist")} aria-pressed={showImport} onClick={() => setShowImport((v) => !v)} className="ios-filter-pill shrink-0"><IPlus size={15} /> {tr("iptv.subscription")}</Button>
+        <Button aria-label={tr("iptv.managePlaylists", playlists.length)} aria-haspopup="dialog" data-iptv-manage-open="" onClick={() => setShowImport(true)} className="ios-filter-pill shrink-0"><IPlus size={15} /> {tr("iptv.managePlaylists", playlists.length)}</Button>
       </div>
       <div className="ios-page-body flex-1 min-h-0 flex flex-col pt-2"
         style={{ paddingLeft: "calc(var(--ios-page-inset) + var(--sal, 0px))", paddingRight: "calc(var(--ios-page-inset) + var(--sar, 0px))" }}>
         {current && (
           <div className="mb-3 shrink-0">
             <div className="relative" style={{ display: playerCollapsed ? "none" : undefined }}>
-              <video ref={videoRef} playsInline autoPlay
+              <video ref={videoRef} playsInline autoPlay data-iptv-video=""
+                onClick={togglePlay}
+                onPlay={() => { if (!manuallyPausedRef.current) setPaused(false); }}
+                onPause={() => { if (manuallyPausedRef.current) setPaused(true); }}
                 className="w-full rounded-(--r-sm) bg-black" style={{ aspectRatio: "16 / 9", maxHeight: "42vh", objectFit: "contain" }} />
+              {paused && playState !== "error" && (
+                <button type="button" aria-label={tr("iptv.play")} data-iptv-resume="" onClick={togglePlay}
+                  className="absolute inset-0 flex items-center justify-center">
+                  <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/55 text-white"><IPlayF size={30} /></span>
+                </button>
+              )}
               {playState === "loading" && (
                 <div className="absolute inset-0 flex items-center justify-center text-[13px] text-mut pointer-events-none">{tr("iptv.loading")}</div>
               )}
@@ -671,6 +772,7 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
                 {epg?.nowP && <div className="truncate text-[12.5px] text-mut">{tr("iptv.epgNow", fmtTime(epg.nowP.start), epg.nowP.title)}</div>}
                 {epg?.nextP && <div className="truncate text-[12.5px] text-mut">{tr("iptv.epgNext", fmtTime(epg.nextP.start), epg.nextP.title)}</div>}
               </div>
+              <Button aria-label={paused ? tr("iptv.play") : tr("iptv.pause")} aria-pressed={paused} data-iptv-toggle-play="" onClick={togglePlay} className="ios-icon-button shrink-0">{paused ? <IPlayF size={17} /> : <IPauseF size={17} />}</Button>
               <Button aria-label={tr("iptv.prevChannel")} onClick={() => stepChannel(-1)} className="ios-icon-button shrink-0"><IPrev size={17} /></Button>
               <Button aria-label={tr("iptv.nextChannel")} onClick={() => stepChannel(1)} className="ios-icon-button shrink-0"><INext size={17} /></Button>
               <Button aria-label={tr("iptv.favorite")} onClick={() => toggleFavorite(current)} className="ios-icon-button shrink-0">
@@ -732,8 +834,80 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
               </Button>
             </div>
         )}
-        {(showImport || channels.length === 0) && (
-        <div className="mb-3 shrink-0 overflow-y-auto" style={{ maxHeight: "45vh" }}>
+        <div ref={bodyRef} className={`flex-1 min-h-0 scroll-y ${wide ? "pb-8" : "pb-24"}`}>
+        {channels.length > 0 && (
+          <>
+            <div className="mt-4 grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }} data-iptv-grid="">
+              {visible.slice(0, renderLimit).map((c) => {
+                const key = channelKey(c);
+                const fav = favorites.includes(key);
+                return (
+                  <div key={key} className={`flex items-center gap-1 rounded-(--r-md) pr-2 ${currentKey === key ? "bg-s3" : "bg-s2"}`}>
+                    <Button onClick={() => playChannel(c)} data-iptv-channel=""
+                      className="flex flex-1 min-w-0 items-center gap-2.5 px-3.5 py-3 text-left pressable">
+                      {c.logo
+                        ? <img src={c.logo} alt="" className="w-9 h-9 rounded-lg object-contain shrink-0" loading="lazy" />
+                        : <span className="w-9 h-9 rounded-lg bg-s3 flex items-center justify-center shrink-0"><IPlayF size={15} /></span>}
+                      <span className="flex-1 min-w-0">
+                        <span className="flex items-center gap-1.5">
+                          {key in checks && <span data-iptv-health={checks[key] === "unknown" ? "unknown" : checks[key] ? "ok" : "fail"} className="w-2 h-2 rounded-full shrink-0" style={{ background: checks[key] === "unknown" ? "rgb(160,160,160)" : checks[key] ? "rgb(127,212,156)" : "rgb(255,134,128)" }} />}
+                          <span className="truncate text-[14px] font-medium text-on">{c.name}</span>
+                        </span>
+                        <span className="block text-[12.5px] text-mut mt-0.5" style={{ overflowWrap: "anywhere" }}>
+                          {(c.tvgId && epgNowByChannel.get(normalizeChannelName(c.tvgId))) || epgNowByChannel.get(normalizeChannelName(c.name)) || c.group || tr("iptv.ungrouped")}{c.lines.length > 1 ? ` · ${tr("iptv.lines", c.lines.length)}` : ""}
+                        </span>
+                      </span>
+                    </Button>
+                    <Button aria-label={tr("iptv.favorite")} aria-pressed={fav} onClick={() => toggleFavorite(c)} className="shrink-0 p-2 text-mut">
+                      {fav ? <IStarF size={17} className="hg-gold" /> : <IStar size={17} />}
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+            {visible.length > renderLimit && <div ref={sentinelRef} className="h-10" />}
+          </>
+        )}
+        {channels.length === 0 && !query.trim() && <Empty icon={<ITv size={26} />} title={playlists.length ? tr("iptv.allPlaylistsOff") : tr("iptv.empty")} />}
+        {query.trim() && visible.length === 0 && <div className="py-10 text-center text-[13.5px] text-mut">{tr("iptv.noSearchResults")}</div>}
+        </div>
+      </div>
+      {showEpg && current && (
+        <div className="fixed inset-0 z-40 flex items-end" role="dialog" aria-label={tr("iptv.epgDay")}>
+          <div className="absolute inset-0 bg-black/55" onClick={() => setShowEpg(false)} />
+          <div className="relative flex max-h-[72%] w-full flex-col rounded-t-3xl bg-s1" data-iptv-epg-sheet="">
+            <div className="flex items-center gap-2 px-5 py-4">
+              <span className="flex-1 min-w-0 truncate text-[16px] font-semibold text-on">{current.name} · {tr("iptv.epgDay")}</span>
+              <Button aria-label={tr("common.close")} onClick={() => setShowEpg(false)} className="ios-icon-button shrink-0"><IClose size={16} /></Button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-8">
+              {epgDay.length === 0
+                ? <div className="py-10 text-center text-[13.5px] text-mut">{tr("iptv.epgEmpty")}</div>
+                : epgDay.map((prog, i) => {
+                    const now = Date.now();
+                    const isNow = prog.start <= now && (!prog.stop || prog.stop > now);
+                    return (
+                      <div key={`${prog.start}-${i}`} data-iptv-epg-now={isNow ? "" : undefined}
+                        className={`flex items-baseline gap-3 rounded-2xl px-3 py-2.5 ${isNow ? "bg-s3" : ""}`}>
+                        <span className={`shrink-0 text-[13px] tabular-nums ${isNow ? "font-semibold text-on" : "text-mut"}`}>{fmtTime(prog.start)}</span>
+                        <span className={`flex-1 min-w-0 text-[14px] ${isNow ? "font-semibold text-on" : "text-mut"}`}>{prog.title}</span>
+                        {isNow && <span className="shrink-0 text-[12px] font-medium" style={{ color: "rgb(127,212,156)" }}>{tr("iptv.epgNowTag")}</span>}
+                      </div>
+                    );
+                  })}
+            </div>
+          </div>
+        </div>
+      )}
+      {showImport && (
+        <div className="fixed inset-0 z-40 flex items-end" role="dialog" aria-label={tr("iptv.managePlaylists", playlists.length)}>
+          <div className="absolute inset-0 bg-black/55" onClick={() => setShowImport(false)} />
+          <div className="relative flex max-h-[82%] w-full flex-col rounded-t-3xl bg-s1" data-iptv-manage-sheet="">
+            <div className="flex items-center gap-2 px-5 py-4">
+              <span className="flex-1 min-w-0 truncate text-[16px] font-semibold text-on">{tr("iptv.managePlaylists", playlists.length)}</span>
+              <Button aria-label={tr("common.close")} onClick={() => setShowImport(false)} className="ios-icon-button shrink-0"><IClose size={16} /></Button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-8">
         <div className="flex items-center gap-2">
           <input value={input} onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") void importUrl(input); }}
@@ -743,15 +917,54 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
             className="ios-filter-pill is-toolbar-action shrink-0">
             {busy ? tr("iptv.importing") : tr("iptv.import")}
           </Button>
+          <Button disabled={busy} onClick={() => fileInputRef.current?.click()} data-iptv-import-file=""
+            className="ios-filter-pill shrink-0">
+            {tr("iptv.importFile")}
+          </Button>
+          <input ref={fileInputRef} type="file" accept=".m3u,.m3u8,.txt" className="hidden" data-iptv-file-input=""
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />
         </div>
-        {playlists.map((p) => (
-          <div key={p.url} className="mt-2 flex items-center gap-2 text-[12.5px] text-mut">
-            <span className="flex-1 min-w-0 truncate">{tr("iptv.subscription")}</span>
+        {playlists.map((p) => {
+          const enabled = p.enabled !== false;
+          const editing = editingPlaylist?.url === p.url;
+          return (
+          <div key={p.url} data-iptv-playlist-row={p.url} className={`mt-2 flex items-center gap-2 text-[12.5px] ${enabled ? "text-mut" : "text-mut opacity-50"}`}>
+            {editing ? (
+              <>
+                <input autoFocus value={editingPlaylist.draft} data-iptv-rename-input=""
+                  onChange={(e) => setEditingPlaylist({ url: p.url, draft: e.target.value })}
+                  onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                  onBlur={() => {
+                    const name = editingPlaylist.draft.trim();
+                    setPlaylists((prev) => prev.map((x) => (x.url === p.url ? { ...x, name: name || undefined } : x)));
+                    setEditingPlaylist(null);
+                  }}
+                  placeholder={tr("iptv.playlistNamePlaceholder")}
+                  className="flex-1 min-w-0 h-9 rounded-full bg-s2 px-3 text-[13px] text-on outline-none" />
+                <span className="shrink-0 text-on"><ICheck size={15} /></span>
+              </>
+            ) : (
+              <Button aria-label={tr("iptv.renamePlaylist")} data-iptv-rename=""
+                onClick={() => setEditingPlaylist({ url: p.url, draft: playlistDisplayName(p) })}
+                className="flex-1 min-w-0 truncate text-left text-[13px] font-medium text-on pressable">
+                {playlistDisplayName(p)}
+              </Button>
+            )}
             <span className="shrink-0">{tr("iptv.channels", p.channels.length)}</span>
-            <Button aria-label={tr("iptv.refreshPlaylist")} onClick={() => void importUrl(p.url)} className="ios-icon-button shrink-0"><IRefresh size={15} /></Button>
-            <Button aria-label={tr("iptv.removePlaylist")} onClick={() => setPendingRemove(p.url)} className="ios-icon-button shrink-0"><IClose size={15} /></Button>
+            <button type="button" role="switch" aria-checked={enabled} data-iptv-playlist-switch=""
+              aria-label={`${playlistDisplayName(p)} ${enabled ? tr("iptv.disablePlaylist") : tr("iptv.enablePlaylist")}`}
+              onClick={() => setPlaylists((prev) => prev.map((x) => (x.url === p.url ? { ...x, enabled: !enabled } : x)))}
+              className="relative h-8 w-[52px] shrink-0 rounded-full transition-colors"
+              style={{ background: enabled ? "#34c759" : "var(--p-s3, #3a3f4a)" }}>
+              <span className="absolute top-0.5 h-7 w-7 rounded-full bg-white shadow transition-all" style={{ left: enabled ? 22 : 2 }} />
+            </button>
+            {/^https?:\/\//i.test(p.url) && (
+              <Button aria-label={tr("iptv.refreshPlaylist")} onClick={() => void importUrl(p.url)} className="ios-icon-button shrink-0" style={{ width: 44, height: 44 }}><IRefresh size={15} /></Button>
+            )}
+            <Button aria-label={tr("iptv.removePlaylist")} onClick={() => setPendingRemove(p.url)} className="ios-icon-button shrink-0 ml-2" style={{ width: 44, height: 44 }}><IClose size={15} /></Button>
           </div>
-        ))}
+          );
+        })}
         {allGroups.length > 0 && (
           <div className="mt-4">
             <div className="flex items-center gap-2">
@@ -778,68 +991,6 @@ export default function IptvPage({ wide }: { wide?: boolean }) {
             })}
           </div>
         )}
-                </div>
-        )}
-        <div ref={bodyRef} className={`flex-1 min-h-0 scroll-y ${wide ? "pb-8" : "pb-24"}`}>
-        {channels.length > 0 && (
-          <>
-            <div className="mt-4 grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }} data-iptv-grid="">
-              {visible.slice(0, renderLimit).map((c) => {
-                const key = channelKey(c);
-                const fav = favorites.includes(key);
-                return (
-                  <div key={key} className={`flex items-center gap-1 rounded-(--r-md) pr-2 ${currentKey === key ? "bg-s3" : "bg-s2"}`}>
-                    <Button onClick={() => playChannel(c)} data-iptv-channel=""
-                      className="flex flex-1 min-w-0 items-center gap-2.5 px-3.5 py-3 text-left pressable">
-                      {c.logo
-                        ? <img src={c.logo} alt="" className="w-9 h-9 rounded-lg object-contain shrink-0" loading="lazy" />
-                        : <span className="w-9 h-9 rounded-lg bg-s3 flex items-center justify-center shrink-0"><IPlayF size={15} /></span>}
-                      <span className="flex-1 min-w-0">
-                        <span className="flex items-center gap-1.5">
-                          {key in checks && <span data-iptv-health={checks[key] ? "ok" : "fail"} className="w-2 h-2 rounded-full shrink-0" style={{ background: checks[key] ? "rgb(127,212,156)" : "rgb(255,134,128)" }} />}
-                          <span className="truncate text-[14px] font-medium text-on">{c.name}</span>
-                        </span>
-                        <span className="block text-[12.5px] text-mut mt-0.5" style={{ overflowWrap: "anywhere" }}>
-                          {(c.tvgId && epgNowByChannel.get(normalizeChannelName(c.tvgId))) || epgNowByChannel.get(normalizeChannelName(c.name)) || c.group || tr("iptv.ungrouped")}{c.lines.length > 1 ? ` · ${tr("iptv.lines", c.lines.length)}` : ""}
-                        </span>
-                      </span>
-                    </Button>
-                    <Button aria-label={tr("iptv.favorite")} aria-pressed={fav} onClick={() => toggleFavorite(c)} className="shrink-0 p-2 text-mut">
-                      {fav ? <IStarF size={17} className="hg-gold" /> : <IStar size={17} />}
-                    </Button>
-                  </div>
-                );
-              })}
-            </div>
-            {visible.length > renderLimit && <div ref={sentinelRef} className="h-10" />}
-          </>
-        )}
-        {channels.length === 0 && <Empty icon={<ITv size={26} />} title={tr("iptv.empty")} />}
-        </div>
-      </div>
-      {showEpg && current && (
-        <div className="fixed inset-0 z-40 flex items-end" role="dialog" aria-label={tr("iptv.epgDay")}>
-          <div className="absolute inset-0 bg-black/55" onClick={() => setShowEpg(false)} />
-          <div className="relative flex max-h-[72%] w-full flex-col rounded-t-3xl bg-s1" data-iptv-epg-sheet="">
-            <div className="flex items-center gap-2 px-5 py-4">
-              <span className="flex-1 min-w-0 truncate text-[16px] font-semibold text-on">{current.name} · {tr("iptv.epgDay")}</span>
-              <Button aria-label={tr("common.close")} onClick={() => setShowEpg(false)} className="ios-icon-button shrink-0"><IClose size={16} /></Button>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-8">
-              {epgDay.length === 0
-                ? <div className="py-10 text-center text-[13.5px] text-mut">{tr("iptv.epgEmpty")}</div>
-                : epgDay.map((prog, i) => {
-                    const now = Date.now();
-                    const isNow = prog.start <= now && (!prog.stop || prog.stop > now);
-                    return (
-                      <div key={`${prog.start}-${i}`} data-iptv-epg-now={isNow ? "" : undefined}
-                        className={`flex items-baseline gap-3 rounded-2xl px-3 py-2.5 ${isNow ? "bg-s3" : ""}`}>
-                        <span className={`shrink-0 text-[13px] tabular-nums ${isNow ? "font-semibold text-on" : "text-mut"}`}>{fmtTime(prog.start)}</span>
-                        <span className={`flex-1 min-w-0 text-[14px] ${isNow ? "font-semibold text-on" : "text-mut"}`}>{prog.title}</span>
-                        {isNow && <span className="shrink-0 text-[12px] font-medium" style={{ color: "rgb(127,212,156)" }}>{tr("iptv.epgNowTag")}</span>}
-                      </div>
-                    );
-                  })}
             </div>
           </div>
         </div>

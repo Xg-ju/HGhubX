@@ -437,6 +437,17 @@ html:not([data-ios-duo-bar-edge="right"]):not([data-ios-duo-bar-edge="left"]) .p
 .ios-mobile-nav .ios-mobile-nav-item { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; color:var(--p-mut); border-radius:999px; min-width:0; font-size:11px; font-weight:var(--hg-fw-600, 600); background:transparent; }
 .ios-mobile-nav .ios-mobile-nav-item>span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ios-mobile-nav .ios-mobile-nav-item[aria-current=page] { color:var(--p-primary); }
+@keyframes hg-tab-jelly { 0%{transform:scale(1,1)} 30%{transform:scale(1.16,.84)} 55%{transform:scale(.93,1.13) translateY(-2px)} 76%{transform:scale(1.05,.96)} 100%{transform:scale(1,1)} }
+.ios-mobile-nav .ios-mobile-nav-item>i,
+.ios-mobile-nav .ios-mobile-search-orb>svg { transform-origin:50% 100%; }
+.ios-mobile-nav .ios-mobile-nav-item[aria-current=page]>i,
+.ios-mobile-nav .ios-mobile-search-orb[aria-current=page]>svg { animation:hg-tab-jelly .38s cubic-bezier(.34,1.4,.64,1) both; }
+.ios-mobile-nav .ios-mobile-nav-item:active>i,
+.ios-mobile-nav .ios-mobile-search-orb:active>svg { transform:scale(1.1,.88); }
+@media (prefers-reduced-motion: reduce) {
+  .ios-mobile-nav .ios-mobile-nav-item[aria-current=page]>i,
+  .ios-mobile-nav .ios-mobile-search-orb[aria-current=page]>svg { animation:none; }
+}
 .win-nav-symbol { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; flex-shrink:0; }
 .ios-source-pill.ios-button { display:inline-flex; align-items:center; gap:8px; min-width:0; max-width:min(180px,46vw); min-height:36px; padding:6px 12px; color:var(--p-on); font-size:13px; font-weight:var(--hg-fw-600, 600); line-height:1.25; }
 .ios-source-pill.ios-button:hover { background:var(--p-s2); }
