@@ -1049,6 +1049,7 @@
     "error.sourceProbeLimitExceeded": "单次最多检测 {0} 个站点",
     "error.sourceRedirectedToAnUnauthorized": "视频源跳转到未授权的外部域名，可能已失效、换域或被劫持，请更换或更新视频源",
     "error.sourceRollbackPackageMissing": "上一版本包文件已丢失，无法回滚",
+    "error.sourcePlazaUnavailable": "当前运行环境暂不可用源广场",
     "error.sourceRollbackUnavailable": "没有可回滚的上一版本",
     "error.sourceSelectAtLeastOne": "请至少选择一个视频源",
     "error.sourceSelectAtLeastOneSite": "请至少选择一个站点",

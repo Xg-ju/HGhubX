@@ -2061,9 +2061,11 @@ html.theme-light .ios-collection-links.ios-category-links > .ios-collection-link
   border:1px solid rgb(18 24 38 / .10);
   box-shadow:inset 0 1px 0 rgb(255 255 255 / .96),0 2px 8px rgb(16 22 36 / .06);
 }
-.ios-collection-links.ios-category-links .ios-collection-copy { flex:0 1 auto; }
+/* 胶囊宽度自适应文字：胶囊与文字区都不收缩，超出一行横滑，
+   否则宽屏下胶囊被压窄、nowrap 文字溢出胶囊外（AI短剧等）。 */
+.ios-collection-links.ios-category-links .ios-collection-copy { flex:0 0 auto; }
 .ios-collection-links.ios-category-links .ios-collection-icon {
-  width:18px; height:18px; border-radius:0; background:transparent; color:var(--p-accent);
+  width:18px; height:18px; flex-shrink:0; border-radius:0; background:transparent; color:var(--p-accent);
 }
 .ios-collection-links.ios-category-links .ios-collection-title {
   font-size:13.5px; font-weight:var(--hg-fw-600, 600); line-height:1.35; white-space:nowrap;
@@ -2075,7 +2077,7 @@ html.theme-light .ios-collection-links.ios-category-links > .ios-collection-link
 }
 @container (min-width:720px) {
   .ios-collection-links.ios-category-links { justify-content:center; gap:10px; }
-  .ios-collection-links.ios-category-links > .ios-collection-link { flex:0 1 auto; padding-inline:16px; }
+  .ios-collection-links.ios-category-links > .ios-collection-link { flex:0 0 auto; padding-inline:16px; }
 }
 @media (hover:hover) and (pointer:fine) {
   .ios-collection-links.ios-category-links > .ios-collection-link:hover {

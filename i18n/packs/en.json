@@ -1049,6 +1049,7 @@
     "error.sourceProbeLimitExceeded": "Cannot test more than {0} sites at once",
     "error.sourceRedirectedToAnUnauthorized": "Source redirected to an unauthorized external domain; it may be expired, moved, or hijacked. Switch or update the source",
     "error.sourceRollbackPackageMissing": "Previous version package is missing and cannot be rolled back",
+    "error.sourcePlazaUnavailable": "Source plaza is unavailable in the current environment",
     "error.sourceRollbackUnavailable": "No previous version available for rollback",
     "error.sourceSelectAtLeastOne": "Select at least one source",
     "error.sourceSelectAtLeastOneSite": "Select at least one site",

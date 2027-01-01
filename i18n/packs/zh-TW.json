@@ -1049,6 +1049,7 @@
     "error.sourceProbeLimitExceeded": "單次最多檢測 {0} 個站點",
     "error.sourceRedirectedToAnUnauthorized": "影片來源跳轉到未授權的外部網域，可能已失效、換域或被劫持，請更換或更新影片來源",
     "error.sourceRollbackPackageMissing": "上一版本套件檔案已遺失，無法回復",
+    "error.sourcePlazaUnavailable": "目前執行環境暫不可用源廣場",
     "error.sourceRollbackUnavailable": "沒有可回復的上一版本",
     "error.sourceSelectAtLeastOne": "請至少選擇一個影片來源",
     "error.sourceSelectAtLeastOneSite": "請至少選擇一個站點",
