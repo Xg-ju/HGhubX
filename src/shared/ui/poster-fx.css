@@ -1,19 +1,5 @@
-/* 海报放大转场固定层 + 长按浮起菜单。菜单面实色不透明，
+/* 长按浮起菜单。菜单面实色不透明，
    不跟卡片/胶囊透明度走（同弹窗规则）；无玻璃模糊，保流畅。 */
-.poster-fx-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 240;
-  background: rgb(4 6 10 / .38);
-  pointer-events: none;
-}
-.poster-fx-wrap {
-  position: fixed;
-  z-index: 241;
-  transform-origin: 0 0;
-  pointer-events: none;
-  will-change: transform, opacity;
-}
 .poster-fx-clone {
   display: block;
   border-radius: 14px;

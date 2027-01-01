@@ -31,36 +31,6 @@ export function useNovelSystemCover(): boolean {
   );
 }
 
-
-/* 封面风格：旧版线条（默认）/清新插画/复古书皮/极简高级，
-   入口在小说源管理「统一系统封面」开关旁，切换全局立即刷新。 */
-export type NovelCoverStyle = "classic" | "fresh" | "vintage" | "minimal";
-export const NOVEL_COVER_STYLES: NovelCoverStyle[] = ["classic", "fresh", "vintage", "minimal"];
-const COVER_STYLE_KEY = "hghubx_novel_cover_style_v1";
-let coverStyle: NovelCoverStyle | null = null;
-const coverStyleListeners = new Set<() => void>();
-export function novelCoverStyle(): NovelCoverStyle {
-  if (coverStyle === null) {
-    try {
-      const raw = localStorage.getItem(COVER_STYLE_KEY);
-      coverStyle = NOVEL_COVER_STYLES.includes(raw as NovelCoverStyle) ? (raw as NovelCoverStyle) : "classic";
-    } catch { coverStyle = "classic"; }
-  }
-  return coverStyle;
-}
-export function setNovelCoverStyle(style: NovelCoverStyle) {
-  coverStyle = style;
-  try { localStorage.setItem(COVER_STYLE_KEY, style); } catch { /* ignore */ }
-  coverStyleListeners.forEach((fn) => fn());
-}
-export function useNovelCoverStyle(): NovelCoverStyle {
-  return useSyncExternalStore(
-    (fn) => { coverStyleListeners.add(fn); return () => { coverStyleListeners.delete(fn); }; },
-    novelCoverStyle,
-    () => "classic" as NovelCoverStyle,
-  );
-}
-
 type Variant = { top: string; bottom: string; accent: string; text: string; dark: boolean };
 
 const VARIANTS: Variant[] = [
@@ -88,91 +58,6 @@ const VARIANTS: Variant[] = [
   { top: "#4a7c63", bottom: "#77af8c", accent: "#e4f4e6", text: "#f2faf2", dark: true }, // 风车
   { top: "#9a5486", bottom: "#c781b3", accent: "#f9e4f2", text: "#fdf2f9", dark: true }, // 蝴蝶
   { top: "#384b73", bottom: "#5e7faa", accent: "#e2ecf8", text: "#f0f6fc", dark: true }, // 灯塔
-];
-
-
-/* 清新插画：浅色天空 + 太阳云朵飞鸟 + 三层山丘，24 组配色轮换。 */
-const FRESH: { sky: [string, string]; hills: [string, string, string]; sun: string; text: string }[] = [
-  { sky: ["#bfe3f2", "#e8f6fb"], hills: ["#a8d5a2", "#7cb87e", "#4e8f5e"], sun: "#ffd97a", text: "#2c4a3e" },
-  { sky: ["#fde8d8", "#fff6ec"], hills: ["#f2c9a4", "#e0a878", "#b97e52"], sun: "#ffb36b", text: "#5c3a26" },
-  { sky: ["#d8ecfa", "#f2faff"], hills: ["#a9cfe8", "#7fb0d4", "#4f83ad"], sun: "#ffe9a3", text: "#2e4a63" },
-  { sky: ["#e6f4dc", "#f8fdf2"], hills: ["#bcd9a0", "#93bf74", "#648f4c"], sun: "#ffdf8a", text: "#3c5230" },
-  { sky: ["#fbe3ec", "#fff4f8"], hills: ["#f0b8cc", "#dd8cae", "#b45f85"], sun: "#ffd3a1", text: "#63344a" },
-  { sky: ["#e2e0f7", "#f6f5ff"], hills: ["#bdb9e6", "#9891d4", "#6c64ad"], sun: "#ffe6b0", text: "#403a66" },
-  { sky: ["#d9f2ec", "#f2fbf8"], hills: ["#a5d8c8", "#77bda6", "#4a8f78"], sun: "#ffe39a", text: "#2c5245" },
-  { sky: ["#fdf0d5", "#fffaf0"], hills: ["#eed9a8", "#dcbc7d", "#b08d4e"], sun: "#ffc46b", text: "#5e4a26" },
-  { sky: ["#cfe8f7", "#eef8fd"], hills: ["#9fd0c0", "#6fb098", "#46806a"], sun: "#ffd97a", text: "#2c4a42" },
-  { sky: ["#fde2d0", "#fff5ec"], hills: ["#f4bfa0", "#e3966f", "#b96a44"], sun: "#ffb36b", text: "#613a28" },
-  { sky: ["#e0f0e2", "#f6fbf4"], hills: ["#aed2ae", "#84b384", "#56845a"], sun: "#ffe9a3", text: "#33503a" },
-  { sky: ["#dbe9fb", "#f4f9ff"], hills: ["#aecdf0", "#82aede", "#5583b8"], sun: "#ffdf8a", text: "#30496b" },
-  { sky: ["#fbe9e2", "#fff7f2"], hills: ["#f2c4b2", "#e09c82", "#b06a52"], sun: "#ffc98f", text: "#5f3d30" },
-  { sky: ["#dcf3f0", "#f4fcfa"], hills: ["#a8ddd4", "#7cc2b4", "#4e9182"], sun: "#ffe39a", text: "#2e554d" },
-  { sky: ["#efe6fa", "#faf6ff"], hills: ["#cdb4ea", "#ab8ad6", "#7d5cad"], sun: "#ffd9a3", text: "#4a3866" },
-  { sky: ["#e8f3d8", "#fbfdf4"], hills: ["#c4dc9e", "#9ec272", "#6f9448"], sun: "#ffd97a", text: "#42542c" },
-  { sky: ["#d6ecf9", "#f0f9fe"], hills: ["#a2cbe8", "#74a8d2", "#4a7cab"], sun: "#ffe9a3", text: "#2e4c68" },
-  { sky: ["#fce8dd", "#fff7f0"], hills: ["#f0c8ac", "#dda07c", "#b0734e"], sun: "#ffb36b", text: "#5e4028" },
-  { sky: ["#dff2e4", "#f5fbf6"], hills: ["#aed8ba", "#82ba94", "#548c66"], sun: "#ffdf8a", text: "#31523e" },
-  { sky: ["#e6e2f5", "#f8f6fe"], hills: ["#beb4e2", "#9a8ccc", "#6e5fa6"], sun: "#ffe6b0", text: "#423a63" },
-  { sky: ["#fdeeda", "#fffaf2"], hills: ["#f2d2a2", "#e2b478", "#b5854a"], sun: "#ffc46b", text: "#5c4726" },
-  { sky: ["#d9f0f7", "#f2fafd"], hills: ["#a6d4e2", "#7ab4c6", "#4c879c"], sun: "#ffd97a", text: "#2c4e5c" },
-  { sky: ["#fbe4e8", "#fff5f7"], hills: ["#f0b6c2", "#de8a9c", "#b25a6e"], sun: "#ffd3a1", text: "#63323e" },
-  { sky: ["#e4f2da", "#f9fdf3"], hills: ["#b8daa2", "#90be72", "#628c46"], sun: "#ffe39a", text: "#3a502c" },
-];
-
-/* 复古书皮：布面底（提亮版，不沉暗）+ 烫金框线徽记，24 组布色。 */
-const VINTAGE: { cloth: [string, string]; gold: string; text: string }[] = [
-  { cloth: ["#7a4a52", "#96606a"], gold: "#e3c07f", text: "#f7ead2" },
-  { cloth: ["#4a5d7a", "#63789a"], gold: "#e0c184", text: "#f2ecd8" },
-  { cloth: ["#4f6b58", "#688a72"], gold: "#e6c98c", text: "#f4efda" },
-  { cloth: ["#7a5a3e", "#987450"], gold: "#eccf92", text: "#faf0d8" },
-  { cloth: ["#5d4a72", "#776192"], gold: "#e2c48a", text: "#f4ecd9" },
-  { cloth: ["#7c463c", "#9a5c4e"], gold: "#e8c78c", text: "#f9ecd4" },
-  { cloth: ["#3f6468", "#568086"], gold: "#dec184", text: "#eef2dc" },
-  { cloth: ["#6b4a5e", "#876278"], gold: "#e4c28a", text: "#f7ecda" },
-  { cloth: ["#54603e", "#6e7c52"], gold: "#e8cb90", text: "#f6f0d8" },
-  { cloth: ["#74503a", "#92684a"], gold: "#eecf92", text: "#faf0d8" },
-  { cloth: ["#44597c", "#5c739c"], gold: "#e0c184", text: "#f2ecd8" },
-  { cloth: ["#7c5468", "#9a6c84"], gold: "#e6c48e", text: "#f8ecdc" },
-  { cloth: ["#4a6a6e", "#62888c"], gold: "#e2c68a", text: "#f0f2dc" },
-  { cloth: ["#6e5240", "#8a6a54"], gold: "#eccf92", text: "#faf0d8" },
-  { cloth: ["#584a78", "#726296"], gold: "#e2c48a", text: "#f4ecd9" },
-  { cloth: ["#7a4e44", "#986456"], gold: "#e8c78c", text: "#f9ecd4" },
-  { cloth: ["#486a54", "#60886e"], gold: "#e6c98c", text: "#f4efda" },
-  { cloth: ["#6a5a3a", "#86744c"], gold: "#eed294", text: "#faf2da" },
-  { cloth: ["#4e5a7c", "#66749c"], gold: "#e0c184", text: "#f2ecd8" },
-  { cloth: ["#7c5a4a", "#9a7260"], gold: "#eacb8e", text: "#f9eeda" },
-  { cloth: ["#54684a", "#6e8462"], gold: "#e8cb90", text: "#f6f0d8" },
-  { cloth: ["#644a6e", "#7e628a"], gold: "#e2c48a", text: "#f4ecd9" },
-  { cloth: ["#3e5e6a", "#547a88"], gold: "#dec184", text: "#eef2dc" },
-  { cloth: ["#7a5c52", "#987468"], gold: "#e8c78c", text: "#f9ecd4" },
-];
-
-/* 极简高级：米白/墨黑/浅色底大留白 + 一个几何色块 + 编号，24 组。 */
-const MINIMAL: { bg: string; ink: string; accent: string; dark: boolean }[] = [
-  { bg: "#f4efe6", ink: "#2b2620", accent: "#c0563b", dark: false },
-  { bg: "#23201d", ink: "#f2ede2", accent: "#d8a24a", dark: true },
-  { bg: "#eef0ea", ink: "#2e332c", accent: "#5f7d5a", dark: false },
-  { bg: "#f6f1e7", ink: "#33302a", accent: "#3e5c76", dark: false },
-  { bg: "#2a2d33", ink: "#eef0f2", accent: "#c9d4e2", dark: true },
-  { bg: "#f3ecec", ink: "#382c2e", accent: "#a65a6e", dark: false },
-  { bg: "#ecefe9", ink: "#2c332e", accent: "#7d9b76", dark: false },
-  { bg: "#f7f3ea", ink: "#2b2620", accent: "#b98a3e", dark: false },
-  { bg: "#26221f", ink: "#f4eee0", accent: "#c0563b", dark: true },
-  { bg: "#eef2f4", ink: "#2c363c", accent: "#4a7d94", dark: false },
-  { bg: "#f4efe6", ink: "#2b2620", accent: "#6b5b95", dark: false },
-  { bg: "#2e2a26", ink: "#f2ede2", accent: "#a8b89a", dark: true },
-  { bg: "#f1ede3", ink: "#332e26", accent: "#8a6d4b", dark: false },
-  { bg: "#e9efe9", ink: "#2c3830", accent: "#3e6b5c", dark: false },
-  { bg: "#f6f0ea", ink: "#382e28", accent: "#c07a4a", dark: false },
-  { bg: "#24262b", ink: "#eceef2", accent: "#8fa3c4", dark: true },
-  { bg: "#f4f1e8", ink: "#2e2a24", accent: "#94524a", dark: false },
-  { bg: "#edf0e6", ink: "#31362a", accent: "#7d8c4e", dark: false },
-  { bg: "#f2ecec", ink: "#362c30", accent: "#7a5c7e", dark: false },
-  { bg: "#28241f", ink: "#f4eee0", accent: "#d8a24a", dark: true },
-  { bg: "#eff2ee", ink: "#2c3632", accent: "#4a7d72", dark: false },
-  { bg: "#f5efe4", ink: "#33291e", accent: "#b06a3b", dark: false },
-  { bg: "#eef0f4", ink: "#2c3038", accent: "#5a6b94", dark: false },
-  { bg: "#2b2622", ink: "#f2ede2", accent: "#c48a6e", dark: true },
 ];
 
 function hashTitle(title: string): number {
@@ -483,34 +368,21 @@ export function coverVariantForTitle(title: string): number {
 }
 
 export const DefaultCover = memo(function DefaultCover({ title, author, variant }: { title: string; author?: string; variant?: number }) {
-  const style = useNovelCoverStyle();
   const variantIndex = variant !== undefined ? ((variant % VARIANTS.length) + VARIANTS.length) % VARIANTS.length : coverVariantForTitle(title);
   const v = VARIANTS[variantIndex];
   const lines = splitCoverTitle(title);
   const cleanAuthor = author?.trim() ? Array.from(author.trim()).slice(0, 12).join("") : "";
-  const fresh = FRESH[variantIndex];
-  const vintage = VINTAGE[variantIndex];
-  const minimal = MINIMAL[variantIndex];
-  const dark = style === "fresh" ? false : style === "vintage" ? true : style === "minimal" ? minimal.dark : v.dark;
-  const background =
-    style === "fresh" ? `linear-gradient(180deg, ${fresh.sky[0]}, ${fresh.sky[1]} 62%)`
-    : style === "vintage" ? `radial-gradient(ellipse 95% 60% at 50% 40%, ${vintage.gold}26, transparent 70%), linear-gradient(180deg, ${vintage.cloth[0]}, ${vintage.cloth[1]})`
-    : style === "minimal" ? minimal.bg
-    : `radial-gradient(ellipse 90% 55% at 50% 42%, ${v.accent}2e, transparent 70%), linear-gradient(180deg, ${v.top}, ${v.bottom})`;
-  const color = style === "fresh" ? fresh.text : style === "vintage" ? vintage.text : style === "minimal" ? minimal.ink : v.text;
-  const accent = style === "fresh" ? fresh.hills[2] : style === "vintage" ? vintage.gold : style === "minimal" ? minimal.accent : v.accent;
+  const background = `radial-gradient(ellipse 90% 55% at 50% 42%, ${v.accent}2e, transparent 70%), linear-gradient(180deg, ${v.top}, ${v.bottom})`;
   return (
     <div
-      className={`ios-default-cover style-${style}${dark ? " is-dark" : " is-light"}${lines.length >= 3 ? " is-long-title" : ""}`}
+      className={`ios-default-cover${v.dark ? " is-dark" : " is-light"}${lines.length >= 3 ? " is-long-title" : ""}`}
       role="img"
       aria-label={title}
-      style={{ background, color, ["--dc-accent" as string]: accent }}
+      style={{ background, color: v.text, ["--dc-accent" as string]: v.accent }}
     >
       <svg className="ios-default-cover-art" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        {style === "classic" && (
-          <>
-            <rect x="13" y="13" width="274" height="374" rx="10" fill="none" stroke={v.accent} strokeWidth="1.4" opacity="0.85" />
-            <rect x="19" y="19" width="262" height="362" rx="8" fill="none" stroke={v.accent} strokeWidth="0.7" opacity="0.6" />
+        <rect x="13" y="13" width="274" height="374" rx="10" fill="none" stroke={v.accent} strokeWidth="1.4" opacity="0.85" />
+        <rect x="19" y="19" width="262" height="362" rx="8" fill="none" stroke={v.accent} strokeWidth="0.7" opacity="0.6" />
             {[[13, 13], [287, 13], [13, 387], [287, 387]].map(([x, y]) => (
               <circle key={`${x}-${y}`} cx={x} cy={y} r="2.4" fill={v.accent} />
             ))}
@@ -523,65 +395,6 @@ export const DefaultCover = memo(function DefaultCover({ title, author, variant 
             </g>
             <circle cx="88" cy="344" r="2" fill={v.accent} />
             <circle cx="212" cy="344" r="2" fill={v.accent} />
-          </>
-        )}
-        {style === "fresh" && (
-          <>
-            <circle cx={218 + (variantIndex % 3) * 14} cy={104 + (variantIndex % 4) * 12} r="30" fill={fresh.sun} opacity="0.92" />
-            <g fill="#ffffff" opacity="0.85">
-              <ellipse cx="72" cy="128" rx="42" ry="15" />
-              <ellipse cx="102" cy="116" rx="30" ry="13" />
-              <ellipse cx="196" cy="168" rx="36" ry="12" opacity="0.7" />
-            </g>
-            <g fill="none" stroke={fresh.text} strokeWidth="2.4" strokeLinecap="round" opacity="0.55">
-              <path d="M118 158 q8 -8 16 0 q8 -8 16 0" />
-              <path d="M158 182 q6 -6 12 0 q6 -6 12 0" />
-            </g>
-            <path d="M0 272 Q80 216 160 258 T300 244 L300 400 L0 400 Z" fill={fresh.hills[0]} />
-            <path d="M0 312 Q90 262 180 300 T300 292 L300 400 L0 400 Z" fill={fresh.hills[1]} />
-            <path d="M0 352 Q100 312 200 342 T300 338 L300 400 L0 400 Z" fill={fresh.hills[2]} />
-            <g fill={fresh.hills[2]}>
-              {[36, 84, 238].map((x, i) => (
-                <g key={x}>
-                  <path d={`M${x} ${300 + i * 18} l13 -30 l13 30 Z`} opacity="0.85" />
-                  <rect x={x + 10} y={300 + i * 18} width="6" height="12" />
-                </g>
-              ))}
-              <circle cx="140" cy="330" r="13" opacity="0.8" />
-              <rect x="137" y="338" width="6" height="14" />
-            </g>
-          </>
-        )}
-        {style === "vintage" && (
-          <>
-            <rect x="0" y="0" width="17" height="400" fill="#000000" opacity="0.22" />
-            <rect x="17" y="0" width="2" height="400" fill={vintage.gold} opacity="0.5" />
-            <rect x="30" y="16" width="254" height="368" fill="none" stroke={vintage.gold} strokeWidth="1.8" opacity="0.95" />
-            <rect x="37" y="23" width="240" height="354" fill="none" stroke={vintage.gold} strokeWidth="0.8" opacity="0.7" />
-            {[[30, 16], [284, 16], [30, 384], [284, 384]].map(([x, y]) => (
-              <path key={`${x}-${y}`} d={`M${x} ${y - 6} l6 6 l-6 6 l-6 -6 Z`} fill={vintage.gold} />
-            ))}
-            <g className="ios-default-cover-motif" transform="translate(8 6)">
-              <Motif variant={variantIndex} accent={vintage.gold} />
-            </g>
-            <g stroke={vintage.gold} strokeWidth="1.4" opacity="0.9">
-              <path d="M112 352 L146 352 M170 352 L204 352" />
-              <path d="M158 345 l7 7 -7 7 -7 -7 Z" fill="none" />
-            </g>
-          </>
-        )}
-        {style === "minimal" && (
-          <>
-            {variantIndex % 4 === 0 && <circle cx="224" cy="292" r="52" fill={minimal.accent} />}
-            {variantIndex % 4 === 1 && <rect x="178" y="242" width="92" height="92" fill={minimal.accent} />}
-            {variantIndex % 4 === 2 && <path d="M224 238 L276 330 L172 330 Z" fill={minimal.accent} />}
-            {variantIndex % 4 === 3 && <circle cx="224" cy="292" r="48" fill="none" stroke={minimal.accent} strokeWidth="13" />}
-            <path d="M30 356 L118 356" stroke={minimal.accent} strokeWidth="2.4" />
-            <text x="262" y="58" textAnchor="end" fontSize="17" letterSpacing="3" fill={minimal.accent} fontFamily="Georgia, serif">
-              {String(variantIndex + 1).padStart(2, "0")}
-            </text>
-          </>
-        )}
       </svg>
       <div className={`ios-default-cover-title lines-${lines.length}`}>
         {lines.map((line, i) => (

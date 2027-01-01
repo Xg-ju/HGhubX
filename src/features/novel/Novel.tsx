@@ -10,8 +10,8 @@ import { Button, Input, SegmentedControl, Surface, TextArea } from "../../shared
 import { Loader } from "../../shared/ui/ios/effects";
 import { ConfirmDialog, DialogHeader, Empty, Img, Modal, PosterGridSkeleton, Sheet, ShelfSkeleton, Toggle } from "../../shared/ui/ui";
 import { MediaCard } from "../../shared/ui/cards";
-import { capturePosterTransition, PosterLongPressMenu, usePosterTransitionTarget, type PosterMenuState } from "../../shared/ui/posterFx";
-import { NOVEL_COVER_STYLES, setNovelCoverStyle, setNovelSystemCover, useNovelCoverStyle, useNovelSystemCover, type NovelCoverStyle } from "../../shared/ui/defaultCover";
+import { PosterLongPressMenu, type PosterMenuState } from "../../shared/ui/posterFx";
+import { setNovelSystemCover, useNovelSystemCover } from "../../shared/ui/defaultCover";
 import { useFavSparkle } from "../../shared/ui/favSparkle";
 import { CollectionLink, CollectionLinks } from "../../shared/ui/CollectionLink";
 import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
@@ -275,8 +275,7 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
     }
   }, [activeId, categories, categoryId, loadingMore, page, toast]);
 
-  const openItem = useCallback((pluginId: string, item: NovelItem, el?: HTMLElement) => {
-    if (el) capturePosterTransition(el, `novel:${pluginId}:${item.id}`);
+  const openItem = useCallback((pluginId: string, item: NovelItem) => {
     const updates = readNovelUpdates();
     const updateKey = `${pluginId}|${item.id}`;
     if (updates[updateKey]?.hasUpdate) { updates[updateKey] = { ...updates[updateKey], hasUpdate: false }; writeNovelUpdates(updates); window.dispatchEvent(new CustomEvent("hg:novel-updates-changed")); }
@@ -395,7 +394,7 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
 
   const openHeroSlide = useCallback((slide: CategoryHeroSlide) => {
     const item = items.find((entry) => entry.id === slide.video.series_id);
-    if (item) openItem(activeId, item, document.querySelector<HTMLElement>(".category-hero-card.is-center") ?? undefined);
+    if (item) openItem(activeId, item);
   }, [activeId, items, openItem]);
 
   const channels = useMemo<NovelChannel[]>(() => {
@@ -784,7 +783,7 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
         state={posterMenu}
         onClose={() => setPosterMenu(null)}
         onToggleFavorite={toggleMenuFavorite}
-        onOpenDetail={(el) => { const item = posterMenu?.item; setPosterMenu(null); if (item) openItem(posterMenu?.pluginId ?? activeId, item, el); }}
+        onOpenDetail={() => { const item = posterMenu?.item; setPosterMenu(null); if (item) openItem(posterMenu?.pluginId ?? activeId, item); }}
       />
       <NovelSourceSwitcher
         open={switchOpen}
@@ -821,7 +820,7 @@ const NovelCard = memo(function NovelCard({
 }: {
   item: NovelItem;
   pluginId: string;
-  onOpenItem: (pluginId: string, item: NovelItem, el?: HTMLElement) => void;
+  onOpenItem: (pluginId: string, item: NovelItem) => void;
   onLongPressItem: (pluginId: string, item: NovelItem, el: HTMLElement) => void;
   coverVariant?: number;
 }) {
@@ -833,7 +832,7 @@ const NovelCard = memo(function NovelCard({
     () => ({ title: displayTitle, author: item.author || undefined, force: true, variant: coverVariant, customSrc: customCover }),
     [displayTitle, item.author, coverVariant, customCover],
   );
-  const onOpenElement = useCallback((el: HTMLElement) => onOpenItem(pluginId, item, el), [onOpenItem, pluginId, item]);
+  const onOpen = useCallback(() => onOpenItem(pluginId, item), [onOpenItem, pluginId, item]);
   const onLongPressElement = useCallback((el: HTMLElement) => onLongPressItem(pluginId, item, el), [onLongPressItem, pluginId, item]);
   return (
     <MediaCard
@@ -845,7 +844,7 @@ const NovelCard = memo(function NovelCard({
       fallbackCover={fallbackCover}
       score={item.score}
       subtitle={item.author || undefined}
-      onOpenElement={onOpenElement}
+      onOpen={onOpen}
       onLongPressElement={onLongPressElement}
     />
   );
@@ -1165,16 +1164,8 @@ function NovelGroupPicker({ groups, value, onChange, disabled }: {
 const NOVEL_SOURCE_ACTION = isMobile ? "min-h-11 text-[13px] font-medium" : "min-h-[38px] text-[13px] font-medium";
 
 /* 「统一系统封面」开关：只放小说源管理这一处。 */
-const COVER_STYLE_LABELS: Record<NovelCoverStyle, () => string> = {
-  classic: () => tr("novel.coverStyleClassic"),
-  fresh: () => tr("novel.coverStyleFresh"),
-  vintage: () => tr("novel.coverStyleVintage"),
-  minimal: () => tr("novel.coverStyleMinimal"),
-};
-
 function SystemCoverRow() {
   const on = useNovelSystemCover();
-  const style = useNovelCoverStyle();
   return (
     <Surface className="ios-surface rounded-(--r-md) bg-s2 p-3.5 grid gap-3">
       <div className="flex items-center gap-3">
@@ -1183,16 +1174,6 @@ function SystemCoverRow() {
           <div className="text-[12px] text-mut mt-0.5 leading-relaxed">{tr("novel.systemCoverHint")}</div>
         </div>
         <Toggle on={on} onChange={setNovelSystemCover} label={tr("novel.systemCover")} />
-      </div>
-      <div className="flex items-center gap-3">
-        <div className="shrink-0 text-[13px] font-semibold text-on">{tr("novel.coverStyle")}</div>
-        <SegmentedControl className="min-w-0 flex-1" aria-label={tr("novel.coverStyle")} activeIndex={NOVEL_COVER_STYLES.indexOf(style)}>
-          {NOVEL_COVER_STYLES.map((value) => (
-            <Button key={value} type="button" aria-pressed={style === value} onClick={() => setNovelCoverStyle(value)}>
-              {COVER_STYLE_LABELS[value]()}
-            </Button>
-          ))}
-        </SegmentedControl>
       </div>
     </Surface>
   );
@@ -1392,18 +1373,19 @@ function NovelManageSheet({
   const updateSubscription = useCallback(async () => {
     if (!prefs.lastImportUrl || updating) return;
     // 更新订阅不展开导入面板（importing 会让 showImportCard 展开），用独立状态
+    // 照视频源：先按已装订阅源数定总数，0/N 空条起步、逐源涨；
+    // 清单回报的真实总数随后校正（done 单调，0 时校正不回撤）。
+    const subDir = prefs.lastImportUrl.slice(0, prefs.lastImportUrl.lastIndexOf("/") + 1);
+    const ownedIds = prefs.subscriptionSourceIds.length > 0
+      ? prefs.subscriptionSourceIds
+      : sources.filter((src) => src.updateUrls.some((u) => u.startsWith(subDir))).map((src) => src.id);
     setUpdating(true);
-    setUpdateProgress({ done: 0, total: 0 });
+    setUpdateProgress({ done: 0, total: ownedIds.length });
     try {
-      const result = await importNovelSources(prefs.lastImportUrl, (next) => setUpdateProgress((prev) => prev && prev.total > 0 ? { done: Math.max(prev.done, next.done), total: Math.max(prev.total, next.total) } : next));
+      const result = await importNovelSources(prefs.lastImportUrl, (next) => setUpdateProgress((prev) => ({ done: Math.max(prev?.done ?? 0, next.done), total: next.total })));
       const nextIds = result.imported.map((src) => src.id);
       // 订阅同步删源：上次订阅记录的源不在新订阅里就移除；
-      // 旧版本没记录时，按 updateUrls 与订阅地址同目录识别订阅源
-      // （仓库删源后更新订阅能清掉），手动导入的其他源不动。
-      const subDir = prefs.lastImportUrl.slice(0, prefs.lastImportUrl.lastIndexOf("/") + 1);
-      const ownedIds = prefs.subscriptionSourceIds.length > 0
-        ? prefs.subscriptionSourceIds
-        : sources.filter((src) => src.updateUrls.some((u) => u.startsWith(subDir))).map((src) => src.id);
+      // 旧版本没记录时按上面同目录识别，手动导入的其他源不动。
       const removed = ownedIds.filter((id) => !nextIds.includes(id));
       for (const id of removed) {
         await removeNovelSource(id).catch(() => {});
@@ -2206,7 +2188,6 @@ export function NovelDetailPage({
 }) {
   const { push } = useNavigationActions();
   const [detail, setDetail] = useState<NovelDetail | null>(() => peekNovelDetail(pluginId, novelId));
-  const coverTargetRef = usePosterTransitionTarget(`novel:${pluginId}:${novelId}`, Boolean(detail));
   const [err, setErr] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);
   const [reversed, setReversed] = useState(true);
@@ -2354,7 +2335,7 @@ export function NovelDetailPage({
         ) : detail ? (
           <div className="novel-detail">
             <div className="novel-detail-head">
-              <span ref={coverTargetRef} className="novel-detail-cover">
+              <span className="novel-detail-cover">
                 <Img src={detail.cover} sourceId={pluginId} alt="" className="novel-card-img" fallbackCover={{ title: displayTitle, author: detail.author || undefined, force: true, customSrc: customBook?.cover }} />
               </span>
               <div className="novel-detail-meta">

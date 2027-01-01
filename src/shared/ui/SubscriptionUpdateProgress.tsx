@@ -2,9 +2,9 @@ import { useRef } from "react";
 import { tr } from "../i18n";
 import { Loader } from "./ios/effects";
 
-/* 更新订阅进度（视频/漫画/小说共用）：逐源完成计数，按钮转圈 +
-   「正在更新 x/y 个源」，下方一条细进度条。没有进度回报前（拉订阅
-   清单阶段）只转圈显示「正在更新订阅…」，不编造数字。 */
+/* 更新订阅进度（视频/漫画/小说共用，照视频源）：一开始就 0/N 空条，
+   逐源完成计数涨，「正在更新 x/y 个源」+ 下方细进度条。
+   刷新了 0 个就是 0%，不预占进度；总数未知时只转圈、空条。 */
 export type SubscriptionProgress = { done: number; total: number };
 
 export function SubscriptionUpdateButtonLabel({
@@ -37,9 +37,9 @@ export function SubscriptionUpdateProgressBar({
   const rawPct = progress.total > 0
     ? Math.min(100, Math.round((progress.done / progress.total) * 100))
     : null;
-  /* 单调不回退：清单阶段的不确定条（1/3 脉冲）切到 0/N、或回报乱序时，
-     宽度只前进不后退，避免进度条回撤一下。 */
-  maxPct.current = Math.max(maxPct.current, rawPct ?? 33);
+  /* 单调不回退：回报乱序时宽度只前进不后退；清单阶段（总数未知）
+     保持已达宽度（起步 0%），不预占一段假进度。 */
+  maxPct.current = Math.max(maxPct.current, rawPct ?? 0);
   const pct = maxPct.current;
   return (
     <div
@@ -50,10 +50,10 @@ export function SubscriptionUpdateProgressBar({
       aria-label={progress.total > 0
         ? tr("source.updatingSubscriptionProgress", progress.done, progress.total)
         : tr("source.updatingSubscription")}
-      className="mx-1 h-1 rounded-full bg-s3 overflow-hidden"
+      className={`mx-1 h-1 rounded-full bg-s3 overflow-hidden ${rawPct === null ? "animate-pulse" : ""}`}
     >
       <div
-        className={`h-full rounded-full bg-primary transition-[width] duration-300 ${rawPct === null ? "animate-pulse" : ""}`}
+        className="h-full rounded-full bg-primary transition-[width] duration-300"
         style={{ width: `${pct}%` }}
       />
     </div>
