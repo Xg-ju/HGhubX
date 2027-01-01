@@ -31,12 +31,14 @@ const DURABLE_KEYS = new Set([
   "hghubx_iptv_playlists_v1",
   "hghubx_iptv_favorites_v1",
   "hghubx_iptv_recent_v1",
-  "hghubx_iptv_group_prefs_v1", // 分组排序/隐藏
+  "hghubx_iptv_group_prefs_v1", // 旧全局分组偏好（迁移源）
+  "hghubx_iptv_group_prefs_by_source_v1", // 按源分组排序/隐藏
   "hghubx_iptv_last_group_v1",
   "hghubx_iptv_last_channel_v1",
   "hghubx_custom_background_v1", // 自定义背景图/压暗/开关
   "hghubx_season_particles_v1",
   "hghubx_season_particles_home_v1",
+  "hghubx_tab_jelly_v1",
   "hghubx_season_particles_video_v1",
   "hghubx_season_particles_reader_v1",
   "hghubx_bgm_v1", // 背景音乐开关/选曲/音量（导入音频本体不镜像）

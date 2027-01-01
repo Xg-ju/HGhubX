@@ -17,10 +17,9 @@ import { LocalSearchInput } from "../../shared/ui/LocalSearchInput";
 import { SourceIconBadge } from "../../shared/ui/SourceIconBadge";
 import {
   IAward, IBack, IBook, ICheck, IChevR, IChevronDown, IChevronUp, IClipboard, IClock, IClose, IFileText, IFlame,
-  IHistory, ILayers, ILink, IMore, IRefresh, IScan, ISearch, ISettings, ISpark, IStar, IStarF,
+  IHistory, ILayers, ILink, IMore, IRefresh, ISearch, ISettings, ISpark, IStar, IStarF,
 } from "../../shared/ui/icons";
 import { SourceSelect } from "../../shared/ui/SourceSelect";
-import { LanInterconnectIcon } from "../settings/lan/lanIcons";
 import SourceCheckbox from "../settings/SourceCheckbox";
 import { formatI18nList, tr } from "../../shared/i18n";
 import { notifyLibrarySourceChanged, onLibrarySourceChanged } from "../../shared/lib/sourceEvents";
@@ -40,8 +39,6 @@ import {
   type MangaFavorite, type MangaPrefs, type MangaProgress,
 } from "./storage";
 const SiteCookieManagerModal = lazy(() => import("../settings/SiteCookieManagerModal"));
-const LanInterconnect = lazy(() => import("../settings/LanInterconnect"));
-const TvQrSyncModal = lazy(() => import("../settings/TvQrSyncModal"));
 import "./manga.css";
 import "../settings/source-manager.css";
 
@@ -169,8 +166,10 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
     try {
       const list = await listMangaSources();
       setSources(list);
-      const fixed = reconcileMangaPrefs(readMangaPrefs(), list.map((src) => src.id));
-      if (fixed) setPrefs(fixed);
+      const latest = readMangaPrefs();
+      const fixed = reconcileMangaPrefs(latest, list.map((src) => src.id));
+      /* 别处（搜索/我的/设置）切的源要生效：每次刷新都以存储为准，不只 reconcile 修正时 */
+      setPrefs(fixed ?? latest);
       setSourcesErr("");
       if (list.length > 0) markEnteredManga();
     } catch (e) {
@@ -270,7 +269,7 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
   const openItem = useCallback((pluginId: string, item: MangaItem) => {
     const updates = readMangaUpdates();
     const updateKey = `${pluginId}|${item.id}`;
-    if (updates[updateKey]?.hasUpdate) { updates[updateKey] = { ...updates[updateKey], hasUpdate: false }; writeMangaUpdates(updates); }
+    if (updates[updateKey]?.hasUpdate) { updates[updateKey] = { ...updates[updateKey], hasUpdate: false }; writeMangaUpdates(updates); window.dispatchEvent(new CustomEvent("hg:manga-updates-changed")); }
     push({
       kind: "mangaDetail",
       pluginId,
@@ -281,20 +280,24 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
   }, [push]);
 
   const selectSource = useCallback((source: MangaSourceInfo) => {
+    const latest = readMangaPrefs();
     setPrefs({
-      ...prefs,
+      ...latest,
       activePluginId: source.id,
-      recentPluginIds: [source.id, ...prefs.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8),
+      recentPluginIds: [source.id, ...latest.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8),
     });
     toast(tr("settings.enabled", source.name), "ok");
-  }, [prefs, setPrefs, toast]);
+  }, [setPrefs, toast]);
 
   /* 追更提醒：进漫画页检查收藏最新章节，有新章标题旁角标提示。 */
   const [updateCount, setUpdateCount] = useState(0);
   useEffect(() => {
+    if (!active) return;
+    const recount = () => setUpdateCount(readMangaFavorites().filter((fav) => readMangaUpdates()[`${fav.pluginId}|${fav.mangaId}`]?.hasUpdate).length);
+    recount();
+    window.addEventListener("hg:manga-updates-changed", recount);
     let alive = true;
     const favs = readMangaFavorites();
-    if (favs.length === 0) return;
     /* 延后 3 秒：追更逐本拉详情与首屏 home 同源串行，立刻跑会堵住首屏。 */
     const timer = window.setTimeout(() => { void (async () => {
       const map = readMangaUpdates();
@@ -313,9 +316,9 @@ export default function Manga({ active, wide }: { active: boolean; wide: boolean
       if (changed) writeMangaUpdates(map);
       if (alive) setUpdateCount(readMangaFavorites().filter((fav) => map[`${fav.pluginId}|${fav.mangaId}`]?.hasUpdate).length);
     })(); }, 3000);
-    return () => { alive = false; window.clearTimeout(timer); };
+    return () => { alive = false; window.clearTimeout(timer); window.removeEventListener("hg:manga-updates-changed", recount); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [active]);
 
   const heroSlides = useMemo<CategoryHeroSlide[]>(() => {
     if (browsing) return [];
@@ -1144,9 +1147,6 @@ function MangaManageSheet({
   const [checks, setChecks] = useState<Record<string, { state: "running" | "passed" | "failed"; version?: string; ms?: number; count?: number; error?: string }>>({});
   const [checkingAll, setCheckingAll] = useState(false);
   const [cookieManagerOpen, setCookieManagerOpen] = useState(false);
-  const [lanOpen, setLanOpen] = useState(false);
-  const [lanTarget, setLanTarget] = useState<string | null>(null);
-  const [scanOpen, setScanOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const showImportCard = sources.length === 0 || importExpanded || Boolean(draft.trim()) || Boolean(importErr) || importing;
@@ -1358,7 +1358,7 @@ function MangaManageSheet({
     setManaging(false);
     setSelectedIds(new Set());
     onChanged();
-    toast(tr("account.removedItemsFromFavorites", selectedSources.length), "info");
+    toast(tr("account.removedSourcesCount", selectedSources.length), "info");
   }, [onChanged, selectedSources, toast]);
 
   const pasteClipboard = useCallback(async () => {
@@ -1374,17 +1374,7 @@ function MangaManageSheet({
         <Surface className={embedded ? "rounded-(--r-md) bg-s2 border border-[var(--ios-edge)] p-4 space-y-3" : "ios-surface rounded-(--r-md) bg-s2 p-3.5 space-y-2.5"}>
           <div className={`src-import-header ${isMobile ? "is-mobile" : ""}`}>
             <span className="text-[13px] font-semibold text-on">{tr("manga.importSources")}</span>
-            <div className={`src-import-actions ${isMobile ? "is-mobile" : ""}`} data-count={isMobile ? 4 : 3}>
-              <Button variant="secondary" disabled={importing} onClick={() => { setLanTarget(null); setLanOpen(true); }} className={`${MANGA_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
-                <LanInterconnectIcon size={14} />
-                <span>{tr("lan.quickTransfer")}</span>
-              </Button>
-              {isMobile && (
-                <Button variant="secondary" disabled={importing} onClick={() => setScanOpen(true)} className={`${MANGA_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
-                  <IScan size={14} />
-                  <span>{tr("source.scan")}</span>
-                </Button>
-              )}
+            <div className={`src-import-actions ${isMobile ? "is-mobile" : ""}`} data-count={2}>
               <Button variant="secondary" disabled={importing} onClick={() => void pasteClipboard()} className={`${MANGA_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
                 <IClipboard size={14} />
                 <span>{tr("source.paste")}</span>
@@ -1801,30 +1791,6 @@ function MangaManageSheet({
     </Suspense>
   ) : null;
 
-  const lanDialog = lanOpen ? (
-    <Suspense fallback={null}>
-      <LanInterconnect
-        open={lanOpen}
-        initialTarget={lanTarget}
-        onClose={() => { setLanOpen(false); setLanTarget(null); onChanged(); }}
-        onSourcesChanged={() => onChanged()}
-      />
-    </Suspense>
-  ) : null;
-
-  const scanModal = isMobile && scanOpen ? (
-    <Suspense fallback={null}>
-      <TvQrSyncModal
-        open={scanOpen}
-        initialView="scan"
-        onClose={() => setScanOpen(false)}
-        onLanTarget={(raw) => { setScanOpen(false); setLanTarget(raw); setLanOpen(true); }}
-        onSuccess={(importedIds) => { if (importedIds?.length) onPrefs(applyImportGroups(prefs, importedIds)); onChanged(); }}
-        onSubscription={() => onChanged()}
-      />
-    </Suspense>
-  ) : null;
-
   const groupsSheet = (
     <Sheet open={groupsOpen} onClose={() => setGroupsOpen(false)} label={tr("source.manageGroups")}>
       <DialogHeader title={tr("source.manageGroups")} onClose={() => setGroupsOpen(false)} />
@@ -1901,8 +1867,6 @@ function MangaManageSheet({
         {confirm}
         {groupsSheet}
         {cookieSheet}
-        {lanDialog}
-        {scanModal}
       </>
     );
   }
@@ -1917,14 +1881,12 @@ function MangaManageSheet({
       {confirm}
       {groupsSheet}
       {cookieSheet}
-      {lanDialog}
-      {scanModal}
     </div>
   );
   return isMobile ? (
-    <Sheet open={open && !scanOpen && !lanOpen} onClose={onClose} label={tr("manga.sources")} avoidNativeKeyboard>{content}</Sheet>
+    <Sheet open={open} onClose={onClose} label={tr("manga.sources")} avoidNativeKeyboard>{content}</Sheet>
   ) : (
-    <Modal open={open && !scanOpen && !lanOpen} onClose={onClose} label={tr("manga.sources")} width={720}>{content}</Modal>
+    <Modal open={open} onClose={onClose} label={tr("manga.sources")} width={720}>{content}</Modal>
   );
 }
 
@@ -1975,9 +1937,16 @@ export function MangaDetailPage({
   const [reloadSeq, setReloadSeq] = useState(0);
   const [reversed, setReversed] = useState(true);
   const [favorites, setFavorites] = useState<MangaFavorite[]>(() => readMangaFavorites());
+  const [progressTick, setProgressTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setProgressTick((n) => n + 1);
+    window.addEventListener("hg:manga-progress-changed", bump);
+    return () => window.removeEventListener("hg:manga-progress-changed", bump);
+  }, []);
   const progress = useMemo(
     () => readMangaProgressMap()[mangaProgressKey(pluginId, mangaId)] ?? null,
-    [pluginId, mangaId],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pluginId, mangaId, progressTick],
   );
   void wide;
 
@@ -2155,6 +2124,7 @@ export function MangaReaderPage({
   const [reloadSeq, setReloadSeq] = useState(0);
   const [pageIndex, setPageIndex] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [directoryOpen, setDirectoryOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const saveTimerRef = useRef<number | undefined>(undefined);
   const restoredRef = useRef(false);
@@ -2329,6 +2299,9 @@ export function MangaReaderPage({
             {tr("manga.pageMode")}
           </Button>
         </div>
+        <Button className="manga-text-btn" aria-label={tr("manga.directory")} onClick={() => setDirectoryOpen(true)}>
+          {tr("manga.directory")}
+        </Button>
         <Button className="manga-icon-btn" aria-label={tr("manga.readerSettings")} onClick={() => setSettingsOpen(true)}>
           <ISettings size={20} />
         </Button>
@@ -2418,8 +2391,24 @@ export function MangaReaderPage({
           </div>
         </div>
       ) : null}
+      <Sheet open={directoryOpen} onClose={() => setDirectoryOpen(false)} label={tr("manga.chapters", chapters.length)}>
+        <DialogHeader title={tr("manga.chapters", chapters.length)} onClose={() => setDirectoryOpen(false)} />
+        <div className="scroll-y overflow-y-auto px-4 pb-4">
+          <div className="manga-chapter-grid">
+            {chapters.map((chapter) => (
+              <Button
+                key={chapter.id}
+                className={`manga-chapter-btn ${current.id === chapter.id ? "is-current" : ""}`}
+                onClick={() => { setDirectoryOpen(false); goChapter(chapter); }}
+              >
+                {chapter.title}
+              </Button>
+            ))}
+          </div>
+        </div>
+      </Sheet>
       {settingsOpen && (
-        <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} label={tr("manga.readerSettings")}>
+      <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} label={tr("manga.readerSettings")}>
           <DialogHeader title={tr("manga.readerSettings")} onClose={() => setSettingsOpen(false)} />
           <div className="manga-reader-settings">
             <div className="manga-setting-row">

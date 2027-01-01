@@ -12,6 +12,8 @@ export type NovelReaderTheme = "official" | "green" | "paper" | "night" | "rose"
 export type NovelPrefs = {
   readerMode: NovelReaderMode;
   activePluginId: string;
+  /** 搜索范围（照视频侧当前源/全部源，小说侧独立记）。 */
+  searchScope: "current" | "all";
   /** 最近使用的小说源（切换 sheet「最近使用」，与视频源对照）。 */
   recentPluginIds: string[];
   /** 用户在小说侧自己建的分组（对照视频源管理分组）；不预置任何分组/标签。 */
@@ -89,6 +91,7 @@ export function readNovelPrefs(): NovelPrefs {
   return {
     readerMode: raw.readerMode === "flip" || (raw.readerMode as string) === "page" ? "flip" : "scroll",
     activePluginId: typeof raw.activePluginId === "string" ? raw.activePluginId : "",
+    searchScope: raw.searchScope === "all" ? "all" : "current",
     recentPluginIds: Array.isArray(raw.recentPluginIds)
       ? raw.recentPluginIds.filter((id): id is string => typeof id === "string").slice(0, 8)
       : [],
@@ -169,6 +172,7 @@ export function saveNovelProgress(progress: NovelProgress) {
     .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
     .slice(0, 300);
   writeJson(PROGRESS_KEY, Object.fromEntries(entries));
+  try { window.dispatchEvent(new CustomEvent("hg:novel-progress-changed")); } catch { /* 非浏览器环境 */ }
 }
 
 export function readNovelHistory(): NovelProgress[] {

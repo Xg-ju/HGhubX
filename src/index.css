@@ -1460,6 +1460,20 @@ html.hg-custom-bg .ios-settings-page .ios-settings-frame:not([data-clustered="tr
   background: var(--p-s1) !important;
 }
 html.hg-custom-bg .ios-dialog,
+/* 直播自绘底部弹窗（订阅管理/节目单）同属弹窗：不挂 .ios-dialog
+   版式类，但表面必须不透明，否则卡片透明透出底下直播页叠字 */
+html.hg-custom-bg [data-iptv-manage-sheet],
+html.hg-custom-bg [data-iptv-epg-sheet],
+/* 浮层菜单/toast/更新浮卡同属弹窗：底色走 s1/s2，不重置会被卡片透明透掉叠字 */
+html.hg-custom-bg .ios-filter-menu,
+html.hg-custom-bg .ios-sort-menu,
+html.hg-custom-bg .src-menu,
+html.hg-custom-bg .source-select-menu,
+html.hg-custom-bg [data-overlay-popup],
+html.hg-custom-bg .ios-toast-host > div,
+html.hg-custom-bg .hg-upd-prompt-desktop,
+html.hg-custom-bg .hg-upd-prompt-mobile,
+html.hg-custom-bg .desktop-dock-panel,
 html.hg-custom-bg .novel-reader,
 html.hg-custom-bg .manga-reader,
 html.hg-custom-bg .player-root {
@@ -1471,6 +1485,9 @@ html.hg-custom-bg .player-root {
 html.hg-custom-bg .ios-filter-pill,
 html.hg-custom-bg .ios-segmented,
 html.hg-custom-bg .ios-inline-search,
+html.hg-custom-bg .ios-search-form,
+html.hg-custom-bg .manga-tabs,
+html.hg-custom-bg .novel-tabs,
 html.hg-custom-bg .tag-pin-pill,
 html.hg-custom-bg .ios-post-tag.ios-button,
 html.hg-custom-bg .desktop-detail-chip.ios-button {
@@ -1503,6 +1520,7 @@ html.hg-custom-bg .ios-mobile-morph-back.ios-button::before {
 }
 html.hg-custom-bg.theme-light .ios-mobile-nav:not([data-over-video="true"]) .hg-glass,
 html.hg-custom-bg.theme-light .ios-mobile-nav:not([data-over-video="true"]) .ios-mobile-search-shell,
+html.hg-custom-bg.theme-light .ios-mobile-nav:not([data-over-video="true"]) .ios-mobile-shrunk-orb.ios-button,
 html.hg-custom-bg.theme-light .ios-mobile-nav:not([data-over-video="true"]) .ios-mobile-morph-back.ios-button {
   background-color: rgb(255 255 255 / calc(.62 * (1 - var(--hg-capsule-transparency, 0)))) !important;
 }
@@ -1512,11 +1530,39 @@ html.hg-custom-bg .hg-chip {
 html.hg-custom-bg .hg-chip-strong {
   background-color: rgb(0 0 0 / calc(.62 * (1 - var(--hg-capsule-transparency, 0)))) !important;
 }
+/* 自定义背景下底栏不闪：官方玻璃 backdrop saturate(215%) brightness(1.08)
+   会把栏下卡片颜色放大采样，切页瞬间底栏忽亮忽彩；胶囊透明又把底色
+   alpha 压低更明显。降饱和/亮度并去掉底色/边框/阴影过渡（切页与
+   over-video 切换不再渐变闪），只留形变过渡。背景关时官方原样。 */
+html.hg-custom-bg .ios-mobile-nav .hg-glass,
+html.hg-custom-bg .ios-mobile-search-shell,
+html.hg-custom-bg .ios-mobile-shrunk-orb.ios-button,
+html.hg-custom-bg .ios-mobile-morph-back.ios-button,
+html.hg-custom-bg.theme-light .ios-mobile-nav:not([data-over-video=true]) .hg-glass,
+html.hg-custom-bg.theme-light .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-search-shell {
+  -webkit-backdrop-filter: blur(18px) saturate(125%) brightness(1) !important;
+  backdrop-filter: blur(18px) saturate(125%) brightness(1) !important;
+  transition: transform .32s var(--motion-glide), opacity .22s ease !important;
+}
 /* 弹窗内胶囊恢复官方不透明，与卡片同理保可读 */
-html.hg-custom-bg .ios-dialog .ios-filter-pill {
+html.hg-custom-bg .ios-dialog .ios-filter-pill,
+html.hg-custom-bg .ios-dialog .ios-segmented,
+html.hg-custom-bg .ios-dialog .ios-inline-search,
+html.hg-custom-bg .ios-dialog .ios-search-form,
+html.hg-custom-bg .ios-dialog .tag-pin-pill,
+html.hg-custom-bg .ios-dialog .ios-post-tag.ios-button,
+html.hg-custom-bg .ios-dialog .desktop-detail-chip.ios-button,
+html.hg-custom-bg .ios-dialog .manga-tabs,
+html.hg-custom-bg .ios-dialog .novel-tabs,
+html.hg-custom-bg [data-iptv-manage-sheet] .ios-filter-pill,
+html.hg-custom-bg [data-iptv-epg-sheet] .ios-filter-pill {
   background-color: var(--p-s3-base, #242936) !important;
 }
-html.hg-custom-bg .ios-dialog .ios-filter-pill[aria-pressed="true"] {
+html.hg-custom-bg .ios-dialog .hg-chip { background-color: rgb(0 0 0 / .45) !important; }
+html.hg-custom-bg .ios-dialog .hg-chip-strong { background-color: rgb(0 0 0 / .62) !important; }
+html.hg-custom-bg .ios-dialog .ios-filter-pill[aria-pressed="true"],
+html.hg-custom-bg [data-iptv-manage-sheet] .ios-filter-pill[aria-pressed="true"],
+html.hg-custom-bg [data-iptv-epg-sheet] .ios-filter-pill[aria-pressed="true"] {
   background-color: var(--p-pc) !important;
 }
 

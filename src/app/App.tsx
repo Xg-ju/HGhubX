@@ -42,6 +42,8 @@ import { autoLineEnabled } from "../shared/network/autoLine";
 import { readLanBgSync, writeLanBgSync } from "../shared/storage/storage";
 import { isLanInterconnectForegroundActive } from "../features/settings/lanForeground";
 import { notifySourceChanged } from "../shared/lib/sourceEvents";
+import { hasEnteredManga } from "../features/manga/storage";
+import { hasEnteredNovel } from "../features/novel/storage";
 import { runBack, subscribeNativeBack, syncOhosBackIntercept, useHasBackConsumer } from "../shared/lib/back";
 import { retainDarkSystemBarSurface } from "../shared/lib/systemTheme";
 import { findPreviousStackLayer, useEdgeSwipeBack, wasRecentEdgeSwipeBack } from "../shared/ui/hooks/useEdgeSwipeBack";
@@ -69,6 +71,7 @@ import { isNativePipActive, subscribeNativePip } from "../features/playback/nati
 import { isVideoInWebPip, subscribeWebPip } from "../features/playback/webPip";
 import AppUpdateDot from "../shared/ui/AppUpdateDot";
 import { SeasonParticles, useHomeSeasonParticles } from "../shared/ui/seasonParticles";
+import "../shared/ui/tabJelly"; // 底栏弹跳偏好落类（首帧前）
 import { useAppUpdate, useAppUpdateDialog, useAppUpdatePromptVisible } from "../shared/model/appUpdater";
 import { formatUserError } from "../shared/api/errorFormat";
 import { N_, tr, useLocale } from "../shared/i18n";
@@ -206,7 +209,8 @@ const isSelectableText = (target: EventTarget | null) => {
 function useAvailableTabs(): readonly Tab[] {
   const { capabilities, activeSource } = useSourceState();
   const canHome = capabilities.home;
-  const canSearch = capabilities.search;
+  /* 纯漫画/小说用户也要进得去搜索页（里面有漫画/小说搜索），不能只看视频源能力 */
+  const canSearch = capabilities.search || hasEnteredManga() || hasEnteredNovel();
   const canCategory = capabilities.catalog.categories
     || capabilities.catalog.tags
     || capabilities.catalog.rankings

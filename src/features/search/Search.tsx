@@ -183,6 +183,9 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
   const [mangaSources, setMangaSources] = useState<MangaSourceInfo[]>([]);
   useEffect(() => {
     if (!active) return;
+    /* 别处切源/改范围后进搜索以存储为准，不拿挂载时快照 */
+    setMangaPrefs(readMangaPrefs());
+    setNovelPrefs(readNovelPrefs());
     let alive = true;
     void listMangaSources()
       .then((list) => {
@@ -219,22 +222,27 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
   const mangaSearchSeq = useRef(0);
   const mangaSearchStateRef = useRef(mangaSearchState);
   mangaSearchStateRef.current = mangaSearchState;
-  const runMangaSearch = useCallback((keyword: string, kind: "manga" | "novel" = "manga") => {
+  const runMangaSearch = useCallback((keyword: string, kind: "manga" | "novel" = "manga", scopeOverride?: "current" | "all", activeIdOverride?: string) => {
     const seq = ++mangaSearchSeq.current;
     setMangaSearchState({ keyword, loading: true, groups: [] });
     void (async () => {
       /* 多源并行 3 路：不同源在 Rust 侧是不同串行锁，串行逐源搜会让
          后面的源干等前面全部完成。结果按源顺序占位发布，不乱序跳动。 */
       type SearchGroup = { source: MangaSourceInfo; items: MangaItem[]; error: string; page: number; hasMore: boolean; loadingMore: boolean };
-      const sources = kind === "novel" ? novelSources : mangaSources;
-      const slots: (SearchGroup | null)[] = sources.map(() => null);
+      /* 范围照视频侧：当前源只搜右上胶囊那个源，全部源多源并行分组。 */
+      const allSources = kind === "novel" ? novelSources : mangaSources;
+      const scope = scopeOverride ?? (kind === "novel" ? novelPrefs.searchScope : mangaPrefs.searchScope);
+      const activeId = activeIdOverride ?? (kind === "novel" ? activeNovelSource?.id : activeMangaSource?.id);
+      const sources = scope === "all" ? allSources : allSources.filter((src) => src.id === activeId).slice(0, 1);
+      const targetSources = sources.length > 0 ? sources : allSources.slice(0, 1);
+      const slots: (SearchGroup | null)[] = targetSources.map(() => null);
       let cursor = 0;
       const worker = async () => {
-        while (cursor < sources.length) {
+        while (cursor < targetSources.length) {
           if (mangaSearchSeq.current !== seq) return;
           const index = cursor;
           cursor += 1;
-          const source = sources[index];
+          const source = targetSources[index];
           try {
             const result = kind === "novel"
               ? await novelSearch(source.id, keyword, 1)
@@ -288,7 +296,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
         });
       }
     })();
-  }, [mangaSources, novelSources]);
+  }, [mangaSources, novelSources, mangaPrefs.searchScope, novelPrefs.searchScope, activeMangaSource?.id, activeNovelSource?.id]);
   /* 漫画/小说搜索分页：按源逐组加载下一页（源报 hasMore 才显示按钮） */
   const loadMoreMangaGroup = useCallback(async (sourceId: string, kind: "manga" | "novel") => {
     const seq = mangaSearchSeq.current;
@@ -512,6 +520,21 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     }
   };
 
+  /* 漫画/小说范围切换照视频侧 selectSearchScope：持久化各自偏好，
+     已有关键词时按新范围重搜。 */
+  const selectLibraryScope = (kind: "manga" | "novel", nextScope: "current" | "all") => {
+    if (kind === "manga") {
+      if (mangaPrefs.searchScope === nextScope) return;
+      const next = { ...mangaPrefs, searchScope: nextScope };
+      setMangaPrefs(next); writeMangaPrefs(next);
+    } else {
+      if (novelPrefs.searchScope === nextScope) return;
+      const next = { ...novelPrefs, searchScope: nextScope };
+      setNovelPrefs(next); writeNovelPrefs(next);
+    }
+    if (submitted) runMangaSearch(submitted, kind, nextScope);
+  };
+
   const submit = (keyword: string) => {
     const k = keyword.trim();
     if (!k) return;
@@ -540,7 +563,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     setQ("");
     setSubmitted("");
     setResultSourceFilter("all");
-    setTab(isCrossMode ? "video" : defaultTab);
+    /* 清除只清关键词/结果，保留当前类型，不把漫画/小说用户踢回视频 */
     if (dockHosted) {
       if (focus) focusMobileSearchDockInput();
       else blurMobileSearchDockInput();
@@ -799,8 +822,12 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
   ), [handleOpenCrossPostKey]);
 
   const searchPlaceholder = useMemo(() => {
-    if (tab === "manga") return tr("search.searchWithValue", tr("nav.manga"));
-    if (tab === "novel") return tr("search.searchWithValue", tr("nav.novel"));
+    if (tab === "manga") return mangaPrefs.searchScope === "all" && mangaSources.length > 1
+      ? tr("search.placeholderAllSources", mangaSources.length)
+      : tr("search.searchWithValue", tr("nav.manga"));
+    if (tab === "novel") return novelPrefs.searchScope === "all" && novelSources.length > 1
+      ? tr("search.placeholderAllSources", novelSources.length)
+      : tr("search.searchWithValue", tr("nav.novel"));
     if (isCrossMode && activeScopeOption) {
       if (activeScopeOption.kind === "all") {
         return tr("search.placeholderAllSources", activeScopeOption.count ?? searchableNonArchived.length);
@@ -817,7 +844,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
       : capabilities.posts
         ? tr("search.searchVideosPostsTags")
         : tr("search.searchVideosTags");
-  }, [tab, isCrossMode, activeScopeOption, searchableNonArchived.length, postsOnlySource, capabilities.posts]);
+  }, [tab, isCrossMode, activeScopeOption, searchableNonArchived.length, postsOnlySource, capabilities.posts, mangaPrefs.searchScope, novelPrefs.searchScope, mangaSources.length, novelSources.length]);
 
   const activeSourceLabel = activeSource ? sourceDisplayName(activeSource, organization) : "";
   const dockHandlersRef = useRef({
@@ -865,7 +892,8 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     rootMargin: "300px",
   });
 
-  const minimalDockedQueryHeading = dockHosted && querying && scopeOptions.length <= 1;
+  const libraryScopeStrip = (tab === "manga" && mangaSources.length > 1) || (tab === "novel" && novelSources.length > 1);
+  const minimalDockedQueryHeading = dockHosted && querying && scopeOptions.length <= 1 && !libraryScopeStrip;
 
   return (
     <div className="ios-page absolute inset-0 bg-bg flex flex-col">
@@ -928,6 +956,36 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                 <ITrophy size={19} />
               </Button>
             )}
+          </div>
+        )}
+        {libraryScopeStrip && (tab === "manga" || tab === "novel") && (
+          <div
+            role="group"
+            aria-label={tr("search.searchScope")}
+            data-tab-swipe-ignore=""
+            className={`ios-search-scope-strip ${dockHosted ? (querying ? "mt-1" : "mt-2.5") : "mt-2"} flex items-center gap-1.5 scroll-x pb-0.5`}
+          >
+            {([
+              { value: "current" as const, label: tr("search.scopeCurrentSource"), count: null as number | null },
+              { value: "all" as const, label: tr("search.scopeAllSources"), count: (tab === "manga" ? mangaSources : novelSources).length as number | null },
+            ]).map((opt) => (
+              <Button
+                key={opt.value}
+                type="button"
+                title={opt.label}
+                aria-pressed={(tab === "manga" ? mangaPrefs.searchScope : novelPrefs.searchScope) === opt.value}
+                onClick={() => selectLibraryScope(tab, opt.value)}
+                className={
+                  isMobile
+                    ? "ios-filter-pill ios-scope-pill is-toolbar-action px-3 text-[12.5px] shrink-0 whitespace-nowrap"
+                    : "ios-filter-pill ios-scope-pill is-compact shrink-0 whitespace-nowrap"
+                }
+              >
+                {opt.value === "all" && <ILayers size={13} className="shrink-0" />}
+                <span>{opt.label}</span>
+                {opt.count !== null && <span className="ios-scope-count">{opt.count}</span>}
+              </Button>
+            ))}
           </div>
         )}
         {scopeOptions.length > 1 && tab !== "manga" && tab !== "novel" && (
@@ -1088,10 +1146,11 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                 <div role="status" className="text-[12px] text-mut mb-2.5" aria-live="polite">
                   {mangaSearchState.loading
                     ? tr("search.searchingWithValue", submitted)
-                    : tr(tab === "novel" ? "novel.searchSummary" : "manga.searchSummary", mangaSearchState.groups.reduce((n, g) => n + g.items.length, 0), (tab === "novel" ? novelSources : mangaSources).length)}
+                    : tr(tab === "novel" ? "novel.searchSummary" : "manga.searchSummary", mangaSearchState.groups.reduce((n, g) => n + g.items.length, 0), mangaSearchState.groups.length)}
                 </div>
                 {mangaSearchState.groups.map((group) => (
                   <div key={group.source.id} className="mb-6">
+                    {(tab === "manga" ? mangaPrefs.searchScope : novelPrefs.searchScope) === "all" && (
                     <div className="ios-channel-heading">
                       <span className="flex-1 min-w-0">
                         <span role="heading" aria-level={2} className="ios-channel-heading-title">{group.source.name}</span>
@@ -1100,6 +1159,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                         <span className="text-[12px] text-mut tabular-nums">{group.items.length}</span>
                       )}
                     </div>
+                    )}
                     {group.error ? (
                       <p role="status" className="text-[13px] text-mut px-1 py-2">{group.error}</p>
                     ) : group.items.length === 0 ? (
@@ -1115,7 +1175,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                             coverRole="post"
                             coverVote={false}
                             fallbackCover={{ title: tab === "novel" ? novelDisplayTitle(group.source.id, item.id, item.title) : item.title, author: item.author || undefined, force: tab === "novel", variant: undefined, customSrc: tab === "novel" ? getNovelCustom(group.source.id, item.id)?.cover : undefined }}
-                            cornerBadges={tab !== "novel" && item.status ? [{ label: item.status, tone: "update" as const }] : undefined}
+                            cornerBadges={tab !== "novel" && item.status ? [{ label: item.status === "completed" ? tr("manga.completed") : item.status === "ongoing" ? tr("manga.ongoing") : item.status, tone: "update" as const }] : undefined}
                             score={item.score}
                             episode={tab === "novel" ? undefined : item.remarks || undefined}
                             progress={tab === "novel" ? undefined : item.hot || undefined}
@@ -1235,9 +1295,11 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
         recentIds={mangaPrefs.recentPluginIds}
         userGroups={mangaPrefs.groups}
         onSelect={(source) => {
-          const next = { ...mangaPrefs, activePluginId: source.id,
-            recentPluginIds: [source.id, ...mangaPrefs.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8) };
+          const latestManga = readMangaPrefs();
+          const next = { ...latestManga, activePluginId: source.id,
+            recentPluginIds: [source.id, ...latestManga.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8) };
           setMangaPrefs(next); writeMangaPrefs(next); setMangaSwitchOpen(false);
+          if (tab === "manga" && submitted && mangaPrefs.searchScope === "current") runMangaSearch(submitted, "manga", "current", source.id);
         }}
         onManage={() => { setMangaSwitchOpen(false); setMangaManageOpen(true); }}
       />
@@ -1252,9 +1314,11 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
         recentIds={novelPrefs.recentPluginIds}
         userGroups={novelPrefs.groups}
         onSelect={(source) => {
-          const next = { ...novelPrefs, activePluginId: source.id,
-            recentPluginIds: [source.id, ...novelPrefs.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8) };
+          const latestNovel = readNovelPrefs();
+          const next = { ...latestNovel, activePluginId: source.id,
+            recentPluginIds: [source.id, ...latestNovel.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8) };
           setNovelPrefs(next); writeNovelPrefs(next); setNovelSwitchOpen(false);
+          if (tab === "novel" && submitted && novelPrefs.searchScope === "current") runMangaSearch(submitted, "novel", "current", source.id);
         }}
         onManage={() => { setNovelSwitchOpen(false); setNovelManageOpen(true); }}
       />

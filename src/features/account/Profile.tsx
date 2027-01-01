@@ -458,6 +458,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
   const [removeError, setRemoveError] = useState("");
   const removalPending = useRef(false);
   const [clearHistoryOpen, setClearHistoryOpen] = useState(false);
+  const [clearBookHistoryOpen, setClearBookHistoryOpen] = useState(false);
   const [clearingHistory, setClearingHistory] = useState(false);
   const [clearHistoryError, setClearHistoryError] = useState("");
   const clearHistoryPending = useRef(false);
@@ -2890,7 +2891,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
               {tab === "history" && showingMangaHistory && bookHistory.length > 0 && (
                 <div className="flex items-center gap-1.5 shrink-0" role="toolbar" aria-label={tr(showingNovel ? "novel.readingHistory" : "manga.readingHistory")}>
                   {manageButton}
-                  <Button className="ios-filter-pill is-toolbar-action shrink-0" onClick={() => { if (showingNovel) { clearNovelHistory(); setNovelHistory([]); } else { clearMangaHistory(); setMangaHistory([]); } toast(tr(showingNovel ? "novel.readingHistoryCleared" : "manga.readingHistoryCleared"), "info"); }}>
+                  <Button className="ios-filter-pill is-toolbar-action shrink-0" onClick={() => setClearBookHistoryOpen(true)}>
                     {tr("common.clear")}
                   </Button>
                 </div>
@@ -2963,7 +2964,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
                 />
                 <div className="flex items-center gap-1.5 shrink-0">
                   {manageButton}
-                  <Button className="ios-filter-pill is-toolbar-action shrink-0" onClick={() => { if (showingNovel) { clearNovelHistory(); setNovelHistory([]); } else { clearMangaHistory(); setMangaHistory([]); } toast(tr(showingNovel ? "novel.readingHistoryCleared" : "manga.readingHistoryCleared"), "info"); }}>
+                  <Button className="ios-filter-pill is-toolbar-action shrink-0" onClick={() => setClearBookHistoryOpen(true)}>
                     {tr("common.clear")}
                   </Button>
                 </div>
@@ -3239,6 +3240,18 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         onConfirm={confirmClearHistory}
       />
       <ConfirmDialog
+        open={clearBookHistoryOpen}
+        onClose={() => setClearBookHistoryOpen(false)}
+        title={showingNovel ? tr("novel.clearReadingHistory") : tr("manga.clearReadingHistory")}
+        body={<p className="text-[14px] text-mut">{showingNovel ? tr("novel.clearReadingHistoryBody", bookHistory.length) : tr("manga.clearReadingHistoryBody", bookHistory.length)}</p>}
+        confirmLabel={tr("common.clearAll")}
+        onConfirm={() => {
+          if (showingNovel) { clearNovelHistory(); setNovelHistory([]); } else { clearMangaHistory(); setMangaHistory([]); }
+          setClearBookHistoryOpen(false);
+          toast(tr(showingNovel ? "novel.readingHistoryCleared" : "manga.readingHistoryCleared"), "info");
+        }}
+      />
+      <ConfirmDialog
         open={removeOpen}
         onClose={() => { if (!removalPending.current) setRemoveOpen(false); }}
         title={showingManga ? (tab === "history" ? tr(showingNovel ? "novel.deleteSelectedReadingHistory" : "manga.deleteSelectedReadingHistory") : tr(showingNovel ? "novel.unfavoriteSelectedManga" : "manga.unfavoriteSelectedManga")) : tab === "history" ? tr("account.deleteSelectedWatchHistory") : tr("account.unfavoriteSelectedItems")}
@@ -3338,8 +3351,9 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         recentIds={mangaPrefs.recentPluginIds}
         userGroups={mangaPrefs.groups}
         onSelect={(source) => {
-          const next = { ...mangaPrefs, activePluginId: source.id,
-            recentPluginIds: [source.id, ...mangaPrefs.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8) };
+          const latestManga = readMangaPrefs();
+          const next = { ...latestManga, activePluginId: source.id,
+            recentPluginIds: [source.id, ...latestManga.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8) };
           setMangaPrefs(next); writeMangaPrefs(next); setMangaSwitchOpen(false);
         }}
         onManage={() => { setMangaSwitchOpen(false); setMangaManageOpen(true); }}
@@ -3366,8 +3380,9 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         recentIds={novelPrefs.recentPluginIds}
         userGroups={novelPrefs.groups}
         onSelect={(source) => {
-          const next = { ...novelPrefs, activePluginId: source.id,
-            recentPluginIds: [source.id, ...novelPrefs.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8) };
+          const latestNovel = readNovelPrefs();
+          const next = { ...latestNovel, activePluginId: source.id,
+            recentPluginIds: [source.id, ...latestNovel.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8) };
           setNovelPrefs(next); writeNovelPrefs(next); setNovelSwitchOpen(false);
         }}
         onManage={() => { setNovelSwitchOpen(false); setNovelManageOpen(true); }}

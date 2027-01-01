@@ -17,6 +17,7 @@ import BackupRestore from "./BackupRestore";
 import CustomBackgroundSetting from "./CustomBackgroundSetting";
 import BgmSetting from "./BgmSetting";
 import { setHomeSeasonParticles, setSeasonParticles, useHomeSeasonParticles, useSeasonParticles } from "../../shared/ui/seasonParticles";
+import { setTabJelly, useTabJelly } from "../../shared/ui/tabJelly";
 import SettingsSection from "./SettingsSection";
 import SettingsDisclosure from "./SettingsDisclosure";
 import AppUpdateSettings from "./AppUpdateSettings";
@@ -63,6 +64,7 @@ const UsageAgreementText = lazy(() => import("../../shared/ui/UsageAgreement").t
 function SeasonParticlesSetting() {
   const on = useSeasonParticles();
   const homeOn = useHomeSeasonParticles();
+  const jellyOn = useTabJelly();
   return (
     <>
       <div className="ios-settings-row">
@@ -80,6 +82,14 @@ function SeasonParticlesSetting() {
           <div className="text-[12px] text-mut">{tr("settings.seasonParticlesHomeDesc")}</div>
         </div>
         <Toggle desktop on={homeOn} disabled={!on} onChange={setHomeSeasonParticles} label={tr("settings.seasonParticlesHome")} />
+      </div>
+      <div className="ios-settings-row">
+        <span className="ios-setting-icon"><ISpark size={16} /></span>
+        <div className="flex-1 min-w-0">
+          <div className="text-[14px] text-on">{tr("settings.tabJelly")}</div>
+          <div className="text-[12px] text-mut">{tr("settings.tabJellyDesc")}</div>
+        </div>
+        <Toggle desktop on={jellyOn} onChange={setTabJelly} label={tr("settings.tabJelly")} />
       </div>
     </>
   );

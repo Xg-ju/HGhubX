@@ -18,10 +18,9 @@ import { LocalSearchInput } from "../../shared/ui/LocalSearchInput";
 import { SourceIconBadge } from "../../shared/ui/SourceIconBadge";
 import {
   IAward, IBack, IBook, ICheck, IChevR, IChevronDown, IChevronUp, IClipboard, IClock, IClose, IFileText, IFlame,
-  IHistory, ILayers, ILink, IMore, IRefresh, IScan, ISearch, ISettings, ISpark, IStar, IStarF,
+  IHistory, ILayers, ILink, IMore, IRefresh, ISearch, ISettings, ISpark, IStar, IStarF,
 } from "../../shared/ui/icons";
 import { SourceSelect } from "../../shared/ui/SourceSelect";
-import { LanInterconnectIcon } from "../settings/lan/lanIcons";
 import SourceCheckbox from "../settings/SourceCheckbox";
 import { formatI18nList, tr } from "../../shared/i18n";
 import { notifyLibrarySourceChanged, onLibrarySourceChanged } from "../../shared/lib/sourceEvents";
@@ -46,8 +45,6 @@ import {
   setNovelCustomTags, setNovelCustomTitle, useNovelCustomMap,
 } from "./custom";
 const SiteCookieManagerModal = lazy(() => import("../settings/SiteCookieManagerModal"));
-const LanInterconnect = lazy(() => import("../settings/LanInterconnect"));
-const TvQrSyncModal = lazy(() => import("../settings/TvQrSyncModal"));
 import "./novel.css";
 import "../settings/source-manager.css";
 
@@ -176,8 +173,10 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
     try {
       const list = await listNovelSources();
       setSources(list);
-      const fixed = reconcileNovelPrefs(readNovelPrefs(), list.map((src) => src.id));
-      if (fixed) setPrefs(fixed);
+      const latest = readNovelPrefs();
+      const fixed = reconcileNovelPrefs(latest, list.map((src) => src.id));
+      /* 别处（搜索/我的/设置）切的源要生效：每次刷新都以存储为准，不只 reconcile 修正时 */
+      setPrefs(fixed ?? latest);
       setSourcesErr("");
       if (list.length > 0) markEnteredNovel();
     } catch (e) {
@@ -277,7 +276,7 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
   const openItem = useCallback((pluginId: string, item: NovelItem) => {
     const updates = readNovelUpdates();
     const updateKey = `${pluginId}|${item.id}`;
-    if (updates[updateKey]?.hasUpdate) { updates[updateKey] = { ...updates[updateKey], hasUpdate: false }; writeNovelUpdates(updates); }
+    if (updates[updateKey]?.hasUpdate) { updates[updateKey] = { ...updates[updateKey], hasUpdate: false }; writeNovelUpdates(updates); window.dispatchEvent(new CustomEvent("hg:novel-updates-changed")); }
     push({
       kind: "novelDetail",
       pluginId,
@@ -288,20 +287,24 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
   }, [push]);
 
   const selectSource = useCallback((source: NovelSourceInfo) => {
+    const latest = readNovelPrefs();
     setPrefs({
-      ...prefs,
+      ...latest,
       activePluginId: source.id,
-      recentPluginIds: [source.id, ...prefs.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8),
+      recentPluginIds: [source.id, ...latest.recentPluginIds.filter((id) => id !== source.id)].slice(0, 8),
     });
     toast(tr("settings.enabled", source.name), "ok");
-  }, [prefs, setPrefs, toast]);
+  }, [setPrefs, toast]);
 
   /* 追更提醒：进小说页检查收藏最新章节，有新章标题旁角标提示。 */
   const [updateCount, setUpdateCount] = useState(0);
   useEffect(() => {
+    if (!active) return;
+    const recount = () => setUpdateCount(readNovelFavorites().filter((fav) => readNovelUpdates()[`${fav.pluginId}|${fav.novelId}`]?.hasUpdate).length);
+    recount();
+    window.addEventListener("hg:novel-updates-changed", recount);
     let alive = true;
     const favs = readNovelFavorites();
-    if (favs.length === 0) return;
     /* 延后 3 秒：追更逐本拉详情与首屏 home 同源串行，立刻跑会堵住首屏。 */
     const timer = window.setTimeout(() => { void (async () => {
       const map = readNovelUpdates();
@@ -320,9 +323,9 @@ export default function Novel({ active, wide }: { active: boolean; wide: boolean
       if (changed) writeNovelUpdates(map);
       if (alive) setUpdateCount(readNovelFavorites().filter((fav) => map[`${fav.pluginId}|${fav.novelId}`]?.hasUpdate).length);
     })(); }, 3000);
-    return () => { alive = false; window.clearTimeout(timer); };
+    return () => { alive = false; window.clearTimeout(timer); window.removeEventListener("hg:novel-updates-changed", recount); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [active]);
 
   const heroSlides = useMemo<CategoryHeroSlide[]>(() => {
     if (browsing) return [];
@@ -1175,9 +1178,6 @@ function NovelManageSheet({
   const [checks, setChecks] = useState<Record<string, { state: "running" | "passed" | "failed"; version?: string; ms?: number; count?: number; error?: string }>>({});
   const [checkingAll, setCheckingAll] = useState(false);
   const [cookieManagerOpen, setCookieManagerOpen] = useState(false);
-  const [lanOpen, setLanOpen] = useState(false);
-  const [lanTarget, setLanTarget] = useState<string | null>(null);
-  const [scanOpen, setScanOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const showImportCard = sources.length === 0 || importExpanded || Boolean(draft.trim()) || Boolean(importErr) || importing;
@@ -1389,7 +1389,7 @@ function NovelManageSheet({
     setManaging(false);
     setSelectedIds(new Set());
     onChanged();
-    toast(tr("account.removedItemsFromFavorites", selectedSources.length), "info");
+    toast(tr("account.removedSourcesCount", selectedSources.length), "info");
   }, [onChanged, selectedSources, toast]);
 
   const pasteClipboard = useCallback(async () => {
@@ -1406,17 +1406,7 @@ function NovelManageSheet({
         <Surface className={embedded ? "rounded-(--r-md) bg-s2 border border-[var(--ios-edge)] p-4 space-y-3" : "ios-surface rounded-(--r-md) bg-s2 p-3.5 space-y-2.5"}>
           <div className={`src-import-header ${isMobile ? "is-mobile" : ""}`}>
             <span className="text-[13px] font-semibold text-on">{tr("novel.importSources")}</span>
-            <div className={`src-import-actions ${isMobile ? "is-mobile" : ""}`} data-count={isMobile ? 4 : 3}>
-              <Button variant="secondary" disabled={importing} onClick={() => { setLanTarget(null); setLanOpen(true); }} className={`${NOVEL_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
-                <LanInterconnectIcon size={14} />
-                <span>{tr("lan.quickTransfer")}</span>
-              </Button>
-              {isMobile && (
-                <Button variant="secondary" disabled={importing} onClick={() => setScanOpen(true)} className={`${NOVEL_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
-                  <IScan size={14} />
-                  <span>{tr("source.scan")}</span>
-                </Button>
-              )}
+            <div className={`src-import-actions ${isMobile ? "is-mobile" : ""}`} data-count={2}>
               <Button variant="secondary" disabled={importing} onClick={() => void pasteClipboard()} className={`${NOVEL_SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
                 <IClipboard size={14} />
                 <span>{tr("source.paste")}</span>
@@ -1833,30 +1823,6 @@ function NovelManageSheet({
     </Suspense>
   ) : null;
 
-  const lanDialog = lanOpen ? (
-    <Suspense fallback={null}>
-      <LanInterconnect
-        open={lanOpen}
-        initialTarget={lanTarget}
-        onClose={() => { setLanOpen(false); setLanTarget(null); onChanged(); }}
-        onSourcesChanged={() => onChanged()}
-      />
-    </Suspense>
-  ) : null;
-
-  const scanModal = isMobile && scanOpen ? (
-    <Suspense fallback={null}>
-      <TvQrSyncModal
-        open={scanOpen}
-        initialView="scan"
-        onClose={() => setScanOpen(false)}
-        onLanTarget={(raw) => { setScanOpen(false); setLanTarget(raw); setLanOpen(true); }}
-        onSuccess={(importedIds) => { if (importedIds?.length) onPrefs(applyImportGroups(prefs, importedIds)); onChanged(); }}
-        onSubscription={() => onChanged()}
-      />
-    </Suspense>
-  ) : null;
-
   const groupsSheet = (
     <Sheet open={groupsOpen} onClose={() => setGroupsOpen(false)} label={tr("source.manageGroups")}>
       <DialogHeader title={tr("source.manageGroups")} onClose={() => setGroupsOpen(false)} />
@@ -1933,8 +1899,6 @@ function NovelManageSheet({
         {confirm}
         {groupsSheet}
         {cookieSheet}
-        {lanDialog}
-        {scanModal}
       </>
     );
   }
@@ -1949,14 +1913,12 @@ function NovelManageSheet({
       {confirm}
       {groupsSheet}
       {cookieSheet}
-      {lanDialog}
-      {scanModal}
     </div>
   );
   return isMobile ? (
-    <Sheet open={open && !scanOpen && !lanOpen} onClose={onClose} label={tr("novel.sources")} avoidNativeKeyboard>{content}</Sheet>
+    <Sheet open={open} onClose={onClose} label={tr("novel.sources")} avoidNativeKeyboard>{content}</Sheet>
   ) : (
-    <Modal open={open && !scanOpen && !lanOpen} onClose={onClose} label={tr("novel.sources")} width={720}>{content}</Modal>
+    <Modal open={open} onClose={onClose} label={tr("novel.sources")} width={720}>{content}</Modal>
   );
 }
 
@@ -2189,9 +2151,16 @@ export function NovelDetailPage({
   const [renameTarget, setRenameTarget] = useState<NovelChapter | null>(null);
   const customMap = useNovelCustomMap();
   const [favorites, setFavorites] = useState<NovelFavorite[]>(() => readNovelFavorites());
+  const [progressTick, setProgressTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setProgressTick((n) => n + 1);
+    window.addEventListener("hg:novel-progress-changed", bump);
+    return () => window.removeEventListener("hg:novel-progress-changed", bump);
+  }, []);
   const progress = useMemo(
     () => readNovelProgressMap()[novelProgressKey(pluginId, novelId)] ?? null,
-    [pluginId, novelId],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pluginId, novelId, progressTick],
   );
   void wide;
 
@@ -2442,6 +2411,7 @@ export function NovelReaderPage({
   const [err, setErr] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [directoryOpen, setDirectoryOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const saveTimerRef = useRef<number | undefined>(undefined);
   const restoredRef = useRef(false);
@@ -2601,6 +2571,9 @@ export function NovelReaderPage({
           <h1 className="novel-subtitle">{chapterLabel(current)}</h1>
           <span className="novel-reader-novel">{displayNovelTitle}</span>
         </div>
+        <Button className="novel-text-btn" aria-label={tr("novel.directory")} onClick={() => setDirectoryOpen(true)}>
+          {tr("novel.directory")}
+        </Button>
         <Button className="novel-icon-btn" aria-label={tr("novel.readerSettings")} onClick={() => setSettingsOpen(true)}>
           <ISettings size={20} />
         </Button>
@@ -2679,8 +2652,24 @@ export function NovelReaderPage({
           </article>
         </div>
       ) : null}
+      <Sheet open={directoryOpen} onClose={() => setDirectoryOpen(false)} label={tr("novel.chapters", chapters.length)}>
+        <DialogHeader title={tr("novel.chapters", chapters.length)} onClose={() => setDirectoryOpen(false)} />
+        <div className="scroll-y overflow-y-auto px-4 pb-4">
+          <div className="novel-chapter-grid">
+            {chapters.map((chapter) => (
+              <Button
+                key={chapter.id}
+                className={`novel-chapter-btn ${current.id === chapter.id ? "is-current" : ""}`}
+                onClick={() => { setDirectoryOpen(false); goChapter(chapter); }}
+              >
+                {chapterLabel(chapter)}
+              </Button>
+            ))}
+          </div>
+        </div>
+      </Sheet>
       {settingsOpen && (
-        <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} label={tr("novel.readerSettings")}>
+      <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} label={tr("novel.readerSettings")}>
           <DialogHeader title={tr("novel.readerSettings")} onClose={() => setSettingsOpen(false)} />
           <div className="novel-reader-settings">
             <div className="novel-setting-row">

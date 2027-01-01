@@ -440,10 +440,11 @@ html:not([data-ios-duo-bar-edge="right"]):not([data-ios-duo-bar-edge="left"]) .p
 @keyframes hg-tab-jelly { 0%{transform:scale(1,1)} 30%{transform:scale(1.16,.84)} 55%{transform:scale(.93,1.13) translateY(-2px)} 76%{transform:scale(1.05,.96)} 100%{transform:scale(1,1)} }
 .ios-mobile-nav .ios-mobile-nav-item>i,
 .ios-mobile-nav .ios-mobile-search-orb>svg { transform-origin:50% 100%; }
-.ios-mobile-nav .ios-mobile-nav-item[aria-current=page]>i,
-.ios-mobile-nav .ios-mobile-search-orb[aria-current=page]>svg { animation:hg-tab-jelly .38s cubic-bezier(.34,1.4,.64,1) both; }
-.ios-mobile-nav .ios-mobile-nav-item:active>i,
-.ios-mobile-nav .ios-mobile-search-orb:active>svg { transform:scale(1.1,.88); }
+/* 弹跳只动图标 transform，不碰底栏底色；设置可关（hg-tab-jelly-off）恢复官方 */
+html:not(.hg-tab-jelly-off) .ios-mobile-nav .ios-mobile-nav-item[aria-current=page]>i,
+html:not(.hg-tab-jelly-off) .ios-mobile-nav .ios-mobile-search-orb[aria-current=page]>svg { animation:hg-tab-jelly .38s cubic-bezier(.34,1.4,.64,1) both; will-change:transform; }
+html:not(.hg-tab-jelly-off) .ios-mobile-nav .ios-mobile-nav-item:active>i,
+html:not(.hg-tab-jelly-off) .ios-mobile-nav .ios-mobile-search-orb:active>svg { transform:scale(1.1,.88); }
 @media (prefers-reduced-motion: reduce) {
   .ios-mobile-nav .ios-mobile-nav-item[aria-current=page]>i,
   .ios-mobile-nav .ios-mobile-search-orb[aria-current=page]>svg { animation:none; }
